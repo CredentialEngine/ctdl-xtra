@@ -36,6 +36,7 @@ from implementations.score_extraction_match import (
     match_extraction_run,
 )
 from implementations.score_extraction_transform import (
+    READ_CONCURRENCY,
     ExtractionReportError,
     extraction_records,
     whole_catalog_extracted,
@@ -67,7 +68,7 @@ def match_and_report(
     ClickException when nothing could be matched.
     """
     try:
-        records = extraction_records(store, catalog_id, run_id)
+        records = extraction_records(store, catalog_id, run_id, ctdl_properties)
         report = match_extraction_run(
             records,
             baseline,
@@ -190,6 +191,7 @@ def main(
         azure_storage_connection_string=resolve_connection(
             source_azure_storage_connection_string, env_name=env_name
         ),
+        concurrency=READ_CONCURRENCY,
     )
     baseline = open_store(
         baseline_uri,

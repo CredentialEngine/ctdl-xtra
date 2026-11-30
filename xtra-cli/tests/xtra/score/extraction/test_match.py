@@ -194,7 +194,9 @@ def test_source_and_baseline_take_their_own_connection_strings(
     seed(tmp_path, [field("ceterms:name", "Composition")])
     opened: dict[str, str | None] = {}
 
-    def recording_open_store(uri, *, azure_storage_connection_string=None):
+    def recording_open_store(
+        uri, *, azure_storage_connection_string=None, concurrency=1
+    ):
         opened[uri] = azure_storage_connection_string
         return open_store(uri)
 

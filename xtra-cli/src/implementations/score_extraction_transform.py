@@ -18,11 +18,14 @@ reads records/.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from common.keys import (
     EXTRACTION_REPORT_DIR,
+    extract_property_prefix,
     page_html_key,
     page_stem,
     property_extract_report_key,
@@ -35,6 +38,12 @@ from implementations.discover_dom import parse
 # Where the notes say the value's element is: "... css=<path> reason=...".
 _CSS_NOTE = " css="
 _REASON_NOTE = " reason="
+
+# extraction_report/ files are read this many at a time, this many in
+# parallel. One read at a time spends a round trip on each: 132,000 files
+# took 100 minutes on Azure.
+READ_BATCH = 500
+READ_CONCURRENCY = 16
 
 
 class ExtractionReportError(Exception):
@@ -73,26 +82,40 @@ def css_from_notes(notes: str) -> str:
 
 
 def extraction_records(
-    store: Any, catalog_id: str, run_id: str
+    store: Any,
+    catalog_id: str,
+    run_id: str,
+    ctdl_properties: Sequence[str] = (),
 ) -> ExtractionRecords:
-    """The run's extraction_report/ files as records, for scoring."""
+    """The run's extraction_report/ files as records, for scoring.
+
+    With `ctdl_properties`, only those properties' folders are read: the
+    others' values would be set aside unscored anyway.
+    """
     root = f"{run_prefix(catalog_id, run_id)}/{EXTRACTION_REPORT_DIR}/"
+    folders = [
+        extract_property_prefix(catalog_id, run_id, prop)
+        for prop in ctdl_properties
+    ] or [root]
     # Only <prefix>/<property key>/{resource_id}.json: anything else under
     # extraction_report/ wasn't written by an extractor.
-    keys = [
-        key
-        for key in store.list_keys(root)
-        if key.endswith(".json") and key[len(root) :].count("/") == 2
-    ]
+    keys = sorted(
+        {
+            key
+            for folder in folders
+            for key in store.list_keys(folder)
+            if key.endswith(".json") and key[len(root) :].count("/") == 2
+        }
+    )
     if not keys:
+        wanted = f" of {', '.join(ctdl_properties)}" if ctdl_properties else ""
         raise ExtractionReportError(
-            f"no {EXTRACTION_REPORT_DIR}/ files for {catalog_id} {run_id}. "
-            "Run xtra catalog extract first."
+            f"no {EXTRACTION_REPORT_DIR}/ files{wanted} for {catalog_id} "
+            f"{run_id}. Run xtra catalog extract first."
         )
 
     resources: dict[str, dict[str, Any]] = {}
-    for key in keys:
-        value = store.get_json(key)
+    for value in _read_all(store, keys):
         resource_id = value.get("resource_id")
         if not resource_id or not value.get("source_url"):
             continue
@@ -127,6 +150,13 @@ def extraction_records(
         f"{store.describe_location()} {EXTRACTION_REPORT_DIR}/ as "
         f"{records_prefix(catalog_id, run_id)}/",
     )
+
+
+def _read_all(store: Any, keys: list[str]) -> Iterator[dict[str, Any]]:
+    """Each file's JSON, read in batches the store downloads in parallel."""
+    for start in range(0, len(keys), READ_BATCH):
+        for content in store.get_many(keys[start : start + READ_BATCH]):
+            yield json.loads(content)
 
 
 def whole_catalog_extracted(store: Any, catalog_id: str, run_id: str) -> bool:

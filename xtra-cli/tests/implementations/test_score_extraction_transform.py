@@ -163,6 +163,55 @@ def test_the_records_read_like_records(tmp_path: Path) -> None:
     assert "extraction_report/" in built.describe_location()
 
 
+def test_named_properties_are_read_and_no_others(tmp_path: Path) -> None:
+    """A folder of another property is never opened, even a broken one."""
+    store = open_store(str(tmp_path))
+    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
+    store.put_text(
+        extract_resource_key(FOLDER, RUN, "ceterms:description", "c_LAW604"),
+        "not json",
+    )
+    built = extraction_records(store, FOLDER, RUN, ["ceterms:name"])
+    (record,) = (built.get_json(key) for key in built.list_keys())
+    assert record["expected"] == {"ceterms:name": "Natural Resources"}
+
+
+def test_a_property_with_no_files_is_named(tmp_path: Path) -> None:
+    store = open_store(str(tmp_path))
+    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
+    with pytest.raises(ExtractionReportError, match="of ceterms:description"):
+        extraction_records(store, FOLDER, RUN, ["ceterms:description"])
+
+
+class _CountingReads:
+    """The store, counting the batches files are read in."""
+
+    def __init__(self, store) -> None:
+        self.store = store
+        self.batches: list[int] = []
+
+    def get_many(self, keys: list[str]) -> list[bytes]:
+        self.batches.append(len(keys))
+        return self.store.get_many(keys)
+
+    def __getattr__(self, name: str):
+        return getattr(self.store, name)
+
+
+def test_files_are_read_in_batches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One call per batch is what lets Azure download it in parallel."""
+    monkeypatch.setattr(
+        "implementations.score_extraction_transform.READ_BATCH", 2
+    )
+    store = _CountingReads(open_store(str(tmp_path)))
+    for prop in ("ceterms:name", "ceterms:description", "ceterms:identifier"):
+        _write(store, _value("c_LAW604", prop, "x"))
+    assert len(_records(store)) == 1
+    assert store.batches == [2, 1]
+
+
 def test_a_run_without_extraction_report_files_says_so(tmp_path: Path) -> None:
     with pytest.raises(ExtractionReportError, match="xtra catalog extract"):
         extraction_records(open_store(str(tmp_path)), FOLDER, RUN)
