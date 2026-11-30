@@ -17,7 +17,12 @@ export interface FrameContext {
   keepHover: () => void;
   dropHover: () => void;
   apply: (scroll: boolean) => void;
+  /** The reader scrolls the page: the pane stops bringing the focus back into view. */
+  release: () => void;
 }
+
+/** Keys that scroll the page. */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
 export function listenToFrame(ctx: FrameContext): void {
   const { d } = ctx;
@@ -26,6 +31,9 @@ export function listenToFrame(ctx: FrameContext): void {
   // the page scrolls (the reader, or the pane centring a new piece of the answer): the bar moves with its text
   d.addEventListener("scroll", () => { if (ctx.barRef.current) ctx.setFrameY(d.defaultView?.scrollY ?? 0); }, { passive: true });
   d.addEventListener("keydown", (e) => { if (e.key === "Escape") { ctx.setBar(null); d.getSelection()?.removeAllRanges(); } });
+  // the reader's own scroll (wheel, touch, keys, a scrollbar drag starts with a mousedown) wins over the pane's
+  for (const type of ["wheel", "touchmove", "mousedown"]) d.addEventListener(type, ctx.release, { passive: true, capture: true });
+  d.addEventListener("keydown", (e) => { if (SCROLL_KEYS.has(e.key)) ctx.release(); }, true);
   d.addEventListener("mouseup", () => onMouseUp(ctx));
   d.addEventListener("mousemove", (e) => onMouseMove(ctx, e));
   d.addEventListener("mouseleave", () => { hoverBox(d, null); if (ctx.barRef.current?.hover) ctx.dropHover(); });

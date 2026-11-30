@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "reac
 import { layoutFor, readSetting, setPageCss, writeSetting } from "./view";
 import { clear, hoverBox, paint, resolveAll, scrollToRect, type Highlight, type Resolved } from "./paint";
 import { listenToFrame, type FrameContext } from "./frameEvents";
+import { createPainter, useRepaint } from "./repaint";
 import { LAYOUT_WIDTH, renderUrl } from "./pages";
 import type { BarAt } from "./HighlightBar";
 import type { PageTab, PagePaneProps } from "./PagePane";
@@ -133,37 +134,27 @@ function usePaintedFrame(props: PagePaneProps, frame: FrameView, bar: BarState, 
   const scaleRef = useLatest(frame.scale);
   const { onLoad, loadedSrc } = useFrameLoad(doc, frameRef, frameContextOf(latest, scaleRef, bar, painter));
   const loaded = src != null && loadedSrc === src;
-  useRepaint(frame, props, loaded, painter.schedule);
+  const { highlights, focusId } = props;
+  useRepaint({ highlights, focusId, loaded, layout: [frame.scale, frame.layoutWidth, frame.size.w] }, painter.schedule);
   usePageCss(doc, frame.view.pageCss, loaded, painter.schedule);
   useFrameCleanup(doc, src, loaded, props.pickBlock);
   return { onLoad, loaded };
 }
 
-const RESCROLL_MS = [250, 700, 1400];
-
 const HOVERABLE = new Set(["value", "expected", "excluded"]);
 
 function usePainter(doc: () => Document | null, latest: MutableRefObject<PagePaneProps>) {
   const hoverables = useRef<Resolved[]>([]);
-  const timers = useTimers();
   const apply = useCallback((scroll: boolean) => {
     const d = doc();
     if (!d || !d.documentElement || !d.body) return;
     hoverables.current = paintHighlights(d, latest.current, scroll);
   }, [doc, latest]);
-  const schedule = useCallback((scroll: boolean) => {
-    timers.current.forEach((t) => window.clearTimeout(t));
-    apply(scroll);
-    // re-apply while web fonts and late CSS settle (positions move); a newer call cancels these
-    timers.current = RESCROLL_MS.map((ms) => window.setTimeout(() => apply(scroll), ms));
-  }, [apply, timers]);
-  return { apply, schedule, hoverables };
-}
-
-function useTimers(): MutableRefObject<number[]> {
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
-  return timers;
+  const painter = useMemo(() => createPainter(apply), [apply]);
+  useEffect(() => () => painter.dispose(), [painter]);
+  const schedule = useCallback((scroll: boolean) => painter.schedule(scroll), [painter]);
+  const release = useCallback(() => painter.release(), [painter]);
+  return { apply, schedule, release, hoverables };
 }
 
 type Painter = ReturnType<typeof usePainter>;
@@ -196,7 +187,8 @@ function useFrameLoad(doc: () => Document | null, frameRef: RefObject<HTMLIFrame
 function frameContextOf(latest: MutableRefObject<PagePaneProps>, scaleRef: MutableRefObject<number>, bar: BarState,
   painter: Painter): Omit<FrameContext, "d"> {
   const { barRef, setBar, setFrameY, keepHover, dropHover } = bar;
-  return { latest, scaleRef, barRef, setBar, setFrameY, keepHover, dropHover, apply: painter.apply, hoverables: painter.hoverables };
+  return { latest, scaleRef, barRef, setBar, setFrameY, keepHover, dropHover, apply: painter.apply, hoverables: painter.hoverables,
+    release: painter.release };
 }
 
 // The iframe's current URL tells us which page finished loading.
@@ -207,17 +199,6 @@ function framePath(frame: HTMLIFrameElement): string | null {
   } catch {
     return null;
   }
-}
-
-function useRepaint(frame: FrameView, props: PagePaneProps, loaded: boolean, schedule: (scroll: boolean) => void): void {
-  const { highlights, focusId } = props;
-  const { scale, layoutWidth, size } = frame;
-  useEffect(() => {
-    if (loaded) schedule(true);
-  }, [loaded, highlights, focusId, schedule]);
-  useEffect(() => {
-    if (loaded) schedule(false);
-  }, [scale, layoutWidth, size.w, loaded, schedule]);
 }
 
 function usePageCss(doc: () => Document | null, pageCss: boolean, loaded: boolean, schedule: (scroll: boolean) => void): void {
