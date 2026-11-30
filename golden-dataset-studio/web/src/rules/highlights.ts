@@ -73,9 +73,10 @@ function pinnedCommentMarks(x: HighlightInput, row: RowX): Highlight[] {
 /** Course boxes: a border each, green / red once ✓ / ✗; only the current course is filled (none on a page row). */
 function blockMarks(x: HighlightInput, row: RowX, detail: RuleDetail, ov: Overlay): Marks {
   const stateOf = new Map(x.rows.filter((r) => r.page_stem === x.active).map((r) => [r.occurrence_key, r.state]));
+  const record = detail.kind === "page" || !detail.definition.repeat;  // one record per page: the pane shows its title
   const boxes: Highlight[] = ov.blocks.map((b) => {
     const s = stateOf.get(b.occurrence_key);
-    return { id: b.occurrence_key, kind: "block", cssPath: b.css_path, badge: b.n,
+    return { id: b.occurrence_key, kind: "block", cssPath: b.css_path, badge: b.n, ...(record ? { record } : {}),
              state: s === "correct" ? "ok" : s === "wrong" || s === "still-wrong" ? "bad" : null };
   });
   const marks: Highlight[] = detail.kind === "locator"

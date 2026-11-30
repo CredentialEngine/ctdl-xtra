@@ -25,6 +25,8 @@ export interface Highlight {
   removable?: boolean;
   /** A course block's verdict: its border turns green (✓) or red (✗). */
   state?: "ok" | "bad" | null;
+  /** A whole record (a page rule's, or a locator's one record per page): as the focus, the pane shows its title. */
+  record?: boolean;
 }
 
 export interface Resolved {
@@ -75,19 +77,30 @@ function rangeOf(el: Element, h: Highlight): Range | null {
   return offsets ? rangeFromOffsets(el, offsets[0], offsets[1]) : null;
 }
 
+/** Where the pane scrolls to. `alignTop`: show its top (a whole record: from its title), not its middle. */
+export interface Focus extends Rect { alignTop?: boolean }
+
 /** Paint resolved highlights. Returns the element or range to scroll to for `focusId`, if any. */
-export function paint(doc: Document, resolved: Resolved[], focusId?: string | null): Rect | null {
+export function paint(doc: Document, resolved: Resolved[], focusId?: string | null): Focus | null {
   const win = doc.defaultView as (Window & typeof globalThis) | null;
   if (!win || !doc.documentElement) return null;
   clear(doc);
   const canvas = canvasOf(doc, win);
-  let focus: Rect | null = null;
+  let focus: Focus | null = null;
   for (const item of resolved) {
     const rects = item.range ? paintRange(canvas, item) : paintElement(canvas, item, focusId);
-    if (rects && item.h.id === focusId) focus = item.range ? union(rects) : rects[0];
+    if (rects && item.h.id === focusId) focus = item.range ? union(rects) : item.h.record ? recordFocus(canvas, rects[0]) : rects[0];
   }
   registerHighlights(canvas);
   return focus;
+}
+
+/** A whole record, from its title down: the page's h1 often sits above the record's own box (WVU's programs). */
+function recordFocus({ doc, win }: Canvas, r: Rect): Focus {
+  const h1 = doc.querySelector("h1");
+  const t = h1 ? docRects(win, [h1.getBoundingClientRect()])[0] : undefined;
+  const top = t && t.top < r.top + r.height ? Math.min(t.top, r.top) : r.top;
+  return { ...r, top, height: r.top + r.height - top, alignTop: true };
 }
 
 /** Where one paint() draws: the overlay, plus the CSS Custom Highlight registry when the browser has one. */
@@ -186,9 +199,13 @@ export function hoverBox(doc: Document, el: Element | null): void {
   if (r.length) box(doc, ov, "gds-box gds-hover", r[0], 2);
 }
 
-/** Scroll the frame (only the frame, never the parent page) so `r` sits in the middle. */
-export function scrollToRect(win: Window, r: Rect): void {
-  const y = r.top + r.height / 2 - win.innerHeight / 2;
+const TOP_MARGIN = 24;  // room above a box's top for its badge
+
+/** Scroll the frame (only the frame, never the parent page) so `r` sits in the middle; a whole record, or a box taller
+ * than the view, from its top (its middle would land anywhere in it). */
+export function scrollToRect(win: Window, r: Focus): void {
+  const fromTop = r.alignTop || r.height > win.innerHeight - 2 * TOP_MARGIN;
+  const y = fromTop ? r.top - TOP_MARGIN : r.top + r.height / 2 - win.innerHeight / 2;
   win.scrollTo({ top: Math.max(0, y), left: 0, behavior: "auto" });
 }
 
