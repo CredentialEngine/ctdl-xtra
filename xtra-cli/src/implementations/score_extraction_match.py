@@ -252,7 +252,21 @@ CREDIT_NUMBER_PROPERTIES = frozenset(
         "ceterms:creditValue>schema:maxValue",
     }
 )
-_NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+_NUMBER_WORDS = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+]
 
 
 def credit_number(value: Any) -> int | float | None:
