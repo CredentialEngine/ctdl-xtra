@@ -310,7 +310,7 @@ def test_an_absent_field_is_scored_although_its_location_is_null() -> None:
     result = match_entity(
         [absent("ceterms:prerequisite")], record({}), MODE_EXACT
     )
-    assert result["skipped_implied"] == 0
+    assert result["implied"] == 0
     assert units(result) == ["unsure"]
 
 
@@ -419,19 +419,20 @@ def test_an_old_golden_file_scores_as_before_plus_extra_and_right(
         {
             "ceterms:name": "Work Experience Education",
             "ceterms:codedNotation": ["ACCT 199", "ACCT199"],
+            "ceterms:inLanguage": "English",
         },
     )
 
     report = stores.match()
 
-    assert report["fields_total"] == 2
+    assert report["fields_total"] == 3
     assert report["outcomes"] == {
-        "match": 2,
+        "match": 3,
         "mismatch": 0,
         "missing": 0,
         "unsure": 0,
     }
-    assert report["skipped_implied"] == 1
+    assert report["implied"] == 1
     assert report["exact_match_rate"] == report["found"] == 1.0
     assert report["extras"]["count"] == 1
-    assert report["right"] == round(2 / 3, 4)
+    assert report["right"] == round(3 / 4, 4)

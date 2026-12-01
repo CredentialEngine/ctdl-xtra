@@ -16,7 +16,7 @@ twice**, exact and partial each time: on the `human-reviewed/` tree and on the `
 `xtra score --baseline-uri …/ruleset-vN/<tree>` would. Both results are kept.
 
 The trees hold only what the scorer accepts (`golden.tree_pages`: no values without a CTDL term, no empty records). A
-value with `location: null` is implied, not on the page, and the scorer skips it (xtra-cli #343).
+value with `location: null` is implied (inferred, not printed on the page). It is scored like any other value.
 
 **An extract output** is what `xtra catalog extract` wrote for the crawl (`$GOLDEN_DATASETS_XTRA_SOURCE`, else the
 shared container). Today's xtra writes one file per property of each resource, `extraction_report/<prefix>/<property
@@ -213,7 +213,7 @@ def _score_basis(ctx: Ctx, doc: dict, p: Prepared, basis: str, props: set[str]) 
     """One basis's result on the score, and its values' rows; (0, []) with nothing to score on it."""
     whole, left_out = p.golden.trees[basis], p.golden.left_out.get(basis, [])
     pages = only_emitted(whole, props)
-    size = sum(1 for ents in pages.values() for e in ents for f in e["fields"] if not is_implied(f))
+    size = sum(1 for ents in pages.values() for e in ents for f in e["fields"])
     if not size:
         doc["results"][basis] = None
         return size, []
@@ -346,7 +346,7 @@ def _golden_unit_rows(basis: str, pages: dict[str, list[dict]], exact: dict, ext
             continue
         for ei, ent in enumerate(ents):
             rows += [_golden_unit_row(basis, stem, ei, ent, f, outliers, claims, threshold)
-                     for f in ent["fields"] if not is_implied(f)]
+                     for f in ent["fields"]]
     return rows
 
 
@@ -956,12 +956,13 @@ class RecordsStore:
 
     def reports(self) -> list[str]:
         """The output's report files: `extract-report.json` (older xtra) or one `extraction-<property>-report.json`
-        per property extracted (today's xtra), relative to the output."""
-        if self.root.exists("/".join(p for p in (self.base, "extract-report.json") if p)):
-            return ["extract-report.json"]
+        per property extracted (today's xtra), relative to the output. A crawl folder with both (AVC: an older
+        run's extract-report.json, then today's extraction_report/) is today's output."""
         folders = self._property_folders()
         if folders:
             return [f"extraction-{f}-report.json" for f in folders]
+        if self.root.exists("/".join(p for p in (self.base, "extract-report.json") if p)):
+            return ["extract-report.json"]
         # the Studio's copy keeps the records it built and the property reports, not extraction_report/
         return sorted(n for n in (k[len(self.prefix) + 1:] for k in self._files(self.prefix))
                       if PROPERTY_REPORT.fullmatch(n))
@@ -1023,7 +1024,7 @@ class GoldenStore:
 
 
 def is_implied(f: dict) -> bool:
-    """Implied, not printed on the page: not scored. An absent field (`absent: true`, not on the page) is scored."""
+    """Implied: inferred, not printed on the page (`location: null`, not `absent`). Scored, and listed per column."""
     return "location" in f and f["location"] is None and f.get("absent") is not True
 
 
