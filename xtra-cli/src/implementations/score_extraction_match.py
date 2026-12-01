@@ -46,9 +46,10 @@ matched / entities. `exact_match_rate` = match / baseline units = found.
 
 - Text similarity - for similarity algorithm See `similarity()`.
 
-A baseline field with `"location": null` and no `absent` flag is implied,
-not printed on the page. It is counted under `skipped_implied` and never
-scored. Every field that is not an exact match is listed in `outliers`,
+A baseline field with `"location": null` and no `absent` flag is implied:
+inferred, not printed on the page (inCatalog is the page's address,
+lifeCycleStatusType is Active for a listed course). It is scored like any
+other field and also counted under `implied`. Every field that is not an exact match is listed in `outliers`,
 worst first, and every extra in `extras`.
 """
 
@@ -242,8 +243,53 @@ def is_implied(field: dict) -> bool:
     )
 
 
-def is_exact(baseline: Any, candidate: Any) -> bool:
-    """Identical as printed. No case, spacing or punctuation leniency."""
+# Credit amounts compare as numbers: golden keeps "3.0" and "Three" as
+# printed, the extractors write 3 (xtra-cli's extract_credit).
+CREDIT_NUMBER_PROPERTIES = frozenset(
+    {
+        "ceterms:creditValue>schema:value",
+        "ceterms:creditValue>schema:minValue",
+        "ceterms:creditValue>schema:maxValue",
+    }
+)
+_NUMBER_WORDS = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+]
+
+
+def credit_number(value: Any) -> int | float | None:
+    """The number a credit amount prints: "3", "3.0" and "Three" are 3."""
+    if isinstance(value, bool):
+        return None
+    word = str(value).strip().lower()
+    if word in _NUMBER_WORDS:
+        return _NUMBER_WORDS.index(word)
+    try:
+        number = float(word)
+    except ValueError:
+        return None
+    return int(number) if number.is_integer() else number
+
+
+def is_exact(baseline: Any, candidate: Any, prop: str = "") -> bool:
+    """Identical as printed. No case, spacing or punctuation leniency,
+    except that a credit amount is the same number however it is printed."""
+    if prop in CREDIT_NUMBER_PROPERTIES:
+        number = credit_number(baseline)
+        if number is not None and number == credit_number(candidate):
+            return True
     return baseline == candidate or str(baseline) == str(candidate)
 
 
@@ -357,7 +403,7 @@ def compare(prop: str, golden: Any, candidate: Any) -> dict:
             "pairing": 0.0,
             "object_fields": None,
         }
-    exact = is_exact(golden, candidate)
+    exact = is_exact(golden, candidate, prop)
     score = 1.0 if exact else similarity(golden, candidate)
     return {
         "exact": exact,
@@ -389,10 +435,9 @@ def match_entity(
     is absent and the record has no key for the property at all. An
     unpaired extracted unit of a property the entity covers is an extra.
     In partial mode the exact pairs are counted but left out of `fields`.
-    Implied baseline fields are not scored, only counted.
+    Implied baseline fields are scored, and counted.
     """
-    skipped_implied = sum(1 for f in baseline_fields if is_implied(f))
-    baseline_fields = [f for f in baseline_fields if not is_implied(f)]
+    implied = sum(1 for f in baseline_fields if is_implied(f))
     pool, absent = extracted_claims(record) if record else ({}, set())
     claimed = set(pool) | absent
 
@@ -487,7 +532,7 @@ def match_entity(
         "extras": extras,
         "units": units,
         "excluded_exact": exact_count if mode == MODE_PARTIAL else 0,
-        "skipped_implied": skipped_implied,
+        "implied": implied,
         "unscored_extras": sorted(claimed - set(by_property)),
     }
 
@@ -656,7 +701,7 @@ def summarize(
     extras: list[dict] = []
     page_rows: list[dict] = []
     excluded_exact = 0
-    skipped_implied = 0
+    implied = 0
     entities = 0
     entities_exact = 0
 
@@ -664,7 +709,7 @@ def summarize(
         page_fields: list[dict] = []
         for index, entity in enumerate(page["entities"]):
             excluded_exact += entity["excluded_exact"]
-            skipped_implied += entity["skipped_implied"]
+            implied += entity["implied"]
             where = {
                 "stem": page["stem"],
                 "entity": index,
@@ -718,7 +763,7 @@ def summarize(
         "pages_out_of_scope": len(out_of_scope),
         "fields_total": len(all_fields),
         "outcomes": _counts(outcomes, all_fields),
-        "skipped_implied": skipped_implied,
+        "implied": implied,
     }
     if mode == MODE_EXACT:
         matched = report["outcomes"][OUTCOME_MATCH]
@@ -951,7 +996,7 @@ def format_table(report: dict) -> str:
         f"{report['pages_not_extracted']} not extracted, "
         f"{report['pages_out_of_scope']} out of scope, "
         f"{len(report['malformed'])} malformed, "
-        f"{report['skipped_implied']} implied skipped",
+        f"{report['implied']} implied (scored)",
         "",
         f"{'property':<36}{'fields':>7}"
         + "".join(f"{o:>10}" for o in outcomes)

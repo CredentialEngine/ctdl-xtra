@@ -337,18 +337,30 @@ def test_an_entity_with_no_record_is_all_missing() -> None:
     assert entity["record_id"] is None
 
 
-def test_a_field_not_on_the_page_is_skipped_not_scored() -> None:
+def test_an_implied_field_is_scored_and_counted() -> None:
     implied = {
         **baseline_field("ceterms:inLanguage", "English"),
         "location": None,
     }
     fields = [baseline_field("ceterms:name", "Main"), implied]
-    record = record_of(prop("ceterms:name", "Main"))
 
-    result = match_entity(fields, record, MODE_EXACT)
+    found = match_entity(
+        fields,
+        record_of(
+            prop("ceterms:name", "Main"), prop("ceterms:inLanguage", "English")
+        ),
+        MODE_EXACT,
+    )
+    not_found = match_entity(
+        fields, record_of(prop("ceterms:name", "Main")), MODE_EXACT
+    )
 
-    assert outcomes_of(result) == {"ceterms:name": "match"}
-    assert result["skipped_implied"] == 1
+    assert outcomes_of(found) == {
+        "ceterms:name": "match",
+        "ceterms:inLanguage": "match",
+    }
+    assert outcomes_of(not_found)["ceterms:inLanguage"] == "missing"
+    assert found["implied"] == 1
 
 
 def test_a_field_with_a_location_or_none_given_is_still_scored() -> None:
@@ -364,7 +376,7 @@ def test_a_field_with_a_location_or_none_given_is_still_scored() -> None:
         "ceterms:inLanguage": "missing",
         "ceterms:name": "missing",
     }
-    assert result["skipped_implied"] == 0
+    assert result["implied"] == 0
 
 
 def test_baseline_entities_pair_with_records_in_order() -> None:
@@ -500,7 +512,7 @@ def test_a_page_of_a_thousand_courses_pairs_them_in_page_order(
     assert report["by_property"]["ceterms:name"]["match"] == 1000
 
 
-def test_implied_fields_are_counted_but_leave_the_totals_alone(
+def test_implied_fields_are_scored_and_counted(
     stores: Stores,
 ) -> None:
     implied = {
@@ -516,12 +528,11 @@ def test_implied_fields_are_counted_but_leave_the_totals_alone(
     report = stores.match()
     table = format_table(report)
 
-    assert report["skipped_implied"] == 1
-    assert report["fields_total"] == 1
-    assert report["exact_match_rate"] == 1.0
-    assert "ceterms:inLanguage" not in report["by_property"]
-    assert report["outliers"] == []
-    assert "1 implied skipped" in table
+    assert report["implied"] == 1
+    assert report["fields_total"] == 2
+    assert report["exact_match_rate"] == 0.5
+    assert report["by_property"]["ceterms:inLanguage"]["missing"] == 1
+    assert "1 implied (scored)" in table
 
 
 def test_a_report_never_carries_an_average(stores: Stores) -> None:
@@ -893,3 +904,14 @@ def test_several_properties_score_only_those_properties(
         "Extraction match (exact, ceterms:name, ceterms:description)"
         in format_table(report)
     )
+
+
+def test_credit_amounts_compare_as_numbers() -> None:
+    from implementations.score_extraction_match import compare
+
+    value = "ceterms:creditValue>schema:value"
+    assert compare(value, "3.0", 3)["exact"]
+    assert compare(value, "Three", 3)["exact"]
+    assert compare(value, "0.5", 0.5)["exact"]
+    assert not compare(value, "3.0", 4)["exact"]
+    assert not compare("ceterms:name", "3.0", 3)["exact"]
