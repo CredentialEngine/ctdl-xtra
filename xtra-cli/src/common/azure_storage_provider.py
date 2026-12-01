@@ -50,9 +50,9 @@ class AzureBlobStorageProvider:
     def iter_folders(self, *, under: str) -> Iterator[str]:
         """The names of the folders directly inside `under`.
 
-         Tells Azure to cut each name at the first / after the starting folder and 
-         return each distinct piece once. Azure collapses all those files into one 
-         entry per subfolder.
+        Tells Azure to cut each name at the first / after the starting folder and
+        return each distinct piece once. Azure collapses all those files into one
+        entry per subfolder.
         """
         start = f"{under.rstrip('/')}/"
         for item in self.container_client.walk_blobs(
