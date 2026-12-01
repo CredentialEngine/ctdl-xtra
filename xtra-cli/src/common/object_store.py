@@ -185,6 +185,14 @@ class ObjectStore:
             out.append(rel)
         return sorted(out)
 
+    def list_folders(self, under: str) -> list[str]:
+        """The folders directly under `under`, by name, without listing
+        the files inside them."""
+        needle = under.strip("/")
+        prefix = getattr(self.provider, "prefix_path", "") or ""
+        start = self._load_key(needle) if needle else prefix
+        return sorted(self.provider.iter_folders(under=start))
+
     def describe_location(self) -> str:
         return self.writer.describe_location()
 

@@ -10,16 +10,19 @@ from click.testing import CliRunner
 from discovery_doubles import seed_crawl_page
 from extract_doubles import COURSE_FIXTURES, fixture_html, fixture_url
 
+from common.clock import is_iso8601_utc, run_id_for_json
 from common.keys import (
     baseline_record_key,
     extract_resource_key,
-    extraction_match_report_key,
+    extraction_index_key,
+    extraction_score_key,
+    extraction_summary_key,
+    extractions_root,
+    page_html_key,
     page_stem,
-    property_extract_report_key,
     records_prefix,
 )
 from common.object_store import open_store
-from implementations.score_extraction_match import MODE_EXACT
 from xtra.catalog.extract import (
     CLASSES,
     PROPERTY_PATH_RE,
@@ -32,6 +35,7 @@ from xtra.cli import cli
 FOLDER = "catalog-example-edu"
 RUN = "2026-09-17T14:20:01Z"
 NAME = "ceterms:name"
+COURSE = "ceterms:Course"
 
 # --- the registry ------------------------------------------------------------
 
@@ -297,9 +301,20 @@ def discovered(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _written(tmp_path: Path, code: str) -> dict:
+def _run_ids(tmp_path: Path) -> list[str]:
+    return open_store(str(tmp_path)).list_folders(extractions_root(FOLDER, RUN))
+
+
+def _written(tmp_path: Path, code: str, run_id: str | None = None) -> dict:
     return open_store(str(tmp_path)).get_json(
-        extract_resource_key(FOLDER, RUN, NAME, f"{FOLDER}_{code}")
+        extract_resource_key(
+            FOLDER,
+            RUN,
+            run_id or _run_ids(tmp_path)[-1],
+            COURSE,
+            NAME,
+            f"{FOLDER}_{code}",
+        )
     )
 
 
@@ -313,6 +328,10 @@ def test_every_course_on_a_page_gets_its_name(discovered: Path) -> None:
         "value": "First-Year Seminar",
         "catalog_id": FOLDER,
         "source_url": fixture_url("courseleaf-courseblocks"),
+        "source_html": str(
+            discovered.absolute()
+            / page_html_key(FOLDER, RUN, _stem("courseleaf-courseblocks"))
+        ),
         "retrieved_at": _written(discovered, "PHAR191")["retrieved_at"],
         "notes": _written(discovered, "PHAR191")["notes"],
     }
@@ -321,11 +340,49 @@ def test_every_course_on_a_page_gets_its_name(discovered: Path) -> None:
     )
 
 
-def test_the_files_follow_the_extractor_folders(discovered: Path) -> None:
+def test_each_extraction_gets_a_run_folder_named_for_when_it_started(
+    discovered: Path,
+) -> None:
     _extract_names(discovered)
-    assert extract_resource_key(FOLDER, RUN, NAME, "x").endswith(
-        "/extraction_report/ceterms/ceterms_name/x.json"
+    (run_id,) = _run_ids(discovered)
+    assert is_iso8601_utc(run_id)
+    assert extract_resource_key(
+        FOLDER, RUN, run_id, COURSE, NAME, "x"
+    ).endswith(f"/extractions/{run_id}/ceterms_Course/ceterms_name/x.json")
+
+
+def test_a_passed_extraction_run_id_names_the_run(discovered: Path) -> None:
+    result = _invoke(
+        discovered, "extract", NAME, "--extraction-run-id", "trial-1"
     )
+    assert result.exit_code == 0, result.output
+    assert _run_ids(discovered) == ["trial-1"]
+    assert json.loads(result.stdout)["extraction_run_id"] == "trial-1"
+    assert _written(discovered, "PHAR191", "trial-1")["value"] == (
+        "First-Year Seminar"
+    )
+
+
+def test_a_passed_timestamp_gets_the_hyphen_form(discovered: Path) -> None:
+    result = _invoke(
+        discovered,
+        "extract",
+        NAME,
+        "--extraction-run-id",
+        "2026-12-01T09:00:00Z",
+    )
+    assert result.exit_code == 0, result.output
+    assert _run_ids(discovered) == ["2026-12-01T09-00-00Z"]
+
+
+@pytest.mark.parametrize("run_id", ["a/b", "", "-x", "a b"])
+def test_an_extraction_run_id_that_cannot_name_a_folder_is_refused(
+    discovered: Path, run_id: str
+) -> None:
+    result = _invoke(discovered, "extract", NAME, "--extraction-run-id", run_id)
+    assert result.exit_code == 2
+    assert "can't name a folder" in result.output
+    assert _run_ids(discovered) == []
 
 
 def test_stdout_is_one_json_summary(discovered: Path) -> None:
@@ -334,17 +391,25 @@ def test_stdout_is_one_json_summary(discovered: Path) -> None:
     assert summary["class"] == ["ceterms:Course"]
     assert summary["not_found_by_reason"] == {"empty_title": 1}
     assert summary["no_resource_id"] == 0
-    assert summary["report_key"] == property_extract_report_key(
-        FOLDER, RUN, NAME
-    )
+    (run_id,) = _run_ids(discovered)
+    assert summary["extraction_run_id"] == run_id_for_json(run_id)
+    assert summary["summary_keys"] == [
+        extraction_summary_key(FOLDER, RUN, run_id, COURSE, NAME)
+    ]
+    assert summary["index_keys"] == [
+        extraction_index_key(FOLDER, RUN, run_id, COURSE, NAME)
+    ]
+    assert "report_key" not in summary
+    assert "files_cleared" not in summary
 
 
 def test_the_report_counts_by_strategy_class_and_platform(
     discovered: Path,
 ) -> None:
     _extract_names(discovered)
+    (run_id,) = _run_ids(discovered)
     report = open_store(str(discovered)).get_json(
-        property_extract_report_key(FOLDER, RUN, NAME)
+        extraction_summary_key(FOLDER, RUN, run_id, COURSE, NAME)
     )
     assert report["found"] + report["not_found"] == report["resources_written"]
     assert (
@@ -396,7 +461,7 @@ def test_scoring_reads_the_extraction_report(
 ) -> None:
     """Pages of one course and of several, paired in page order."""
     _extract_names(discovered)
-    baseline = tmp_path_factory.mktemp("baseline")
+    baseline = tmp_path_factory.mktemp("baseline") / "golden"
     store = open_store(str(baseline))
     store.put_json(
         baseline_record_key(FOLDER, RUN, _stem("elumen-course")),
@@ -418,7 +483,8 @@ def test_scoring_reads_the_extraction_report(
             "score",
             "extraction",
             "match",
-            "--exactly",
+            "--scoring-run-id",
+            "s1",
             "--source-uri",
             str(discovered),
             "--baseline-uri",
@@ -430,11 +496,13 @@ def test_scoring_reads_the_extraction_report(
         ],
     )
     assert result.exit_code == 0, result.output
-    report = open_store(str(discovered)).get_json(
-        extraction_match_report_key(FOLDER, RUN, MODE_EXACT)
+    (run_id,) = _run_ids(discovered)
+    score = open_store(str(discovered)).get_json(
+        extraction_score_key(FOLDER, RUN, run_id, "s1", NAME, "golden")
     )
-    assert report["by_property"]["ceterms:name"]["match"] == 3
-    assert report["by_property"]["ceterms:name"]["mismatch"] == 0
+    assert score["exact"]["by_property"]["ceterms:name"]["match"] == 3
+    assert score["exact"]["by_property"]["ceterms:name"]["mismatch"] == 0
+    assert score["partial"] is None
 
 
 def test_without_discovery_it_says_to_run_discover_first(

@@ -11,6 +11,10 @@ from common.keys import (
     expected_key,
     extract_property_prefix,
     extract_resource_key,
+    extraction_index_key,
+    extraction_run_prefix,
+    extraction_score_key,
+    extraction_summary_key,
     failed_meta_key,
     jsonld_key,
     manifest_key,
@@ -19,7 +23,7 @@ from common.keys import (
     page_meta_key,
     page_stem,
     pages_prefix,
-    property_extract_report_key,
+    property_from_key,
     property_key,
     record_key,
     run_prefix,
@@ -169,19 +173,66 @@ def test_a_property_key_is_named_the_way_ce_names_its_schema_files(
     assert property_key(prop) == key
 
 
-def test_the_extraction_report_sits_beside_records_named_for_its_property() -> (
-    None
-):
-    assert property_extract_report_key(CATALOG, RUN, "ceterms:name") == (
-        f"{CATALOG}/{RUN_PATH}/extraction-ceterms_name-report.json"
+EXTRACTION_RUN = "2026-11-30T14:05:09Z"
+EXTRACTION_RUN_PATH = "2026-11-30T14-05-09Z"
+SCORING_RUN = "2026-12-01T09:00:00Z"
+SCORING_RUN_PATH = "2026-12-01T09-00-00Z"
+COURSE = "ceterms:Course"
+
+
+def test_every_property_of_an_extraction_run_is_under_its_id() -> None:
+    """The folder takes the run id's hyphen form, as discovery runs do."""
+    assert extraction_run_prefix(CATALOG, RUN, EXTRACTION_RUN) == (
+        f"{CATALOG}/{RUN_PATH}/extractions/{EXTRACTION_RUN_PATH}"
     )
 
 
-def test_a_property_files_sit_in_the_folder_of_its_prefix_and_key() -> None:
-    prefix = extract_property_prefix(CATALOG, RUN, "ceterms:name")
+def test_a_run_id_passed_in_names_its_folder_as_it_is() -> None:
+    assert extraction_run_prefix(CATALOG, RUN, "trial-1") == (
+        f"{CATALOG}/{RUN_PATH}/extractions/trial-1"
+    )
+
+
+def test_a_property_files_sit_in_the_folder_of_its_class_and_key() -> None:
+    prefix = extract_property_prefix(
+        CATALOG, RUN, EXTRACTION_RUN, COURSE, "ceterms:name"
+    )
     assert prefix == (
-        f"{CATALOG}/{RUN_PATH}/extraction_report/ceterms/ceterms_name"
+        f"{CATALOG}/{RUN_PATH}/extractions/{EXTRACTION_RUN_PATH}/"
+        "ceterms_Course/ceterms_name"
     )
-    assert extract_resource_key(CATALOG, RUN, "ceterms:name", "c_A1") == (
-        f"{prefix}/c_A1.json"
-    )
+    assert extract_resource_key(
+        CATALOG, RUN, EXTRACTION_RUN, COURSE, "ceterms:name", "c_A1"
+    ) == (f"{prefix}/c_A1.json")
+
+
+def test_the_index_and_summary_sort_before_the_resource_files() -> None:
+    keys = (CATALOG, RUN, EXTRACTION_RUN, COURSE, "ceterms:name")
+    prefix = extract_property_prefix(*keys)
+    index = extraction_index_key(*keys)
+    summary = extraction_summary_key(*keys)
+    assert index == f"{prefix}/_index.jsonl"
+    assert summary == f"{prefix}/_summary.json"
+    resource = extract_resource_key(*keys, f"{CATALOG}_A1")
+    assert sorted([resource, summary, index]) == [index, summary, resource]
+
+
+@pytest.mark.parametrize(
+    ("tier", "name"),
+    [("golden", "golden-score.json"), ("silver", "silver-score.json")],
+)
+def test_a_score_is_in_the_scoring_run_under_its_property(
+    tier: str, name: str
+) -> None:
+    run = extraction_run_prefix(CATALOG, RUN, EXTRACTION_RUN)
+    assert extraction_score_key(
+        CATALOG, RUN, EXTRACTION_RUN, SCORING_RUN, "ceterms:name", tier
+    ) == (f"{run}/scoring/{SCORING_RUN_PATH}/ceterms/ceterms_name/{name}")
+
+
+@pytest.mark.parametrize(
+    "prop",
+    ["ceterms:name", "ceterms:creditValue > schema:value"],
+)
+def test_a_property_key_reads_back_as_its_property(prop: str) -> None:
+    assert property_from_key(property_key(prop)) == prop

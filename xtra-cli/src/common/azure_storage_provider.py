@@ -47,6 +47,20 @@ class AzureBlobStorageProvider:
         for blob in self.container_client.list_blobs(name_starts_with=prefix):
             yield blob.name
 
+    def iter_folders(self, *, under: str) -> Iterator[str]:
+        """The names of the folders directly inside `under`.
+
+         Tells Azure to cut each name at the first / after the starting folder and 
+         return each distinct piece once. Azure collapses all those files into one 
+         entry per subfolder.
+        """
+        start = f"{under.rstrip('/')}/"
+        for item in self.container_client.walk_blobs(
+            name_starts_with=start, delimiter="/"
+        ):
+            if item.name.endswith("/"):
+                yield item.name[len(start) :].rstrip("/")
+
     def exists(self, key: str) -> bool:
         """True when the blob is there. Missing is False; nothing else is.
 
