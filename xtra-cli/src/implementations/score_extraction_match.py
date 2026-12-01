@@ -42,6 +42,7 @@ from common.keys import (
     extract_report_key,
     records_prefix,
 )
+from implementations.extract_credit import credit_number
 
 REPORT_SCHEMA = "xtra-extraction-match-report-1"
 
@@ -156,8 +157,24 @@ def is_implied(field: dict) -> bool:
     return "location" in field and field["location"] is None
 
 
-def is_exact(baseline: Any, candidate: Any) -> bool:
-    """Identical as printed. No case, spacing or punctuation leniency."""
+# Credit amounts compare as numbers: golden keeps "3.0" and "Three" as
+# printed, the extractors write 3.
+CREDIT_NUMBER_PROPERTIES = frozenset(
+    {
+        "ceterms:creditValue>schema:value",
+        "ceterms:creditValue>schema:minValue",
+        "ceterms:creditValue>schema:maxValue",
+    }
+)
+
+
+def is_exact(baseline: Any, candidate: Any, prop: str = "") -> bool:
+    """Identical as printed. No case, spacing or punctuation leniency,
+    except that a credit amount is the same number however it is printed."""
+    if prop in CREDIT_NUMBER_PROPERTIES:
+        number = credit_number(baseline)
+        if number is not None and number == credit_number(candidate):
+            return True
     return baseline == candidate or str(baseline) == str(candidate)
 
 
@@ -215,7 +232,7 @@ def match_entity(
         for i in indexes:
             for j, candidate in enumerate(candidates):
                 if j not in taken_candidate and is_exact(
-                    baseline_fields[i]["value"], candidate
+                    baseline_fields[i]["value"], candidate, prop
                 ):
                     taken_baseline.add(i)
                     taken_candidate.add(j)

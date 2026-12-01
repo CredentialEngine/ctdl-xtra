@@ -81,6 +81,7 @@ def test_a_value_is_written_with_its_class_resource_and_page() -> None:
         "resource_id": "catalog-example-edu_RAW101",
         "ctdl_property": PROP,
         "value": "Thing",
+        "raw_text": "RAW 101. raw text.",
         "catalog_id": FOLDER,
         "source_url": "https://catalog.example.edu/x",
         "retrieved_at": "2026-09-17T14:20:05Z",

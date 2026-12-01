@@ -251,12 +251,14 @@ def resource_value(
 
     A value not found is still written, as null, so the file says the
     property was looked for on that resource; its notes say why.
+    `raw_text` is the text the value was read from, as printed.
     """
     return {
         "type": term,
         "resource_id": resource_id,
         "ctdl_property": prop,
         "value": reading.value,
+        "raw_text": reading.raw_text,
         "catalog_id": catalog_id,
         "source_url": source_url,
         "retrieved_at": retrieved_at,
