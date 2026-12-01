@@ -346,14 +346,19 @@ def test_an_implied_field_is_scored_and_counted() -> None:
 
     found = match_entity(
         fields,
-        record_of(prop("ceterms:name", "Main"), prop("ceterms:inLanguage", "English")),
+        record_of(
+            prop("ceterms:name", "Main"), prop("ceterms:inLanguage", "English")
+        ),
         MODE_EXACT,
     )
     not_found = match_entity(
         fields, record_of(prop("ceterms:name", "Main")), MODE_EXACT
     )
 
-    assert outcomes_of(found) == {"ceterms:name": "match", "ceterms:inLanguage": "match"}
+    assert outcomes_of(found) == {
+        "ceterms:name": "match",
+        "ceterms:inLanguage": "match",
+    }
     assert outcomes_of(not_found)["ceterms:inLanguage"] == "missing"
     assert found["implied"] == 1
 
@@ -899,3 +904,14 @@ def test_several_properties_score_only_those_properties(
         "Extraction match (exact, ceterms:name, ceterms:description)"
         in format_table(report)
     )
+
+
+def test_credit_amounts_compare_as_numbers() -> None:
+    from implementations.score_extraction_match import compare
+
+    value = "ceterms:creditValue>schema:value"
+    assert compare(value, "3.0", 3)["exact"]
+    assert compare(value, "Three", 3)["exact"]
+    assert compare(value, "0.5", 0.5)["exact"]
+    assert not compare(value, "3.0", 4)["exact"]
+    assert not compare("ceterms:name", "3.0", 3)["exact"]

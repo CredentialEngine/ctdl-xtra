@@ -243,8 +243,39 @@ def is_implied(field: dict) -> bool:
     )
 
 
-def is_exact(baseline: Any, candidate: Any) -> bool:
-    """Identical as printed. No case, spacing or punctuation leniency."""
+# Credit amounts compare as numbers: golden keeps "3.0" and "Three" as
+# printed, the extractors write 3 (xtra-cli's extract_credit).
+CREDIT_NUMBER_PROPERTIES = frozenset(
+    {
+        "ceterms:creditValue>schema:value",
+        "ceterms:creditValue>schema:minValue",
+        "ceterms:creditValue>schema:maxValue",
+    }
+)
+_NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+
+
+def credit_number(value: Any) -> int | float | None:
+    """The number a credit amount prints: "3", "3.0" and "Three" are 3."""
+    if isinstance(value, bool):
+        return None
+    word = str(value).strip().lower()
+    if word in _NUMBER_WORDS:
+        return _NUMBER_WORDS.index(word)
+    try:
+        number = float(word)
+    except ValueError:
+        return None
+    return int(number) if number.is_integer() else number
+
+
+def is_exact(baseline: Any, candidate: Any, prop: str = "") -> bool:
+    """Identical as printed. No case, spacing or punctuation leniency,
+    except that a credit amount is the same number however it is printed."""
+    if prop in CREDIT_NUMBER_PROPERTIES:
+        number = credit_number(baseline)
+        if number is not None and number == credit_number(candidate):
+            return True
     return baseline == candidate or str(baseline) == str(candidate)
 
 
@@ -358,7 +389,7 @@ def compare(prop: str, golden: Any, candidate: Any) -> dict:
             "pairing": 0.0,
             "object_fields": None,
         }
-    exact = is_exact(golden, candidate)
+    exact = is_exact(golden, candidate, prop)
     score = 1.0 if exact else similarity(golden, candidate)
     return {
         "exact": exact,
