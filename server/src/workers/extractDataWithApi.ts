@@ -2,6 +2,7 @@ import { inspect } from "util";
 import { createProcessor, ExtractDataJob, ExtractDataProgress } from ".";
 import { createDataItem, findDataset } from "../data/datasets";
 import {
+  extractionExists,
   findPageForJob,
   updateExtraction,
   updatePage,
@@ -86,7 +87,18 @@ function updatePageAndExtractionWithError(
 
 export default createProcessor<ExtractDataJob, ExtractDataProgress>(
   async function extractDataWithApi(job) {
-    const crawlPage = await findPageForJob(job.data.crawlPageId);
+    if (!(await extractionExists(job.data.extractionId))) {
+      return;
+    }
+    let crawlPage: Awaited<ReturnType<typeof findPageForJob>>;
+    try {
+      crawlPage = await findPageForJob(job.data.crawlPageId);
+    } catch (err) {
+      if (!(await extractionExists(job.data.extractionId))) {
+        return;
+      }
+      throw err;
+    }
 
     if (crawlPage.extraction.status == ExtractionStatus.CANCELLED) {
       logger.info(
@@ -138,6 +150,9 @@ export default createProcessor<ExtractDataJob, ExtractDataProgress>(
 
       await updatePageAndExtractionAsComplete(crawlPage, totalCourses);
     } catch (err) {
+      if (!(await extractionExists(job.data.extractionId))) {
+        return;
+      }
       logger.error(inspect(err));
       await updatePageAndExtractionWithError(crawlPage, err);
 
