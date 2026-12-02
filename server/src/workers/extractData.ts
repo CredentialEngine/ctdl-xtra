@@ -32,6 +32,7 @@ import {
 } from "../../../common/types";
 import { getCatalogueTypeDefinition } from "../extraction/catalogueTypes";
 import { resolveCrawlPageUrl } from "../extraction/crawlPageUrl";
+import { DatasetNotFoundError, PermanentError } from "../extraction/permanentError";
 import { exploreAdditionalPages } from "../extraction/llm/exploreAdditionalPages";
 import { runEntityExtraction } from "../extraction/runEntityExtraction";
 import getLogger from "../logging";
@@ -77,7 +78,7 @@ export default createProcessor<ExtractDataJob, ExtractDataProgress>(
         job.data.datasetId
       );
 
-      if (!dataset) throw new Error("Could not find dataset");
+      if (!dataset) throw new DatasetNotFoundError("Could not find dataset");
 
       const content = await readMarkdownContent(
         crawlPage.extractionId,
@@ -211,6 +212,14 @@ export default createProcessor<ExtractDataJob, ExtractDataProgress>(
         crawlPageId: job.data.crawlPageId,
         datasetId: job.data.datasetId,
       });
+      // Permanent errors (recipe config, missing dataset, catalogue type) are
+      // deterministic — don't re-throw so BullMQ doesn't waste retries.
+      if (err instanceof PermanentError) {
+        logger.info(
+          `Page ${job.data.crawlPageId} failed permanently (${(err as Error).message}); not retrying`
+        );
+        return;
+      }
       throw err;
     }
   }
