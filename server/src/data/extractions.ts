@@ -375,6 +375,14 @@ export async function findExtractionsSorted(
   }));
 }
 
+export async function extractionExists(id: number) {
+  const row = await db.query.extractions.findFirst({
+    where: (extractionsTable, { eq: equals }) => equals(extractionsTable.id, id),
+    columns: { id: true },
+  });
+  return row != null;
+}
+
 export async function findExtractionById(id: number) {
   return db.query.extractions.findFirst({
     where: (catalogues, { eq }) => eq(catalogues.id, id),
