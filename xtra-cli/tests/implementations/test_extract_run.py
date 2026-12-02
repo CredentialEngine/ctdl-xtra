@@ -92,6 +92,7 @@ def test_a_value_is_written_with_its_class_resource_and_page() -> None:
         "resource_id": "catalog-example-edu_RAW101",
         "ctdl_property": PROP,
         "value": "Thing",
+        "raw_text": "RAW 101. raw text.",
         "catalog_id": FOLDER,
         "source_url": "https://catalog.example.edu/x",
         "source_html": "/data/catalog-example-edu/r/pages/x.html",
