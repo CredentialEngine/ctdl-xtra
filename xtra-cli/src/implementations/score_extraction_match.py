@@ -18,8 +18,10 @@ Two modes, never blended:
 Nothing is averaged. A report carries counts, and every field that is not
 an exact match is listed in `outliers`, worst first.
 
-A baseline field with `"location": null` is implied, not printed on the page.
-It is counted under `skipped_implied` and never scored.
+A baseline field with `"location": null` is implied: inferred, not printed
+on the page (inCatalog is the page's address, lifeCycleStatusType is Active
+for a listed course). It is scored like any other field and also counted
+under `implied`.
 
 A property the extractor never emitted counts as missing, and a property the
 baseline does not have is listed as an extra and never costs anything.
@@ -40,6 +42,7 @@ from common.keys import (
     extract_report_key,
     records_prefix,
 )
+from implementations.extract_credit import credit_number
 
 REPORT_SCHEMA = "xtra-extraction-match-report-1"
 
@@ -154,8 +157,24 @@ def is_implied(field: dict) -> bool:
     return "location" in field and field["location"] is None
 
 
-def is_exact(baseline: Any, candidate: Any) -> bool:
-    """Identical as printed. No case, spacing or punctuation leniency."""
+# Credit amounts compare as numbers: golden keeps "3.0" and "Three" as
+# printed, the extractors write 3.
+CREDIT_NUMBER_PROPERTIES = frozenset(
+    {
+        "ceterms:creditValue>schema:value",
+        "ceterms:creditValue>schema:minValue",
+        "ceterms:creditValue>schema:maxValue",
+    }
+)
+
+
+def is_exact(baseline: Any, candidate: Any, prop: str = "") -> bool:
+    """Identical as printed. No case, spacing or punctuation leniency,
+    except that a credit amount is the same number however it is printed."""
+    if prop in CREDIT_NUMBER_PROPERTIES:
+        number = credit_number(baseline)
+        if number is not None and number == credit_number(candidate):
+            return True
     return baseline == candidate or str(baseline) == str(candidate)
 
 
@@ -195,10 +214,9 @@ def match_entity(
     Exact pairs are taken first. What is left is paired by similarity, best
     pair first, so each extracted value answers only one baseline value. In
     partial mode the exact pairs are counted but left out of `fields`.
-    Implied baseline fields are not scored, only counted.
+    Implied baseline fields are scored, and counted.
     """
-    skipped_implied = sum(1 for f in baseline_fields if is_implied(f))
-    baseline_fields = [f for f in baseline_fields if not is_implied(f)]
+    implied = sum(1 for f in baseline_fields if is_implied(f))
     pool = extracted_values(record) if record else {}
 
     by_property: dict[str, list[int]] = {}
@@ -214,7 +232,7 @@ def match_entity(
         for i in indexes:
             for j, candidate in enumerate(candidates):
                 if j not in taken_candidate and is_exact(
-                    baseline_fields[i]["value"], candidate
+                    baseline_fields[i]["value"], candidate, prop
                 ):
                     taken_baseline.add(i)
                     taken_candidate.add(j)
@@ -255,7 +273,7 @@ def match_entity(
         "record_id": record.get("record_id") if record else None,
         "fields": fields,
         "excluded_exact": exact_count if mode == MODE_PARTIAL else 0,
-        "skipped_implied": skipped_implied,
+        "implied": implied,
         "unscored_extras": sorted(set(pool) - set(by_property)),
     }
 
@@ -366,13 +384,13 @@ def summarize(
     outliers: list[dict] = []
     page_rows: list[dict] = []
     excluded_exact = 0
-    skipped_implied = 0
+    implied = 0
 
     for page in pages:
         page_fields: list[dict] = []
         for index, entity in enumerate(page["entities"]):
             excluded_exact += entity["excluded_exact"]
-            skipped_implied += entity["skipped_implied"]
+            implied += entity["implied"]
             for field in entity["fields"]:
                 page_fields.append(field)
                 by_property.setdefault(field["ctdl_property"], []).append(field)
@@ -411,7 +429,7 @@ def summarize(
         "pages_out_of_scope": len(out_of_scope),
         "fields_total": len(all_fields),
         "outcomes": _counts(outcomes, all_fields),
-        "skipped_implied": skipped_implied,
+        "implied": implied,
     }
     if mode == MODE_EXACT:
         matched = report["outcomes"][OUTCOME_MATCH]
@@ -607,7 +625,7 @@ def format_table(report: dict) -> str:
         f"{report['pages_not_extracted']} not extracted, "
         f"{report['pages_out_of_scope']} out of scope, "
         f"{len(report['malformed'])} malformed, "
-        f"{report['skipped_implied']} implied skipped",
+        f"{report['implied']} implied (scored)",
         "",
         f"{'property':<36}{'fields':>7}"
         + "".join(f"{o:>10}" for o in outcomes),
