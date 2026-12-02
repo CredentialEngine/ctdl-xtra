@@ -7,8 +7,17 @@ import pytest
 from bs4 import BeautifulSoup
 from discovery_doubles import seed_crawl_page
 
-from common.keys import discovery_key, extract_resource_key, run_prefix
+from common.keys import (
+    discovery_key,
+    extract_resource_key,
+    extraction_index_key,
+    extraction_run_prefix,
+    extraction_summary_key,
+    page_html_key,
+    run_prefix,
+)
 from common.object_store import open_store
+from common.storage_uri import object_uri
 from implementations.discover import PAGES_FILE, SUMMARY_FILE, sample_file_name
 from implementations.extract_run import (
     CtdlClass,
@@ -31,6 +40,7 @@ FOLDER = "catalog-example-edu"
 RUN = "2026-09-17T14:20:01Z"
 DISCOVERY = "2026-09-18T10-00-00Z"
 PROP = "ex:thing"  # made up: nothing in the shared code is about names
+COURSE = "ceterms:Course"
 
 
 def test_the_page_platform_wins_over_the_site() -> None:
@@ -70,6 +80,7 @@ def _value(reading: Reading) -> dict:
         reading=reading,
         catalog_id=FOLDER,
         source_url="https://catalog.example.edu/x",
+        source_html="/data/catalog-example-edu/r/pages/x.html",
         retrieved_at="2026-09-17T14:20:05Z",
         notes="strategy=profile_title",
     )
@@ -84,6 +95,7 @@ def test_a_value_is_written_with_its_class_resource_and_page() -> None:
         "raw_text": "RAW 101. raw text.",
         "catalog_id": FOLDER,
         "source_url": "https://catalog.example.edu/x",
+        "source_html": "/data/catalog-example-edu/r/pages/x.html",
         "retrieved_at": "2026-09-17T14:20:05Z",
         "notes": "strategy=profile_title",
     }
@@ -200,7 +212,11 @@ def _profile(stem: str, labels: list[str], **extra) -> dict:
     }
 
 
+EXTRACTION_RUN = "2026-11-30T14:05:09Z"
+
+
 def _run(store, extractor: Extractor = FAKE, **options) -> dict:
+    uri = store.describe_location()
     return run_extraction(
         store,
         store,
@@ -208,18 +224,35 @@ def _run(store, extractor: Extractor = FAKE, **options) -> dict:
         catalog_id=FOLDER,
         run_id=RUN,
         discovery_run_id=DISCOVERY,
-        version="test",
-        **options,
+        **{
+            "extraction_run_id": EXTRACTION_RUN,
+            "source_uri": uri,
+            "target_uri": uri,
+            "version": "test",
+            **options,
+        },
     )
 
 
-def _written(store, resource_id: str) -> dict:
-    return store.get_json(extract_resource_key(FOLDER, RUN, PROP, resource_id))
+def _key(
+    resource_id: str,
+    extraction_run_id: str = EXTRACTION_RUN,
+    term: str = COURSE,
+    prop: str = PROP,
+) -> str:
+    return extract_resource_key(
+        FOLDER, RUN, extraction_run_id, term, prop, resource_id
+    )
 
 
-def test_values_go_under_extraction_report_by_property() -> None:
-    assert extract_resource_key(FOLDER, RUN, PROP, "x_A1") == (
-        f"{run_prefix(FOLDER, RUN)}/extraction_report/ex/ex_thing/x_A1.json"
+def _written(store, resource_id: str, term: str = COURSE) -> dict:
+    return store.get_json(_key(resource_id, term=term))
+
+
+def test_values_go_in_the_run_under_their_class_and_property() -> None:
+    assert _key("x_A1") == (
+        f"{run_prefix(FOLDER, RUN)}/extractions/2026-11-30T14-05-09Z/"
+        "ceterms_Course/ex_thing/x_A1.json"
     )
 
 
@@ -235,9 +268,7 @@ def test_only_pages_labelled_with_the_class_are_read(tmp_path: Path) -> None:
     report = _run(store)
     assert report["pages_read"] == 1
     assert _written(store, f"{FOLDER}_A1")["value"] == "a"
-    assert not store.exists(
-        extract_resource_key(FOLDER, RUN, PROP, f"{FOLDER}_B1")
-    )
+    assert not store.exists(_key(f"{FOLDER}_B1"))
 
 
 def test_each_identified_resource_is_written_found_or_not(
@@ -262,9 +293,7 @@ def test_a_resource_with_no_id_is_counted_not_written(tmp_path: Path) -> None:
     assert report["no_resource_id"] == 1
     (example,) = report["no_resource_id_examples"]
     assert example["url"] == "https://catalog.example.edu/a"
-    assert not store.exists(
-        extract_resource_key(FOLDER, RUN, PROP, f"{FOLDER}_A3")
-    )
+    assert not store.exists(_key(f"{FOLDER}_A3"))
 
 
 def test_a_repeated_resource_id_gets_a_suffix(tmp_path: Path) -> None:
@@ -330,14 +359,29 @@ def test_the_report_says_whether_the_pages_were_limited(
     assert _run(store, limit=1)["limit"] == 1
 
 
-def test_the_report_is_written_beside_extraction_report(tmp_path: Path) -> None:
+def test_the_summary_is_written_in_the_property_folder(
+    tmp_path: Path,
+) -> None:
     store = open_store(str(tmp_path))
     _seed(store, [_profile("a", ["Course"])])
     report = _run(store)
-    assert report["report_key"] == (
+    assert report["summary_keys"] == [
+        extraction_summary_key(FOLDER, RUN, EXTRACTION_RUN, COURSE, PROP)
+    ]
+    assert report["index_keys"] == [
+        extraction_index_key(FOLDER, RUN, EXTRACTION_RUN, COURSE, PROP)
+    ]
+    assert not store.exists(
         f"{run_prefix(FOLDER, RUN)}/extraction-ex_thing-report.json"
     )
-    saved = store.get_json(report["report_key"])
+    (key,) = report["summary_keys"]
+    saved = store.get_json(key)
+    assert saved["extraction_run_id"] == EXTRACTION_RUN
+    assert saved["index"] == object_uri(
+        str(tmp_path),
+        extraction_index_key(FOLDER, RUN, EXTRACTION_RUN, COURSE, PROP),
+    )
+    assert "files_cleared" not in saved
     assert saved["schema"] == "xtra-extraction-report-1"
     assert saved["property"] == PROP
     assert saved["class"] == ["ceterms:Course"]
@@ -354,9 +398,7 @@ def test_running_again_writes_the_same_files(tmp_path: Path) -> None:
     first = _written(store, f"{FOLDER}_A1")
     _run(store)
     assert _written(store, f"{FOLDER}_A1") == first
-    assert not store.exists(
-        extract_resource_key(FOLDER, RUN, PROP, f"{FOLDER}_A1-2")
-    )
+    assert not store.exists(_key(f"{FOLDER}_A1-2"))
 
 
 def test_a_discovery_run_without_pages_jsonl_cannot_be_read(
@@ -382,9 +424,39 @@ def test_each_class_reads_its_own_pages(tmp_path: Path) -> None:
         "ceterms:Course",
         "ceterms:LearningProgram",
     }
-    assert _written(store, f"{FOLDER}_PROGRAM")["type"] == (
-        "ceterms:LearningProgram"
+    program_file = _written(
+        store, f"{FOLDER}_PROGRAM", "ceterms:LearningProgram"
     )
+    assert program_file["type"] == "ceterms:LearningProgram"
+
+
+def test_each_class_folder_gets_its_own_index_and_the_summary(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"]), _profile("p", ["Program"])])
+    program = CtdlClass(
+        "ceterms:LearningProgram",
+        "Program",
+        lambda page: [Occurrence(page.soup, "body", True)],
+        lambda occurrence, page, catalog_id: f"{catalog_id}_PROGRAM",
+    )
+    report = _run(store, Extractor(PROP, (FAKE_COURSE, program), _read_title))
+    assert len(_index(store)) == 2
+    assert _index(store, term="ceterms:LearningProgram") == [
+        {
+            "resource": object_uri(
+                str(tmp_path),
+                _key(f"{FOLDER}_PROGRAM", term="ceterms:LearningProgram"),
+            ),
+            "source_html": object_uri(
+                str(tmp_path), page_html_key(FOLDER, RUN, "p")
+            ),
+        }
+    ]
+    assert len(report["summary_keys"]) == 2
+    for key in report["summary_keys"]:
+        assert store.get_json(key)["by_class"] == report["by_class"]
 
 
 class _CountingUploads:
@@ -427,40 +499,121 @@ def test_a_full_batch_is_uploaded_before_the_next_page_is_read(
     assert store.batches == [2, 2, 2]
 
 
-def test_a_run_clears_what_an_earlier_run_wrote_for_its_property(
-    tmp_path: Path,
-) -> None:
-    """A file no run writes any more would be scored as a resource."""
-    store = open_store(str(tmp_path))
-    _seed(store, [_profile("a", ["Course"])])
-    stale = extract_resource_key(FOLDER, RUN, PROP, f"{FOLDER}_GONE1")
-    store.put_json(stale, {"resource_id": f"{FOLDER}_GONE1"})
-    report = _run(store)
-    assert not store.exists(stale)
-    assert report["files_cleared"] == 1
-    assert _written(store, f"{FOLDER}_A1")["value"] == "a"
-
-
-def test_clearing_leaves_other_properties_and_the_run_alone(
+def test_each_resource_names_the_saved_page_it_was_read_from(
     tmp_path: Path,
 ) -> None:
     store = open_store(str(tmp_path))
     _seed(store, [_profile("a", ["Course"])])
-    other = extract_resource_key(FOLDER, RUN, "ex:other", f"{FOLDER}_A1")
-    beside = f"{run_prefix(FOLDER, RUN)}/extraction_report/note.json"
-    for key in (other, beside):
-        store.put_json(key, {})
     _run(store)
-    assert store.exists(other)
-    assert store.exists(beside)
+    written = _written(store, f"{FOLDER}_A1")
+    assert written["source_html"] == object_uri(
+        str(tmp_path), page_html_key(FOLDER, RUN, "a")
+    )
+    assert written["source_url"] == "https://catalog.example.edu/a"
 
 
-def test_a_run_that_cannot_read_discovery_clears_nothing(
+def _index(
+    store, extraction_run_id: str = EXTRACTION_RUN, term: str = COURSE
+) -> list[dict]:
+    text = store.get_text(
+        extraction_index_key(FOLDER, RUN, extraction_run_id, term, PROP)
+    )
+    return [json.loads(line) for line in text.splitlines()]
+
+
+def test_the_index_has_a_row_for_each_resource_file(tmp_path: Path) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"]), _profile("b", ["Course"])])
+    _run(store)
+    page = {
+        stem: object_uri(str(tmp_path), page_html_key(FOLDER, RUN, stem))
+        for stem in ("a", "b")
+    }
+    assert _index(store) == [
+        {
+            "resource": object_uri(str(tmp_path), _key(f"{FOLDER}_{rid}")),
+            "source_html": page[rid[0].lower()],
+        }
+        for rid in ("A1", "A2", "B1", "B2")
+    ]
+
+
+def test_another_property_in_the_same_run_leaves_the_first_alone(
     tmp_path: Path,
 ) -> None:
     store = open_store(str(tmp_path))
-    kept = extract_resource_key(FOLDER, RUN, PROP, f"{FOLDER}_A1")
-    store.put_json(kept, {})
+    _seed(store, [_profile("a", ["Course"])])
+    _run(store)
+    first = store.list_keys(extraction_run_prefix(FOLDER, RUN, EXTRACTION_RUN))
+    _run(store, Extractor("ex:other", (FAKE_COURSE,), _read_title))
+    after = store.list_keys(extraction_run_prefix(FOLDER, RUN, EXTRACTION_RUN))
+    assert set(first) < set(after)
+    assert _written(store, f"{FOLDER}_A1")["ctdl_property"] == PROP
+    other = store.get_json(_key(f"{FOLDER}_A1", prop="ex:other"))
+    assert other["ctdl_property"] == "ex:other"
+
+
+def test_extracting_a_property_again_into_its_run_deletes_nothing(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"])])
+    stale = _key(f"{FOLDER}_GONE1")
+    store.put_json(stale, {"resource_id": f"{FOLDER}_GONE1"})
+    _run(store)
+    assert store.exists(stale)
+    assert len(_index(store)) == 2
+
+
+def test_a_second_run_leaves_the_first_runs_folder_alone(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"])])
+    _run(store)
+    first = extraction_run_prefix(FOLDER, RUN, EXTRACTION_RUN)
+    before = store.list_keys(first)
+    _run(store, extraction_run_id="2026-12-01T09:00:00Z")
+    assert store.list_keys(first) == before
+    assert len(_index(store, "2026-12-01T09:00:00Z")) == 2
+
+
+class _FailingUploads(_CountingUploads):
+    def put_many_json(self, payloads: dict[str, object]) -> None:
+        raise RuntimeError("1 of 2 objects could not be written")
+
+
+def test_a_run_that_fails_writes_no_index_and_no_summary(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"])])
+    with pytest.raises(RuntimeError):
+        run_extraction(
+            store,
+            _FailingUploads(store),
+            FAKE,
+            catalog_id=FOLDER,
+            run_id=RUN,
+            discovery_run_id=DISCOVERY,
+            extraction_run_id=EXTRACTION_RUN,
+            source_uri=str(tmp_path),
+            target_uri=str(tmp_path),
+        )
+    assert not store.exists(
+        extraction_index_key(FOLDER, RUN, EXTRACTION_RUN, COURSE, PROP)
+    )
+    assert not store.exists(
+        extraction_summary_key(FOLDER, RUN, EXTRACTION_RUN, COURSE, PROP)
+    )
+
+
+def test_a_run_that_cannot_read_discovery_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
     with pytest.raises(ExtractionError):
         _run(store)
-    assert store.exists(kept)
+    assert not store.list_keys(
+        extraction_run_prefix(FOLDER, RUN, EXTRACTION_RUN)
+    )

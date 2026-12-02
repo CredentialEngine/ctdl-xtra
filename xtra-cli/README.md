@@ -155,8 +155,8 @@ xtra catalog extract PROPERTY -> src/xtra/catalog/extract.py
   ceterms:name          -> src/implementations/extract/ceterms/ceterms_name.py
 xtra catalog transform  -> src/xtra/catalog/transform.py
 xtra score extraction match -> src/xtra/score/extraction/match.py
-  --exactly / --partially   -> src/implementations/score_extraction_match.py
-  reads extraction_report/  -> src/implementations/score_extraction_transform.py
+  exact, then partial       -> src/implementations/score_extraction_match.py
+  reads an extraction run   -> src/implementations/score_extraction_transform.py
 ```
 
 ### Crawl
@@ -885,24 +885,50 @@ pages are bot-challenge pages, or the golden sample is empty or short.
 ### Extract
 
 `xtra catalog extract` reads one CTDL property, named by its Shorthand URI, and
-writes one file per resource to `extraction_report/`, beside `records/`.
-The property file declares the classes it is
-read from, and the command reads every page discovery labelled with each
-of them:
+writes one file per resource into an extraction run under `extractions/`,
+beside `records/`. The property file declares the classes it is read from,
+and the command reads every page discovery labelled with each of them:
 
 ```bash
 xtra catalog extract ceterms:name \
-  --catalog-id catalog-wvu-edu --run-id 2026-10-20T13:19:46Z
+  --catalog-id catalog-wvu-edu --run-id 2026-10-20T13:19:46Z \
+  --extraction-run-id wvu-2026-12-01
 ```
 
-It takes `--discovery-run-id` (default: the newest), `--only-golden-sample`,
-`--limit`, `--env`, `--source-uri` and `--target-uri` the way `discover`
-does. `xtra catalog extract --help` lists every property that has an
-extractor, with its class.
+It takes `--extraction-run-id` (below), `--discovery-run-id` (default: the
+newest), `--only-golden-sample`, `--limit`, `--env`, `--source-uri` and
+`--target-uri` the way `discover` does.
+`xtra catalog extract --help` lists every property that has an extractor,
+with its class.
 
-- **One file per resource, in the extractor's folders:**
-  `extraction_report/ceterms/ceterms_name/{resource_id}.json`, as the
-  extractor is `implementations/extract/ceterms/ceterms_name.py`.
+- **An extraction run holds every property extracted under its id.** Pass
+  the same `--extraction-run-id` to extract several properties into one run.
+  Without it, the command starts a new run named for when it started, in
+  the hyphen form, `2026-11-30T14-05-09Z`, as discovery runs are. A
+  timestamp passed with colons gets hyphens too. A passed id is one folder
+  name: letters, digits, `.`, `_` and `-`, starting with a letter or digit.
+- **Inside the run, files go by class, then property,** named the way CE's
+  split schema names its files: `ceterms:name` read from `ceterms:Course`
+  is under `ceterms_Course/ceterms_name/`. Extracting a property into a run
+  that already has it overwrites its files and deletes none, so a resource
+  not found the second time keeps its earlier file.
+
+  ```text
+  extractions/wvu-2026-12-01/
+    ceterms_Course/
+      ceterms_name/
+        _index.jsonl            written once every resource file is
+        _summary.json           then the counts
+        {resource_id}.json      one per resource
+      ceterms_description/
+        …
+    scoring/{scoring-run-id}/…  written by xtra score extraction match
+  ```
+
+- **One file per resource:** `{resource_id}.json`. `source_html` is the
+  full URI of the crawl's saved copy of the page it was read from, in the
+  form `--source-uri` takes (`azure://https://…/pages/{stem}.html`, or an
+  absolute path run locally); `source_url` is the page's address on the web.
 
   ```json
   {
@@ -912,19 +938,28 @@ extractor, with its class.
     "value": "Theory Phil Behavioral Anyls",
     "catalog_id": "catalog-marshall-edu",
     "source_url": "https://catalog.marshall.edu/graduate/courses-az/aba/",
+    "source_html": "azure://https://ceteststorage.blob.core.windows.net/xtra-cli-output/catalog-marshall-edu/2026-10-20T13-18-30Z/pages/catalog-marshall-edu-graduate-courses-az-aba-….html",
     "retrieved_at": "2026-10-20T13:28:28Z",
     "notes": "strategy=profile_title platform=courseleaf css=…"
   }
   ```
 
-- **Each run replaces the property's folder.** It empties
-  `extraction_report/ceterms/ceterms_name/` first, so the folder holds only
-  this run's files. Other properties and the rest of the run are left alone.
-- **The report** goes beside `extraction_report/`, named for the property:
-  `extraction-ceterms_name-report.json`, with counts by strategy, class,
-  platform and reason, and up to 50 values not found. It records
-  whether `only_golden_sample` and `limit` were used, so scoring knows whether the run read
-  the whole catalog.
+- **The index**, `_index.jsonl`, is written once every resource file is
+  uploaded: one line per file of that class, naming it and the saved page it
+  was read from, both as full URIs. An extraction that fails writes no
+  index.
+
+  ```json
+  {"resource": "azure://https://…/ceterms_Course/ceterms_name/catalog-marshall-edu_ABA610.json", "source_html": "azure://https://…/pages/catalog-marshall-edu-graduate-courses-az-aba-….html"}
+  ```
+
+- **The summary**, `_summary.json`, comes last, with the run's id, its
+  index, counts by strategy, class, platform and reason, and up to 50 values
+  not found. It records whether `only_golden_sample` and `limit` were used,
+  so scoring knows whether the property was read from the whole catalog.
+- Earlier layouts, `extraction_report/` and the
+  `extraction-ceterms_name-report.json` beside it, are left where they are.
+  Nothing reads them any more.
 
 The extractors are organized by property, the way CE's split schema names
 its files (CredentialEngine/Schema-Development,
@@ -965,7 +1000,7 @@ xtra catalog transform --with-ctdl \
 
 `--with-ctdl` maps the records under `records/` to CTDL JSON-LD and never
 writes a CTID. `--with-ai-agent` is reserved. Nothing writes `records/` any
-more: `xtra catalog extract` writes `extraction_report/`, and transform has
+more: `xtra catalog extract` writes `extractions/`, and transform has
 not caught up with it yet.
 
 ### Scoring extraction against a baseline
@@ -975,34 +1010,44 @@ its own `score` noun. Folders are nouns and files are verbs, so this one is
 `xtra score extraction match`.
 
 ```bash
-xtra score extraction match --exactly \
+# every property of the newest extraction run
+xtra score extraction match \
   --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --run-id 2026-10-12T20:59:13Z
 
-xtra score extraction match --partially \
+# one named extraction run, into a named scoring run
+xtra score extraction match \
+  --extraction-run-id avc-2026-12-01 --scoring-run-id avc-golden-1 \
   --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --run-id 2026-10-12T20:59:13Z
 
-# one property
-xtra score extraction match --exactly --property ceterms:description \
-  --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --run-id 2026-10-12T20:59:13Z
-
-# several properties in one report: repeat --property
-xtra score extraction match --exactly \
+# several properties, a score each: repeat --property
+xtra score extraction match \
   --property ceterms:description \
   --property ceterms:name \
-  --property ceterms:identifier \
   --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --run-id 2026-10-12T20:59:13Z
 ```
 
-It reads the `extraction_report/` files `xtra catalog extract` has
-already written, so a corrected baseline can be matched again without
-extracting again. Pick exactly one of `--exactly` and `--partially`; each
-writes its own report.
+It reads an extraction run `xtra catalog extract` has already written, so a
+corrected baseline can be matched again without extracting again. Each
+property is matched **exactly** first. If every value matched, that is the
+score; otherwise it is then matched **partially**, with the exact matches
+set aside, and both go into the one score. With no `--property`, every
+property in the run is scored, each into its own score.
 
-The files are turned into records in memory first, and nothing is written
-to `records/`:
+`--extraction-run-id` picks the run; without it, the newest run named for
+when it started is scored, the last to start, whether or not it finished.
+A run given its own name is scored only when it is named.
+`--scoring-run-id` names the scoring run; without it, a new one is named for
+when it started.
 
-- every property of one `resource_id` is one record, its `expected` the
-  present values by `ctdl_property`;
+`--baseline-uri` has to end in `golden` or `silver`, as the baselines in
+`xtra-golden-sets/catalogs/<catalog>/versions/ruleset-vN/` do: that is the
+tier the score file is named for, so golden and silver scores in one
+scoring run are kept apart.
+
+The run's resource files are turned into records in memory first, and
+nothing is written to `records/`:
+
+- each `resource_id` is one record, its `expected` the property's value;
 - the record's page is the stem of its `source_url`, the name the crawl saved
   the page under, which is how the baseline is filed;
 - a page's records are in the order the page prints them, found from each
@@ -1012,13 +1057,13 @@ to `records/`:
 
 | Flag | What it does |
 | --- | --- |
-| `--exactly` | Count the extracted values that are identical to the baseline. |
-| `--partially` | Set the exact matches aside and measure how close the other values come. |
-| `--run-id` | The extraction run being scored. The baseline files are filed under the same run id. |
-| `--catalog-id` | The catalog folder. Together with `--run-id` it locates the `extraction_report/` files and the baseline. |
-| `--property` | Score only this property, e.g. `ceterms:description`. Repeat it to score several in one report. Only the baseline's fields of those properties are matched; its entities keep their order, so the pairing with resources does not change. |
-| `--source-uri` | Where the `extraction_report/` files live. Default: the environment's data URI. |
-| `--baseline-uri` | Where the baseline lives. Default: the environment's baseline URI. |
+| `--run-id` | The crawl run whose extraction is scored. The baseline files are filed under the same run id. |
+| `--catalog-id` | The catalog folder. Together with `--run-id` it locates the extractions and the baseline. |
+| `--extraction-run-id` | The extraction run to score. Default: the newest run named for when it started. |
+| `--scoring-run-id` | The scoring run to write into. Default: a new run, named for when it started. |
+| `--property` | Score only this property, e.g. `ceterms:description`. Repeat it to score several, each into its own score. Default: every property in the extraction run. Only the baseline's fields of that property are matched; its entities keep their order, so the pairing with resources does not change. |
+| `--source-uri` | Where the extractions live. The scores are written there too. Default: the environment's data URI. |
+| `--baseline-uri` | Where the baseline lives, ending in `golden` or `silver`. Default: the environment's baseline URI. |
 | `--source-azure-storage-connection-string` | Connection string for `--source-uri`. Default: `AZURE_STORAGE_CONNECTION_STRING`, then the environment's secret. |
 | `--baseline-azure-storage-connection-string` | Connection string for `--baseline-uri`, which may be a different storage account. Same default. |
 
@@ -1080,26 +1125,29 @@ page, property, baseline value and extracted value. The only ratio is
 Each baseline page falls in one of four groups:
 
 - **scored**: extract wrote a file for a resource on it.
-- **not extracted**: extract wrote nothing for it, and every property's
-  `extraction-<property>-report.json` says the run read every page it was
-  given (`only_golden_sample` false, `limit` null). The baseline expected a
+- **not extracted**: extract wrote nothing for it, and the run's
+  `_summary.json` says it read every page it was given
+  (`only_golden_sample` false, `limit` null). The baseline expected a
   course there and none came out: discovery gave the page another label, or
   its course had no code to name it by. All its fields are `missing`.
 - **skipped**: listed as skipped in `extract-report.json`. All its fields are
   `missing`. Nothing writes that file any more, so no page lands here.
 - **out of scope**: extract wrote nothing for it, and the run was narrowed by
-  `--only-golden-sample` or `--limit`, or its report predates the `limit`
-  field, so the page may simply not have been asked for. It is listed and
-  not counted.
+  `--only-golden-sample` or `--limit`, or has no `_summary.json` (it failed,
+  or is still writing), so the page may simply not have been asked for. It
+  is listed and not counted.
 
-The reports are
-`{catalog-folder}/{run-id}/extraction-match-exact-report.json` and
-`extraction-match-partial-report.json`, beside `extraction_report/`. With
-`--property` the properties are in the name, sorted, as in
-`extraction-match-exact-ceterms_description-ceterms_name-report.json`, so
-the report of the whole run is kept. The
-stdout JSON is a short summary and a table of the
-counts and the worst outliers goes to stderr. A baseline with no files for the
+Each property's score is written under the scoring run, in its extractor's
+folders, named for the tier:
+`extractions/{extraction-run-id}/scoring/{scoring-run-id}/ceterms/ceterms_name/golden-score.json`.
+It holds `exact`, the exact match report, and `partial`, the partial one or
+`null` when every value matched, beside `ctdl_property`,
+`extraction_run_id`, `scoring_run_id`, `baseline_uri` and `tier`. Scoring
+into the same scoring run again overwrites it. Earlier reports, in
+`extraction_report/…/scoring/` and `extraction-match-*-report.json`, are
+left where they are. The stdout JSON is one document with a short summary
+per property under `scores`, and a table of the counts and the worst
+outliers per match goes to stderr. A baseline with no files for the
 run, or one that cannot be reached, exits non-zero. A malformed baseline file
 is listed in the report under `malformed` and skipped.
 
@@ -1119,10 +1167,10 @@ is listed in the report under `malformed` and skipped.
   discovery/{discovery-run-id}/labels.json
   discovery/{discovery-run-id}/patterns.md
   discovery/{discovery-run-id}/golden-sample-course.json
-  extraction-ceterms_name-report.json
-  extraction_report/ceterms/ceterms_name/{resource-id}.json
-  extraction-match-exact-report.json
-  extraction-match-partial-report.json
+  extractions/{extraction-run-id}/ceterms_Course/ceterms_name/_index.jsonl
+  extractions/{extraction-run-id}/ceterms_Course/ceterms_name/_summary.json
+  extractions/{extraction-run-id}/ceterms_Course/ceterms_name/{resource-id}.json
+  extractions/{extraction-run-id}/scoring/{scoring-run-id}/ceterms/ceterms_name/{golden|silver}-score.json
   records/{record-id}.json
   jsonld/{record-id}.json
   expected/{record-id}.json

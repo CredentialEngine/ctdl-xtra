@@ -54,6 +54,27 @@ def _provider(monkeypatch, container, *, prefix_path="catalogs/"):
     )
 
 
+def test_folders_come_from_one_delimited_listing(monkeypatch) -> None:
+    """Azure groups names at the next "/", so the files are never listed."""
+    asked: list[tuple[str, str]] = []
+
+    class FakeContainer:
+        def walk_blobs(self, *, name_starts_with, delimiter):
+            asked.append((name_starts_with, delimiter))
+            return [
+                FakeBlobItem("catalogs/p/2026-11-30T14-05-09Z/"),
+                FakeBlobItem("catalogs/p/loose.json"),
+                FakeBlobItem("catalogs/p/2026-12-01T09-00-00Z/"),
+            ]
+
+    provider = _provider(monkeypatch, FakeContainer())
+    assert list(provider.iter_folders(under="catalogs/p")) == [
+        "2026-11-30T14-05-09Z",
+        "2026-12-01T09-00-00Z",
+    ]
+    assert asked == [("catalogs/p/", "/")]
+
+
 def test_provider_iter_keys(monkeypatch) -> None:
     class FakeContainer:
         def list_blobs(self, *, name_starts_with):
