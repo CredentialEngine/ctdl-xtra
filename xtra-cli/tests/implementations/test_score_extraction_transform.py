@@ -6,19 +6,23 @@ import pytest
 from discovery_doubles import seed_crawl_page
 
 from common.keys import (
+    extract_property_prefix,
     extract_resource_key,
+    extraction_run_prefix,
+    extraction_summary_key,
+    extractions_root,
     page_stem,
-    property_extract_report_key,
     record_key,
     records_prefix,
-    run_prefix,
 )
 from common.object_store import open_store
 from implementations.score_extraction_transform import (
     ExtractionReportError,
     css_from_notes,
+    extracted_properties,
     extraction_records,
-    whole_catalog_extracted,
+    latest_extraction_run_id,
+    run_is_whole,
 )
 
 FOLDER = "catalog-example-edu"
@@ -58,17 +62,28 @@ def _value(
     }
 
 
-def _write(store, value: dict) -> None:
+EXTRACTION_RUN = "2026-11-30T14:05:09Z"
+LATER_RUN = "2026-12-01T09:00:00Z"
+NAME = "ceterms:name"
+COURSE = "ceterms:Course"
+
+
+def _write(store, value: dict, extraction_run_id: str = EXTRACTION_RUN) -> None:
     store.put_json(
         extract_resource_key(
-            FOLDER, RUN, value["ctdl_property"], value["resource_id"]
+            FOLDER,
+            RUN,
+            extraction_run_id,
+            value["type"],
+            value["ctdl_property"],
+            value["resource_id"],
         ),
         value,
     )
 
 
-def _records(store) -> dict:
-    built = extraction_records(store, FOLDER, RUN)
+def _records(store, prop: str = NAME, run: str = EXTRACTION_RUN) -> dict:
+    built = extraction_records(store, FOLDER, RUN, run, prop)
     return {key: built.get_json(key) for key in built.list_keys()}
 
 
@@ -79,25 +94,21 @@ def test_the_css_path_is_read_from_the_notes() -> None:
     assert css_from_notes("") == ""
 
 
-def test_every_property_of_a_resource_is_one_record(tmp_path: Path) -> None:
+def test_each_resource_of_the_run_is_one_record(tmp_path: Path) -> None:
     store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
-    _write(store, _value("c_LAW604", "ceterms:codedNotation", "LAW 604"))
+    _write(store, _value("c_LAW604", NAME, "Natural Resources"))
     assert _records(store) == {
         record_key(FOLDER, RUN, STEM): {
             "record_id": "c_LAW604",
             "source_url": URL,
-            "expected": {
-                "ceterms:name": "Natural Resources",
-                "ceterms:codedNotation": "LAW 604",
-            },
+            "expected": {NAME: "Natural Resources"},
         }
     }
 
 
 def test_a_value_not_found_has_no_expected_key(tmp_path: Path) -> None:
     store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW793", "ceterms:name", None))
+    _write(store, _value("c_LAW793", NAME, None))
     (record,) = _records(store).values()
     assert record["expected"] == {}
 
@@ -108,8 +119,8 @@ def test_a_page_records_follow_the_order_the_page_prints(
     store = open_store(str(tmp_path))
     seed_crawl_page(store, FOLDER, RUN, STEM, PAGE, URL)
     # Ids that sort the other way round from the page.
-    _write(store, _value("c_B", "ceterms:name", "Natural", css=FIRST_H2))
-    _write(store, _value("c_A", "ceterms:name", "Externship", css=SECOND_H2))
+    _write(store, _value("c_B", NAME, "Natural", css=FIRST_H2))
+    _write(store, _value("c_A", NAME, "Externship", css=SECOND_H2))
     records = _records(store)
     assert records[record_key(FOLDER, RUN, STEM)]["record_id"] == "c_B"
     assert (
@@ -122,8 +133,8 @@ def test_without_the_saved_page_a_page_records_go_by_resource_id(
     tmp_path: Path,
 ) -> None:
     store = open_store(str(tmp_path))
-    _write(store, _value("c_B", "ceterms:name", "Natural", css=FIRST_H2))
-    _write(store, _value("c_A", "ceterms:name", "Externship", css=SECOND_H2))
+    _write(store, _value("c_B", NAME, "Natural", css=FIRST_H2))
+    _write(store, _value("c_A", NAME, "Externship", css=SECOND_H2))
     records = _records(store)
     assert records[record_key(FOLDER, RUN, STEM)]["record_id"] == "c_A"
 
@@ -131,8 +142,8 @@ def test_without_the_saved_page_a_page_records_go_by_resource_id(
 def test_resources_of_other_pages_are_other_records(tmp_path: Path) -> None:
     store = open_store(str(tmp_path))
     other = "https://catalog.example.edu/courses/bio/"
-    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
-    _write(store, _value("c_BIO101", "ceterms:name", "Biology", url=other))
+    _write(store, _value("c_LAW604", NAME, "Natural Resources"))
+    _write(store, _value("c_BIO101", NAME, "Biology", url=other))
     assert sorted(_records(store)) == sorted(
         [
             record_key(FOLDER, RUN, STEM),
@@ -141,46 +152,59 @@ def test_resources_of_other_pages_are_other_records(tmp_path: Path) -> None:
     )
 
 
-def test_files_outside_the_extractor_layout_are_ignored(tmp_path: Path) -> None:
+def test_only_the_propertys_resource_files_are_read(tmp_path: Path) -> None:
+    """Not its index or summary, the run's scores, another run, or another
+    property."""
     store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
-    root = f"{run_prefix(FOLDER, RUN)}/extraction_report"
-    store.put_text(f"{root}/ceterms_name/stub.json", "")
-    store.put_json(f"{root}/old-record.json", {"record_id": "old"})
-    assert len(_records(store)) == 1
+    _write(store, _value("c_LAW604", NAME, "Natural Resources"))
+    folder = extract_property_prefix(FOLDER, RUN, EXTRACTION_RUN, COURSE, NAME)
+    store.put_text(f"{folder}/_index.jsonl", "not json")
+    store.put_text(f"{folder}/_summary.json", "not json")
+    run = extraction_run_prefix(FOLDER, RUN, EXTRACTION_RUN)
+    store.put_text(
+        f"{run}/scoring/s1/ceterms/ceterms_name/golden-score.json", "not json"
+    )
+    _write(store, _value("c_BIO101", NAME, "Biology"), LATER_RUN)
+    store.put_text(
+        extract_resource_key(
+            FOLDER, RUN, EXTRACTION_RUN, COURSE, "ceterms:description", "c_X"
+        ),
+        "not json",
+    )
+    (record,) = _records(store).values()
+    assert record["record_id"] == "c_LAW604"
+
+
+def test_a_property_is_read_from_every_class_it_was_extracted_from(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    other = "https://catalog.example.edu/programs/law/"
+    _write(store, _value("c_LAW604", NAME, "Natural Resources"))
+    _write(
+        store,
+        {
+            **_value("c_PLAW", NAME, "Law", url=other),
+            "type": "ceterms:LearningProgram",
+        },
+    )
+    assert sorted(r["record_id"] for r in _records(store).values()) == [
+        "c_LAW604",
+        "c_PLAW",
+    ]
 
 
 def test_the_records_read_like_records(tmp_path: Path) -> None:
     store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
-    built = extraction_records(store, FOLDER, RUN)
+    _write(store, _value("c_LAW604", NAME, "Natural Resources"))
+    built = extraction_records(store, FOLDER, RUN, EXTRACTION_RUN, NAME)
     assert built.list_keys(records_prefix(FOLDER, RUN)) == [
         record_key(FOLDER, RUN, STEM)
     ]
     assert built.list_keys("elsewhere/") == []
     with pytest.raises(FileNotFoundError):
         built.get_json("elsewhere/x.json")
-    assert "extraction_report/" in built.describe_location()
-
-
-def test_named_properties_are_read_and_no_others(tmp_path: Path) -> None:
-    """A folder of another property is never opened, even a broken one."""
-    store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
-    store.put_text(
-        extract_resource_key(FOLDER, RUN, "ceterms:description", "c_LAW604"),
-        "not json",
-    )
-    built = extraction_records(store, FOLDER, RUN, ["ceterms:name"])
-    (record,) = (built.get_json(key) for key in built.list_keys())
-    assert record["expected"] == {"ceterms:name": "Natural Resources"}
-
-
-def test_a_property_with_no_files_is_named(tmp_path: Path) -> None:
-    store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW604", "ceterms:name", "Natural Resources"))
-    with pytest.raises(ExtractionReportError, match="of ceterms:description"):
-        extraction_records(store, FOLDER, RUN, ["ceterms:description"])
+    assert "2026-11-30T14-05-09Z" in built.describe_location()
 
 
 class _CountingReads:
@@ -206,60 +230,103 @@ def test_files_are_read_in_batches(
         "implementations.score_extraction_transform.READ_BATCH", 2
     )
     store = _CountingReads(open_store(str(tmp_path)))
-    for prop in ("ceterms:name", "ceterms:description", "ceterms:identifier"):
-        _write(store, _value("c_LAW604", prop, "x"))
-    assert len(_records(store)) == 1
+    for resource_id in ("c_A", "c_B", "c_C"):
+        _write(store, _value(resource_id, NAME, "x"))
+    assert len(_records(store)) == 3
     assert store.batches == [2, 1]
 
 
-def test_a_run_without_extraction_report_files_says_so(tmp_path: Path) -> None:
+def test_a_run_without_resource_files_says_so(tmp_path: Path) -> None:
     with pytest.raises(ExtractionReportError, match="xtra catalog extract"):
-        extraction_records(open_store(str(tmp_path)), FOLDER, RUN)
+        extraction_records(
+            open_store(str(tmp_path)), FOLDER, RUN, EXTRACTION_RUN, NAME
+        )
 
 
-def _property_report(store, prop: str = "ceterms:name", **fields) -> None:
-    _write(store, _value("c_LAW604", prop, "x"))
+class _NoFullListing:
+    """The store, refusing to list every file."""
+
+    def __init__(self, store) -> None:
+        self.store = store
+
+    def list_keys(self, under: str = "") -> list[str]:
+        raise AssertionError(f"listed every file under {under}")
+
+    def __getattr__(self, name: str):
+        return getattr(self.store, name)
+
+
+def test_the_latest_run_is_the_newest_folder_named_for_its_start(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _write(store, _value("c_A", NAME, "x"))
+    _write(store, _value("c_A", NAME, "x"), LATER_RUN)
+    _write(store, _value("c_A", NAME, "x"), "trial-1")
+    store.put_json(f"{extractions_root(FOLDER, RUN)}/c_OLD.json", {})
+    assert (
+        latest_extraction_run_id(_NoFullListing(store), FOLDER, RUN)
+        == "2026-12-01T09-00-00Z"
+    )
+
+
+def test_no_extraction_run_has_no_latest(tmp_path: Path) -> None:
+    assert (
+        latest_extraction_run_id(open_store(str(tmp_path)), FOLDER, RUN) is None
+    )
+
+
+def test_the_extracted_properties_are_those_in_the_run(tmp_path: Path) -> None:
+    store = open_store(str(tmp_path))
+    _write(store, _value("c_A", NAME, "x"))
+    _write(store, _value("c_A", "ceterms:codedNotation", "x"))
+    _write(store, _value("c_A", "ceterms:description", "x"), LATER_RUN)
+    run = extraction_run_prefix(FOLDER, RUN, EXTRACTION_RUN)
     store.put_json(
-        property_extract_report_key(FOLDER, RUN, prop),
+        f"{run}/scoring/s1/ceterms/ceterms_name/golden-score.json", {}
+    )
+    assert extracted_properties(
+        _NoFullListing(store), FOLDER, RUN, EXTRACTION_RUN
+    ) == ["ceterms:codedNotation", NAME]
+
+
+def _summary(store, term: str = COURSE, **fields) -> None:
+    store.put_json(
+        extraction_summary_key(FOLDER, RUN, EXTRACTION_RUN, term, NAME),
         {"only_golden_sample": False, "limit": None, **fields},
     )
 
 
-def test_a_run_that_read_every_page_extracted_the_whole_catalog(
-    tmp_path: Path,
-) -> None:
+def test_a_run_that_read_every_page_is_whole(tmp_path: Path) -> None:
     store = open_store(str(tmp_path))
-    _property_report(store)
-    _property_report(store, "ceterms:description")
-    assert whole_catalog_extracted(store, FOLDER, RUN)
+    _summary(store)
+    assert run_is_whole(store, FOLDER, RUN, EXTRACTION_RUN, NAME)
 
 
 @pytest.mark.parametrize("fields", [{"only_golden_sample": True}, {"limit": 5}])
-def test_a_narrowed_run_did_not_extract_the_whole_catalog(
-    tmp_path: Path, fields: dict
-) -> None:
+def test_a_narrowed_run_is_not_whole(tmp_path: Path, fields: dict) -> None:
     store = open_store(str(tmp_path))
-    _property_report(store, "ceterms:description")
-    _property_report(store, **fields)
-    assert not whole_catalog_extracted(store, FOLDER, RUN)
+    _summary(store, **fields)
+    assert not run_is_whole(store, FOLDER, RUN, EXTRACTION_RUN, NAME)
 
 
-def test_a_report_that_does_not_say_whether_it_was_limited_is_not_trusted(
+def test_a_run_with_no_summary_is_not_known_to_be_whole(
     tmp_path: Path,
 ) -> None:
-    """Reports written before they recorded the limit."""
+    """A run that failed, or is still writing."""
     store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW604", "ceterms:name", "x"))
-    store.put_json(
-        property_extract_report_key(FOLDER, RUN, "ceterms:name"),
-        {"only_golden_sample": False},
+    _write(store, _value("c_A", NAME, "x"))
+    assert not run_is_whole(store, FOLDER, RUN, EXTRACTION_RUN, NAME)
+
+
+def test_a_class_folder_with_no_summary_makes_the_run_not_whole(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _summary(store)
+    _write(
+        store, {**_value("c_P", NAME, "x"), "type": "ceterms:LearningProgram"}
     )
-    assert not whole_catalog_extracted(store, FOLDER, RUN)
-
-
-def test_without_a_property_extraction_report_it_cannot_say(
-    tmp_path: Path,
-) -> None:
-    store = open_store(str(tmp_path))
-    _write(store, _value("c_LAW604", "ceterms:name", "x"))
-    assert not whole_catalog_extracted(store, FOLDER, RUN)
+    assert not run_is_whole(store, FOLDER, RUN, EXTRACTION_RUN, NAME)
+    _summary(store, "ceterms:LearningProgram")
+    assert run_is_whole(store, FOLDER, RUN, EXTRACTION_RUN, NAME)

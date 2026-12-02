@@ -130,3 +130,22 @@ def join_storage_uri(base: str, *parts: str) -> str:
     if not extra:
         return base
     return base.rstrip("/") + "/" + extra
+
+
+def object_uri(store_uri: str, key: str) -> str:
+    """Where one object is, written so a reader can find it again.
+
+    In Azure it is the azure:// URI the CLI takes, with the key appended
+    (a pasted portal URL is read as that form first). Elsewhere it is the
+    absolute path on this machine, whether the store was a file:// URI or
+    a relative path.
+    """
+    store_uri = normalize_storage_uri(store_uri)
+    scheme = urlparse(store_uri).scheme.lower()
+    if scheme == "azure":
+        return join_storage_uri(store_uri, key)
+    if scheme == "file":
+        root = parse_file_storage_uri(store_uri).local_path
+    else:
+        root = parse_local_path_if_supported(store_uri) or store_uri
+    return str(Path(root).absolute() / key)

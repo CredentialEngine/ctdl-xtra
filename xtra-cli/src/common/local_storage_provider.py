@@ -43,6 +43,16 @@ class LocalStorageProvider:
             if key.startswith(prefix):
                 yield key
 
+    def iter_folders(self, *, under: str) -> Iterator[str]:
+        if self.single_file_name is not None:
+            return
+        folder = self.root_path / under.strip("/")
+        if not folder.is_dir():
+            return
+        for path in folder.iterdir():
+            if path.is_dir():
+                yield path.name
+
     def exists(self, key: str) -> bool:
         """True when the object is there. Missing is False; nothing else is.
 

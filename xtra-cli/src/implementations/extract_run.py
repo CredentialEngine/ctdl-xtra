@@ -20,14 +20,16 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
+from common.clock import run_id_for_json
 from common.keys import (
     discovery_key,
-    extract_property_prefix,
     extract_resource_key,
+    extraction_index_key,
+    extraction_summary_key,
     page_html_key,
     page_meta_key,
-    property_extract_report_key,
 )
+from common.storage_uri import object_uri
 from implementations.discover import (
     PAGES_FILE,
     SUMMARY_FILE,
@@ -144,7 +146,6 @@ class _Tally:
     occurrences: int = 0
     found: int = 0
     not_found: int = 0
-    files_cleared: int = 0
     resources_written: int = 0
     no_resource_id: int = 0
     repeated_resource_ids: int = 0
@@ -158,6 +159,9 @@ class _Tally:
     # How many times each resource id has been written in this run, so a
     # repeat gets "-2", "-3" in the order the pages are read.
     seen_ids: dict[str, int] = field(default_factory=dict)
+    # One row per resource file uploaded, in upload order, for the index,
+    # by class.
+    index_rows: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
 
 def page_platform(own: str, site: str) -> str:
@@ -244,6 +248,7 @@ def resource_value(
     reading: Reading,
     catalog_id: str,
     source_url: str,
+    source_html: str,
     retrieved_at: str | None,
     notes: str,
 ) -> dict[str, Any]:
@@ -259,6 +264,7 @@ def resource_value(
         "value": reading.value,
         "catalog_id": catalog_id,
         "source_url": source_url,
+        "source_html": source_html,
         "retrieved_at": retrieved_at,
         "notes": notes,
     }
@@ -334,6 +340,9 @@ def run_extraction(
     catalog_id: str,
     run_id: str,
     discovery_run_id: str,
+    extraction_run_id: str,
+    source_uri: str,
+    target_uri: str,
     only_golden_sample: bool = False,
     limit: int | None = None,
     version: str = "",
@@ -341,18 +350,18 @@ def run_extraction(
     """Read one property from every page discovery gave one of its classes
     to.
 
-    Discovery and pages are read from `source`; the values and the report
-    are written to `target`, one file per resource under
-    extraction_report/<prefix>/<property key>/. That folder is emptied
-    first, so it holds this run's files and nothing older. Returns the
-    report.
+    Discovery and pages are read from `source`. The values are written to
+    `target`, one file per resource, under the extraction run's id:
+    extractions/<extraction run id>/<class key>/<property key>/. Other
+    properties of the run are left as they are; a file of this property
+    is overwritten. Once every file is uploaded, each class folder gets its
+    _index.jsonl and then _summary.json, so a run that fails has neither. `source_uri` and
+    `target_uri` are the URIs the stores were opened from, for the
+    locations written into the files. Returns the summary.
     """
     all_profiles = read_profiles(source, catalog_id, run_id, discovery_run_id)
     site = site_platform(source, catalog_id, run_id, discovery_run_id)
     tally = _Tally()
-    tally.files_cleared = _clear_property(
-        target, catalog_id, run_id, extractor.prop
-    )
     pending: dict[str, object] = {}
     for ctdl_class in extractor.classes:
         profiles = [
@@ -388,25 +397,37 @@ def run_extraction(
                 site=site,
                 catalog_id=catalog_id,
                 run_id=run_id,
+                extraction_run_id=extraction_run_id,
+                source_uri=source_uri,
                 tally=tally,
                 pending=pending,
             )
             if len(pending) >= WRITE_BATCH:
-                _write(target, pending)
-    _write(target, pending)
+                _write(target, pending, tally, target_uri)
+    _write(target, pending, tally, target_uri)
 
-    report = _report(
-        tally,
-        extractor,
-        catalog_id=catalog_id,
-        run_id=run_id,
-        discovery_run_id=discovery_run_id,
-        only_golden_sample=only_golden_sample,
-        limit=limit,
-        version=version,
-    )
-    key = property_extract_report_key(catalog_id, run_id, extractor.prop)
-    target.put_json(key, report)
+    index_keys: list[str] = []
+    summary_keys: list[str] = []
+    for ctdl_class in extractor.classes:
+        keys = (catalog_id, run_id, extraction_run_id, ctdl_class.term)
+        index_key = extraction_index_key(*keys, extractor.prop)
+        _put_index(target, index_key, tally.index_rows.get(ctdl_class.term, []))
+        report = _report(
+            tally,
+            extractor,
+            catalog_id=catalog_id,
+            run_id=run_id,
+            discovery_run_id=discovery_run_id,
+            extraction_run_id=extraction_run_id,
+            index_uri=object_uri(target_uri, index_key),
+            only_golden_sample=only_golden_sample,
+            limit=limit,
+            version=version,
+        )
+        key = extraction_summary_key(*keys, extractor.prop)
+        target.put_json(key, report)
+        index_keys.append(index_key)
+        summary_keys.append(key)
     logger.info(
         "DONE %s found, %s not found, in %s occurrences on %s pages",
         tally.found,
@@ -414,30 +435,37 @@ def run_extraction(
         tally.occurrences,
         tally.pages_read,
     )
-    return {**report, "report_key": key}
+    return {
+        **report,
+        "summary_keys": summary_keys,
+        "index_keys": index_keys,
+    }
 
 
-def _write(target: Any, pending: dict[str, object]) -> None:
-    """Upload the resource files read so far, in one batch, and empty it."""
-    target.put_many_json(pending)
-    pending.clear()
+def _put_index(target: Any, key: str, rows: list[dict[str, str]]) -> None:
+    target.put_text(
+        key,
+        "".join(json.dumps(row) + "\n" for row in rows),
+        "application/x-ndjson",
+    )
 
 
-def _clear_property(
-    target: Any, catalog_id: str, run_id: str, prop: str
-) -> int:
-    """Delete the files an earlier run wrote for this property.
+def _write(
+    target: Any, pending: dict[str, Any], tally: _Tally, target_uri: str
+) -> None:
+    """Upload the resource files read so far, in one batch, and empty it.
 
-    Only this property's folder: other properties, records/ and the rest
-    of the run are left alone. Ids can change between runs (a fix to how
-    codes are read, a narrower --limit, another discovery run), and a file
-    left over would be scored as a resource the page still prints.
+    Each file uploaded gets its row in its class's index.
     """
-    keys = target.list_keys(extract_property_prefix(catalog_id, run_id, prop))
-    if keys:
-        target.delete(keys)
-        logger.info("CLEAR %s files from an earlier run of %s", len(keys), prop)
-    return len(keys)
+    target.put_many_json(pending)
+    for key, value in pending.items():
+        tally.index_rows.setdefault(value["type"], []).append(
+            {
+                "resource": object_uri(target_uri, key),
+                "source_html": value["source_html"],
+            }
+        )
+    pending.clear()
 
 
 def _extract_page(
@@ -450,8 +478,10 @@ def _extract_page(
     site: str,
     catalog_id: str,
     run_id: str,
+    extraction_run_id: str,
+    source_uri: str,
     tally: _Tally,
-    pending: dict[str, object],
+    pending: dict[str, Any],
 ) -> None:
     """Read the page's resources into `pending`, for _write to upload."""
     stem = profile["stem"]
@@ -464,6 +494,9 @@ def _extract_page(
         )
         return
     tally.pages_read += 1
+    source_html = object_uri(
+        source_uri, page_html_key(catalog_id, run_id, stem)
+    )
     page = Page(
         stem=stem,
         url=url,
@@ -501,7 +534,14 @@ def _extract_page(
 
         reading = extractor.read(occurrence, page)
         pending[
-            extract_resource_key(catalog_id, run_id, extractor.prop, unique_id)
+            extract_resource_key(
+                catalog_id,
+                run_id,
+                extraction_run_id,
+                ctdl_class.term,
+                extractor.prop,
+                unique_id,
+            )
         ] = resource_value(
             term=ctdl_class.term,
             resource_id=unique_id,
@@ -509,6 +549,7 @@ def _extract_page(
             reading=reading,
             catalog_id=catalog_id,
             source_url=url,
+            source_html=source_html,
             retrieved_at=page.retrieved_at,
             notes=reading_notes(reading, page.platform),
         )
@@ -547,6 +588,8 @@ def _report(
     catalog_id: str,
     run_id: str,
     discovery_run_id: str,
+    extraction_run_id: str,
+    index_uri: str,
     only_golden_sample: bool,
     limit: int | None,
     version: str,
@@ -558,6 +601,8 @@ def _report(
         "catalog_folder": catalog_id,
         "run_id": run_id,
         "discovery_run_id": discovery_run_id,
+        "extraction_run_id": run_id_for_json(extraction_run_id),
+        "index": index_uri,
         "only_golden_sample": only_golden_sample,
         "limit": limit,
         "pages_considered": tally.pages_considered,
@@ -565,7 +610,6 @@ def _report(
         "occurrences": tally.occurrences,
         "found": tally.found,
         "not_found": tally.not_found,
-        "files_cleared": tally.files_cleared,
         "resources_written": tally.resources_written,
         "no_resource_id": tally.no_resource_id,
         "repeated_resource_ids": tally.repeated_resource_ids,

@@ -65,6 +65,37 @@ class _NeverDownloads:
         yield from sorted(self.present)
 
 
+def test_list_folders_names_the_folders_directly_under_a_path(
+    tmp_path,
+) -> None:
+    store = open_store(str(tmp_path / "cache"))
+    for key in (
+        f"{RUN}/p/2026-12-01T09-00-00Z/b.json",
+        f"{RUN}/p/2026-11-30T14-05-09Z/a.json",
+        f"{RUN}/p/2026-11-30T14-05-09Z/scoring/golden-exact.json",
+        f"{RUN}/p/loose.json",
+    ):
+        store.put_json(key, {})
+    assert store.list_folders(f"{RUN}/p") == [
+        "2026-11-30T14-05-09Z",
+        "2026-12-01T09-00-00Z",
+    ]
+    assert store.list_folders(f"{RUN}/missing") == []
+
+
+def test_list_folders_is_relative_to_the_stores_prefix() -> None:
+    class Folders:
+        prefix_path = "catalogs"
+
+        def iter_folders(self, *, under):
+            asked.append(under)
+            yield from ("b", "a")
+
+    asked: list[str] = []
+    assert store_with(provider=Folders()).list_folders("x/p/") == ["a", "b"]
+    assert asked == ["catalogs/x/p"]
+
+
 def test_exists_asks_the_provider_and_never_downloads() -> None:
     provider = _NeverDownloads({"catalogs/example/pages/a.html"})
     store = store_with(provider=provider)
