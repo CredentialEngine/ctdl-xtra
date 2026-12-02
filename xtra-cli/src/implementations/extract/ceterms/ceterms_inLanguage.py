@@ -12,8 +12,10 @@ wins:
 
 1. `stated`: the course says so itself: "The course will be conducted
    entirely in French.", "Course taught in Japanese.", "This course is
-   taught in ASL only." A course about a language is not in that language
-   unless it says so: "Japanese Anime & Manga. Taught in English."
+   taught in ASL only.", "conducted 90 percent in Spanish". A share of half
+   or less is not the primary language. A course about a language is not in
+   that language unless it says so: "Japanese Anime & Manga. Taught in
+   English."
 2. `markup_lang`: the language the markup declares for the course: the
    `lang` of the course's element or the nearest one around it, which on
    most pages is <html lang="en">.
@@ -89,13 +91,13 @@ _PRINTED_NAMES: dict[str, str] = {
 }
 
 # "conducted entirely in French", "taught in ASL only", "Course taught
-# primarily in Spanish". The verb has to be one that says how the course
+# primarily in Spanish", "conducted 90 percent in Spanish". The verb has to be one that says how the course
 # is given, so "readings in Spanish" or "oral practice in Spanish" don't
 # count: the course can still be taught in English.
 _STATED_RE = re.compile(
     r"\b(?:taught|conducted|offered|delivered|instructed)\s+"
     r"(?:(?:entirely|primarily|mainly|mostly|exclusively|solely|fully|"
-    r"completely|only)\s+)?"
+    r"completely|only|(?P<percent>\d{1,3})\s*(?:%|percent))\s+)?"
     r"in\s+(?P<language>"
     + "|".join(
         re.escape(name)
@@ -160,7 +162,15 @@ def _content_language(page: Page) -> str | None:
 def read(occurrence: Occurrence, page: Page) -> Reading:
     """The course's language, read from inside one occurrence, else from
     what the page's markup declares."""
-    match = _STATED_RE.search(_words(occurrence.element))
+    match = next(
+        (
+            found
+            for found in _STATED_RE.finditer(_words(occurrence.element))
+            if found.group("percent") is None
+            or int(found.group("percent")) > 50
+        ),
+        None,
+    )
     if match is not None:
         return Reading(
             value=_PRINTED_NAMES[match.group("language").lower()],

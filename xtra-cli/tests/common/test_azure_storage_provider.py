@@ -41,7 +41,7 @@ def _provider(monkeypatch, container, *, prefix_path="catalogs/"):
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
     return AzureBlobStorageProvider(
         container_name="xtra",
@@ -92,7 +92,7 @@ def test_provider_iter_keys(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
 
     provider = AzureBlobStorageProvider(
@@ -124,7 +124,7 @@ def test_provider_load_batch_downloads_content(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
 
     provider = AzureBlobStorageProvider(
@@ -167,7 +167,7 @@ def test_exists_uses_the_blob_client_and_never_downloads(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
     provider = AzureBlobStorageProvider(
         container_name="xtra",

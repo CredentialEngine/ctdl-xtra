@@ -360,6 +360,56 @@ def test_an_implied_field_is_scored_and_counted() -> None:
     assert found["implied"] == 1
 
 
+def absent_field(prop: str) -> dict:
+    return {**baseline_field(prop, None), "location": None, "absent": True}
+
+
+MIN = "ceterms:creditValue>schema:minValue"
+
+
+def test_an_absent_value_matches_when_nothing_was_extracted() -> None:
+    fields = [baseline_field("ceterms:name", "Main"), absent_field(MIN)]
+
+    result = match_entity(
+        fields, record_of(prop("ceterms:name", "Main")), MODE_EXACT
+    )
+
+    assert outcomes_of(result) == {"ceterms:name": "match", MIN: "match"}
+    assert result["implied"] == 1
+
+
+def test_an_absent_value_is_a_mismatch_when_something_was_extracted() -> None:
+    result = match_entity(
+        [absent_field(MIN)], record_of(prop(MIN, 3)), MODE_EXACT
+    )
+
+    (field,) = result["fields"]
+    assert field["outcome"] == "mismatch"
+    assert field["extracted_value"] == 3
+    assert field["similarity"] == 0.0
+
+
+def test_an_absent_value_is_set_aside_as_exact_in_partial_mode() -> None:
+    result = match_entity([absent_field(MIN)], record_of(), MODE_PARTIAL)
+
+    assert result["fields"] == []
+    assert result["excluded_exact"] == 1
+
+
+def test_an_absent_value_with_no_record_is_missing() -> None:
+    page = match_page([[absent_field(MIN)]], [], MODE_EXACT)
+
+    assert outcomes_of(page["entities"][0]) == {MIN: "missing"}
+
+
+def test_a_null_value_not_marked_absent_is_still_missing() -> None:
+    unmarked = {**baseline_field(MIN, None), "location": None}
+
+    result = match_entity([unmarked], record_of(), MODE_EXACT)
+
+    assert outcomes_of(result) == {MIN: "missing"}
+
+
 def test_a_field_with_a_location_or_none_given_is_still_scored() -> None:
     located = {
         **baseline_field("ceterms:inLanguage", "English"),
