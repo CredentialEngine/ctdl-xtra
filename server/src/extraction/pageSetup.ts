@@ -1,4 +1,25 @@
 import { PageSetupConfig, PageSetupStep } from "../../../common/types";
+import { SelectorError } from "./selectorError";
+
+/** Thrown when a page setup step fails (e.g. click selector not found on the page). */
+export class PageSetupError extends SelectorError {
+  readonly selectorType = "pageSetup";
+  readonly stepType: string;
+  readonly stepIndex: number;
+
+  constructor(
+    message: string,
+    opts: { selector?: string; stepType: string; stepIndex: number; cause?: unknown }
+  ) {
+    super(message, opts.selector);
+    this.name = "PageSetupError";
+    this.stepType = opts.stepType;
+    this.stepIndex = opts.stepIndex;
+    if (opts.cause !== undefined) {
+      (this as Error & { cause?: unknown }).cause = opts.cause;
+    }
+  }
+}
 
 /**
  * Minimal page surface for running setup steps (Puppeteer Page or compatible).
@@ -73,11 +94,16 @@ export async function applyPageSetupSteps(
     try {
       await runPageSetupStep(page, step);
     } catch (error) {
-      const wrapped = new Error(
-        `Error applying page setup step ${index + 1} (step type: ${step.type}) for page ${urlForLogging}`
+      const clickSelector = step.type === "click" ? step.selector : undefined;
+      throw new PageSetupError(
+        `Error applying page setup step ${index + 1} (step type: ${step.type}) for page ${urlForLogging}`,
+        {
+          selector: clickSelector,
+          stepType: step.type,
+          stepIndex: index + 1,
+          cause: error,
+        }
       );
-      (wrapped as Error & { cause?: unknown }).cause = error;
-      throw wrapped;
     }
   }
 }

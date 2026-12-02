@@ -10,6 +10,7 @@ import {
 import { assertArray } from "../../llm/assert";
 import { simpleToolCompletion, structuredCompletion } from "../../llm/LLMProviderApi";
 import { getCatalogueTypeDefinition } from "../catalogueTypes";
+import { CatalogueTypeError } from "../permanentError";
 
 export const validCreditUnitTypes = [
   "AcademicYear",
@@ -112,7 +113,7 @@ export function processEntity(
   } else if (catalogueType === CatalogueType.CREDENTIALS) {
     postProcessedEntity = processedEntity as CredentialStructuredData;
   } else {
-    throw new Error("Unknown catalogue type");
+    throw new CatalogueTypeError("Unknown catalogue type");
   }
 
   return postProcessedEntity;
