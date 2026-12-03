@@ -23,6 +23,10 @@ on the page (inCatalog is the page's address, lifeCycleStatusType is Active
 for a listed course). It is scored like any other field and also counted
 under `implied`.
 
+A baseline field with `"absent": true` and a null value says the property
+has no value for the resource. It matches when nothing was extracted for it,
+and is a mismatch when something was.
+
 A property the extractor never emitted counts as missing, and a property the
 baseline does not have is listed as an extra and never costs anything.
 """
@@ -157,6 +161,12 @@ def is_implied(field: dict) -> bool:
     return "location" in field and field["location"] is None
 
 
+def is_absent(field: dict) -> bool:
+    """The golden data says the property has no value for the resource: a
+    single credit amount has no minValue or maxValue."""
+    return bool(field.get("absent")) and field["value"] is None
+
+
 # Credit amounts compare as numbers: golden keeps "3.0" and "Three" as
 # printed, the extractors write 3.
 CREDIT_NUMBER_PROPERTIES = frozenset(
@@ -240,6 +250,27 @@ def match_entity(
                         baseline_fields[i], 1.0, candidate, True, mode
                     )
                     break
+
+        # An absent value matches an extractor that found none too, and is
+        # a mismatch against one that claimed a value the page lacks. With no
+        # record at all, nothing was extracted to agree with it: missing.
+        for i in indexes:
+            if record is None or not is_absent(baseline_fields[i]):
+                continue
+            taken_baseline.add(i)
+            j = next(
+                (j for j in range(len(candidates)) if j not in taken_candidate),
+                None,
+            )
+            if j is None:
+                results[i] = _field_result(
+                    baseline_fields[i], 1.0, None, True, mode
+                )
+            else:
+                taken_candidate.add(j)
+                results[i] = _field_result(
+                    baseline_fields[i], 0.0, candidates[j], False, mode
+                )
 
         pairs = sorted(
             (

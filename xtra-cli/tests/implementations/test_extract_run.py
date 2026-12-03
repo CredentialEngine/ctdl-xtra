@@ -14,6 +14,7 @@ from common.keys import (
     extraction_run_prefix,
     extraction_summary_key,
     page_html_key,
+    page_meta_key,
     run_prefix,
 )
 from common.object_store import open_store
@@ -333,6 +334,81 @@ def test_a_missing_page_is_skipped_and_named(tmp_path: Path) -> None:
             "reason": "page_missing",
         }
     ]
+
+
+def test_each_value_says_when_its_page_was_fetched(tmp_path: Path) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"]), _profile("b", ["Course"])])
+    store.delete([page_meta_key(FOLDER, RUN, "b")])
+    _run(store)
+    assert _written(store, f"{FOLDER}_A1")["retrieved_at"] == (
+        "2026-09-17T14:20:05Z"
+    )
+    assert _written(store, f"{FOLDER}_B1")["retrieved_at"] is None
+
+
+def _read_url(occurrence: Occurrence, page: Page) -> Reading:
+    return Reading(page.url, page.url, "fake", "body")
+
+
+def test_a_redirected_page_is_read_at_the_address_it_ended_on(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(
+        store, [_profile("a", ["Course"], url="http://catalog.example.edu/a")]
+    )
+    meta_key = page_meta_key(FOLDER, RUN, "a")
+    store.put_json(
+        meta_key,
+        {
+            **store.get_json(meta_key),
+            "final_url": "https://catalog.example.edu/a",
+        },
+    )
+    _run(store, Extractor(PROP, (FAKE_COURSE,), _read_url))
+    written = _written(store, f"{FOLDER}_A1")
+    assert written["value"] == "https://catalog.example.edu/a"
+    assert written["source_url"] == "https://catalog.example.edu/a"
+
+
+def test_a_page_without_a_meta_file_is_read_at_the_address_discovery_gave(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"])])
+    store.delete([page_meta_key(FOLDER, RUN, "a")])
+    _run(store, Extractor(PROP, (FAKE_COURSE,), _read_url))
+    assert _written(store, f"{FOLDER}_A1")["value"] == (
+        "https://catalog.example.edu/a"
+    )
+
+
+class _CountingReads:
+    """The store, counting the files asked for in each batch."""
+
+    def __init__(self, store) -> None:
+        self.store = store
+        self.batches: list[int] = []
+
+    def get_found(self, keys: list[str]) -> list[bytes | None]:
+        self.batches.append(len(keys))
+        return self.store.get_found(keys)
+
+    def __getattr__(self, name: str):
+        return getattr(self.store, name)
+
+
+def test_pages_are_read_in_batches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One call per batch, a page and its meta file, is what lets Azure
+    download them in parallel."""
+    monkeypatch.setattr("implementations.extract_run.READ_BATCH", 2)
+    store = _CountingReads(open_store(str(tmp_path)))
+    _seed(store, [_profile(stem, ["Course"]) for stem in ("a", "b", "c")])
+    assert _run(store)["pages_read"] == 3
+    assert store.batches == [4, 2]
 
 
 def test_the_golden_sample_and_the_limit_narrow_the_pages(

@@ -154,7 +154,7 @@ def test_azure_listing_is_narrowed_by_the_container_client(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
     provider = AzureBlobStorageProvider(
         container_name="xtra",
@@ -222,6 +222,14 @@ def test_get_many_names_what_it_could_not_read() -> None:
     store = store_with(provider=_Batches({"a": b"1"}))
     with pytest.raises(FileNotFoundError, match=r"1 of 2 .*first b \(b: "):
         store.get_many(["a", "b"])
+
+
+def test_get_found_has_none_for_what_it_could_not_read() -> None:
+    provider = _Batches({"a": b"1", "c": b"3"})
+    store = store_with(provider=provider)
+    assert store.get_found(["a", "b", "c"]) == [b"1", None, b"3"]
+    assert provider.batches == [["a", "b", "c"]]
+    assert store.get_found([]) == []
 
 
 def test_put_many_json_writes_each_object(tmp_path) -> None:

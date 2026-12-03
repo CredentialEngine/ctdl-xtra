@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -52,6 +53,9 @@ NOT_FOUND_EXAMPLES = 50
 # Resource files that are written in one batch, to avoid too many small uploads.
 WRITE_BATCH = 500
 WRITE_CONCURRENCY = 16
+# Pages read in one batch, which Azure downloads in parallel.
+READ_BATCH = 100
+READ_CONCURRENCY = 16
 
 # Text a browser never shows, so a value never comes from it.
 UNPRINTED = frozenset({"script", "style", "template", "noscript"})
@@ -324,14 +328,62 @@ def _golden_stems(
     return {page["stem"] for page in sample.get("pages") or []}
 
 
-def _retrieved_at(
-    source: Any, catalog_id: str, run_id: str, stem: str
-) -> str | None:
+def _pages(
+    source: Any, catalog_id: str, run_id: str, profiles: list[dict[str, Any]]
+) -> Iterator[tuple[dict[str, Any], str | None, dict[str, Any]]]:
+    """Each profile with its page's HTML and its meta file.
+
+    Pages are read READ_BATCH at a time, and the next batch downloads while
+    this one is extracted, so reading and parsing overlap.
+    """
+    batches = [
+        profiles[start : start + READ_BATCH]
+        for start in range(0, len(profiles), READ_BATCH)
+    ]
+    if not batches:
+        return
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        upcoming = reader.submit(
+            _read_pages, source, catalog_id, run_id, batches[0]
+        )
+        for number, batch in enumerate(batches):
+            pages = upcoming.result()
+            if number + 1 < len(batches):
+                upcoming = reader.submit(
+                    _read_pages, source, catalog_id, run_id, batches[number + 1]
+                )
+            for profile, (html, meta) in zip(batch, pages, strict=True):
+                yield profile, html, meta
+
+
+def _read_pages(
+    source: Any, catalog_id: str, run_id: str, profiles: list[dict[str, Any]]
+) -> list[tuple[str | None, dict[str, Any]]]:
+    """Each page's saved HTML and its meta file, read in one batch.
+
+    The HTML is None for a page that was not saved, and the meta file empty
+    when it is missing or unreadable.
+    """
+    stems = [profile["stem"] for profile in profiles]
+    contents = source.get_found(
+        [page_html_key(catalog_id, run_id, stem) for stem in stems]
+        + [page_meta_key(catalog_id, run_id, stem) for stem in stems]
+    )
+    htmls, metas = contents[: len(stems)], contents[len(stems) :]
+    return [
+        (None if html is None else html.decode("utf-8"), _meta(meta))
+        for html, meta in zip(htmls, metas, strict=True)
+    ]
+
+
+def _meta(body: bytes | None) -> dict[str, Any]:
+    if body is None:
+        return {}
     try:
-        meta = source.get_json(page_meta_key(catalog_id, run_id, stem))
-    except (FileNotFoundError, ValueError):
-        return None
-    return meta.get("retrieved_at") if isinstance(meta, dict) else None
+        meta = json.loads(body)
+    except ValueError:
+        return {}
+    return meta if isinstance(meta, dict) else {}
 
 
 def run_extraction(
@@ -389,13 +441,14 @@ def run_extraction(
             discovery_run_id,
         )
         tally.pages_considered += len(profiles)
-        for profile in profiles:
+        for profile, html, meta in _pages(source, catalog_id, run_id, profiles):
             _extract_page(
-                source,
                 target,
                 extractor,
                 ctdl_class,
                 profile,
+                html,
+                meta,
                 site=site,
                 catalog_id=catalog_id,
                 run_id=run_id,
@@ -471,11 +524,12 @@ def _write(
 
 
 def _extract_page(
-    source: Any,
     target: Any,
     extractor: Extractor,
     ctdl_class: CtdlClass,
     profile: dict[str, Any],
+    html: str | None,
+    meta: dict[str, Any],
     *,
     site: str,
     catalog_id: str,
@@ -485,12 +539,15 @@ def _extract_page(
     tally: _Tally,
     pending: dict[str, Any],
 ) -> None:
-    """Read the page's resources into `pending`, for _write to upload."""
+    """Read the page's resources into `pending`, for _write to upload.
+
+    The page's address is the one the crawl ended on after redirects, so a
+    page asked for over http and served over https is written as https.
+    Without a meta file it is the address discovery asked for.
+    """
     stem = profile["stem"]
-    url = profile.get("url") or ""
-    try:
-        html = source.get_text(page_html_key(catalog_id, run_id, stem))
-    except FileNotFoundError:
+    url = meta.get("final_url") or profile.get("url") or ""
+    if html is None:
         tally.skipped.append(
             {"stem": stem, "url": url, "reason": REASON_PAGE_MISSING}
         )
@@ -505,7 +562,7 @@ def _extract_page(
         soup=parse(html),
         platform=page_platform(profile.get("platform") or "", site),
         profile=profile,
-        retrieved_at=_retrieved_at(source, catalog_id, run_id, stem),
+        retrieved_at=meta.get("retrieved_at"),
     )
     platform_counts = tally.by_platform.setdefault(
         page.platform or "-", {"occurrences": 0, "found": 0}

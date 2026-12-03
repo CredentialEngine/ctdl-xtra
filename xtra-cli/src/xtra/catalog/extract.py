@@ -39,6 +39,7 @@ from common.object_store import open_store
 from implementations.discover import latest_discovery_run_id
 from implementations.extract_course import COURSE
 from implementations.extract_run import (
+    READ_CONCURRENCY,
     WRITE_CONCURRENCY,
     CtdlClass,
     ExtractionError,
@@ -280,6 +281,7 @@ def main(
     source = open_store(
         source_uri,
         azure_storage_connection_string=azure_storage_connection_string,
+        concurrency=READ_CONCURRENCY,
     )
     target = open_store(
         target_uri,
