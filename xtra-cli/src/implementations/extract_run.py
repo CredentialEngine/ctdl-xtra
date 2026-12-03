@@ -330,8 +330,8 @@ def _golden_stems(
 
 def _pages(
     source: Any, catalog_id: str, run_id: str, profiles: list[dict[str, Any]]
-) -> Iterator[tuple[dict[str, Any], str | None, str | None]]:
-    """Each profile with its page's HTML and when it was fetched.
+) -> Iterator[tuple[dict[str, Any], str | None, dict[str, Any]]]:
+    """Each profile with its page's HTML and its meta file.
 
     Pages are read READ_BATCH at a time, and the next batch downloads while
     this one is extracted, so reading and parsing overlap.
@@ -352,17 +352,17 @@ def _pages(
                 upcoming = reader.submit(
                     _read_pages, source, catalog_id, run_id, batches[number + 1]
                 )
-            for profile, (html, retrieved_at) in zip(batch, pages, strict=True):
-                yield profile, html, retrieved_at
+            for profile, (html, meta) in zip(batch, pages, strict=True):
+                yield profile, html, meta
 
 
 def _read_pages(
     source: Any, catalog_id: str, run_id: str, profiles: list[dict[str, Any]]
-) -> list[tuple[str | None, str | None]]:
-    """Each page's saved HTML and when it was fetched, read in one batch.
+) -> list[tuple[str | None, dict[str, Any]]]:
+    """Each page's saved HTML and its meta file, read in one batch.
 
-    The HTML is None for a page that was not saved, and the time None when
-    its meta file is missing or unreadable.
+    The HTML is None for a page that was not saved, and the meta file empty
+    when it is missing or unreadable.
     """
     stems = [profile["stem"] for profile in profiles]
     contents = source.get_found(
@@ -371,19 +371,19 @@ def _read_pages(
     )
     htmls, metas = contents[: len(stems)], contents[len(stems) :]
     return [
-        (None if html is None else html.decode("utf-8"), _retrieved_at(meta))
+        (None if html is None else html.decode("utf-8"), _meta(meta))
         for html, meta in zip(htmls, metas, strict=True)
     ]
 
 
-def _retrieved_at(body: bytes | None) -> str | None:
+def _meta(body: bytes | None) -> dict[str, Any]:
     if body is None:
-        return None
+        return {}
     try:
         meta = json.loads(body)
     except ValueError:
-        return None
-    return meta.get("retrieved_at") if isinstance(meta, dict) else None
+        return {}
+    return meta if isinstance(meta, dict) else {}
 
 
 def run_extraction(
@@ -441,16 +441,14 @@ def run_extraction(
             discovery_run_id,
         )
         tally.pages_considered += len(profiles)
-        for profile, html, retrieved_at in _pages(
-            source, catalog_id, run_id, profiles
-        ):
+        for profile, html, meta in _pages(source, catalog_id, run_id, profiles):
             _extract_page(
                 target,
                 extractor,
                 ctdl_class,
                 profile,
                 html,
-                retrieved_at,
+                meta,
                 site=site,
                 catalog_id=catalog_id,
                 run_id=run_id,
@@ -531,7 +529,7 @@ def _extract_page(
     ctdl_class: CtdlClass,
     profile: dict[str, Any],
     html: str | None,
-    retrieved_at: str | None,
+    meta: dict[str, Any],
     *,
     site: str,
     catalog_id: str,
@@ -541,9 +539,14 @@ def _extract_page(
     tally: _Tally,
     pending: dict[str, Any],
 ) -> None:
-    """Read the page's resources into `pending`, for _write to upload."""
+    """Read the page's resources into `pending`, for _write to upload.
+
+    The page's address is the one the crawl ended on after redirects, so a
+    page asked for over http and served over https is written as https.
+    Without a meta file it is the address discovery asked for.
+    """
     stem = profile["stem"]
-    url = profile.get("url") or ""
+    url = meta.get("final_url") or profile.get("url") or ""
     if html is None:
         tally.skipped.append(
             {"stem": stem, "url": url, "reason": REASON_PAGE_MISSING}
@@ -559,7 +562,7 @@ def _extract_page(
         soup=parse(html),
         platform=page_platform(profile.get("platform") or "", site),
         profile=profile,
-        retrieved_at=retrieved_at,
+        retrieved_at=meta.get("retrieved_at"),
     )
     platform_counts = tally.by_platform.setdefault(
         page.platform or "-", {"occurrences": 0, "found": 0}

@@ -347,6 +347,43 @@ def test_each_value_says_when_its_page_was_fetched(tmp_path: Path) -> None:
     assert _written(store, f"{FOLDER}_B1")["retrieved_at"] is None
 
 
+def _read_url(occurrence: Occurrence, page: Page) -> Reading:
+    return Reading(page.url, page.url, "fake", "body")
+
+
+def test_a_redirected_page_is_read_at_the_address_it_ended_on(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(
+        store, [_profile("a", ["Course"], url="http://catalog.example.edu/a")]
+    )
+    meta_key = page_meta_key(FOLDER, RUN, "a")
+    store.put_json(
+        meta_key,
+        {
+            **store.get_json(meta_key),
+            "final_url": "https://catalog.example.edu/a",
+        },
+    )
+    _run(store, Extractor(PROP, (FAKE_COURSE,), _read_url))
+    written = _written(store, f"{FOLDER}_A1")
+    assert written["value"] == "https://catalog.example.edu/a"
+    assert written["source_url"] == "https://catalog.example.edu/a"
+
+
+def test_a_page_without_a_meta_file_is_read_at_the_address_discovery_gave(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"])])
+    store.delete([page_meta_key(FOLDER, RUN, "a")])
+    _run(store, Extractor(PROP, (FAKE_COURSE,), _read_url))
+    assert _written(store, f"{FOLDER}_A1")["value"] == (
+        "https://catalog.example.edu/a"
+    )
+
+
 class _CountingReads:
     """The store, counting the files asked for in each batch."""
 
