@@ -184,6 +184,10 @@ export enum Step {
 export interface FetchFailureReason {
   responseStatus?: number;
   reason: string;
+  /** Which kind of CSS selector failed (contentSelector, clickSelector, pageSetup). */
+  selectorType?: string;
+  /** The actual selector string that failed, for debugging. */
+  selector?: string;
 }
 
 export interface CourseStructuredData {

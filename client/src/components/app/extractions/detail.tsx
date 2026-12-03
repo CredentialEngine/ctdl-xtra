@@ -711,11 +711,6 @@ export default function ExtractionDetail() {
                   </ChartContainer>
                 </div>
                 <div className="mt-2 gap-4">
-                  {totalDownloadErrors ? (
-                    <div className="text-xs text-muted-foreground py-1">
-                      Download Errors: {totalDownloadErrors}
-                    </div>
-                  ) : null}
                   {(noDataPagesQuery.data?.length ?? totalExtractionErrors) ? (
                     <div className="text-xs text-muted-foreground py-1 flex items-center gap-2">
                       Items not extracted:{" "}
