@@ -19,18 +19,20 @@ The trees hold only what the scorer accepts (`golden.tree_pages`: no values with
 value with `location: null` is implied (inferred, not printed on the page). It is scored like any other value.
 
 **An extract output** is what `xtra catalog extract` wrote for the crawl (`$GOLDEN_DATASETS_XTRA_SOURCE`, else the
-shared container). Today's xtra writes one file per property of each resource, `extraction_report/<prefix>/<property
-key>/<resource>.json`, and one `extraction-<property key>-report.json` per property; older outputs have `records/` and
-`extract-report.json`. xtra's own `extraction_records` turns the new files into the records its scorer reads. The
-first time the Studio sees an output's reports (by ETag) it registers it, and reads it where xtra wrote it; xtra
-overwrites it with the next run, so only the latest output can be scored again. Outputs the Studio copied before
+shared container). Today's xtra writes each extraction run under `extractions/<run>/<class>/<property key>/`, one
+`<resource_id>.json` per resource and a `_summary.json`; a run is never overwritten, and its name identifies it. The
+Studio scores a run one property at a time with xtra's own `extraction_records` and `run_is_whole`, as `xtra score
+extraction match` does, and adds the reports up. Older outputs have `records/` and `extract-report.json`, registered
+by their report's ETag; xtra-cli no longer reads the `extraction_report/` layout in between. Outputs the Studio copied before
 class folders are kept in xtra's container, at `extract/<output id>/`.
 
 A pair (golden dataset content, extract output) is scored once: asking again returns the score there is.
 
-**Units** (sme-fixes spec §8): the scorer compares values, objects (one `estimatedDuration` object per golden field)
-and "not on the page" markers (`{"value": null, "absent": true}`), and gives each golden unit match · partial · wrong
-· missing · unsure, and each extracted unit with no golden partner `extra`. values.parquet has one row per golden unit
+**Units** (sme-fixes spec §8): xtra's scorer compares each golden value (a "not on the page" marker
+`{"value": null, "absent": true}` too) and gives it match · partial · wrong · missing, by xtra's rules (a marker
+matches when xtra extracted nothing for the property). The Studio adds `extra` for each extracted value no golden value
+used, read beside xtra's report (`xtra_extras.py`); `unsure` comes only from scores made with the Studio's older copy
+of the scorer. values.parquet has one row per golden unit
 and per extra, with its `unit`, the object `field`s that differ and a `reason`; `counts` gives found (recall: match ÷
 golden values), right (precision: match ÷ candidates paired or extra) and the courses exact; `wrong_groups` is "Where
 it's wrong".
@@ -63,8 +65,10 @@ TREE = {"human": golden_mod.HUMAN_REVIEWED, "rule": golden_mod.RULE_MATCHED}  # 
 #: A golden unit's outcome (sme-fixes spec §8.1), worst first; `extra` is an extracted unit with no golden partner.
 GOLDEN_OUTCOMES = ("missing", "wrong", "partial", "unsure", "match")
 OUTCOMES = (*GOLDEN_OUTCOMES, "extra")
-#: Where today's xtra writes one file per property of each resource (xtra-cli `EXTRACTION_REPORT_DIR`).
+#: Where an older xtra wrote one file per property of each resource; xtra-cli no longer reads it.
 EXTRACTION_REPORT = "extraction_report"
+#: Where today's xtra writes its extraction runs: `extractions/<run>/<class>/<property>/<resource_id>.json`.
+EXTRACTIONS = "extractions"
 #: One property's extract report (not xtra's match or score reports, which sit beside it in older outputs).
 PROPERTY_REPORT = re.compile(r"extraction-(?!match-|score-)[a-z]+_[A-Za-z_]+-report\.json")
 SLOT_NAMES = "this output uses slot names; re-extract with the current xtra-cli"
@@ -313,11 +317,53 @@ def done_pending(ctx: Ctx) -> None:
 # --- scoring: the scorer and its rows ----------------------------------------------------------------
 def run_scorer(records: RecordsStore, pages: dict[str, list[dict]], catalog: str, crawl: str,
                where: str) -> dict[str, dict]:
-    """xtra's scorer on these pages, exact and partial: {mode: report}."""
+    """xtra's scorer on these pages, exact and partial: {mode: report}, and `studio`: the extras and "not on the page"
+    claims beside them (xtra_extras.py). An extraction run is scored one property at a time, as `xtra score extraction
+    match` scores it, and the reports are added up; an older `records/` output in one go."""
+    props = {f["ctdl_property"] for ents in pages.values() for e in ents for f in e["fields"]}
+    store = GoldenStore(pages, catalog, crawl, where)
+    parts = [_score_part(recs, store, pages, prop, whole, catalog, crawl)
+             for prop, recs, whole in records.scoring_sets(props)]
+    return {mode: combine([part[mode] for part in parts], mode) for mode in ("exact", "partial")} | {
+        "studio": {"extras": [e for part in parts for e in part["extras"]],
+                   "claims": set().union(*(part["claims"] for part in parts))}}
+
+
+def _score_part(records, store: GoldenStore, pages: dict[str, list[dict]], prop: str | None, whole: bool,
+                catalog: str, crawl: str) -> dict:
+    """One property's reports (every property's, with None) and its extras and claims."""
     from implementations.score_extraction_match import match_extraction_run
 
-    store = GoldenStore(pages, catalog, crawl, where)
-    return {mode: match_extraction_run(records, store, catalog, crawl, mode) for mode in ("exact", "partial")}
+    from golden_datasets.xtra_extras import extras_and_claims
+
+    only = [prop] if prop else []
+    out = {mode: match_extraction_run(records, store, catalog, crawl, mode, whole_catalog=whole, ctdl_properties=only)
+           for mode in ("exact", "partial")}
+    for mode in out:
+        out[mode]["pages"] = [{**pg, "ctdl_property": prop} for pg in out[mode]["pages"]]
+    mine = pages if prop is None else {s: [{**e, "fields": [f for f in e["fields"] if f["ctdl_property"] == prop]}
+                                           for e in ents] for s, ents in pages.items()}
+    out["extras"], out["claims"] = extras_and_claims(records, mine, catalog, crawl, out["exact"])
+    return out
+
+
+def combine(reports: list[dict], mode: str) -> dict:
+    """Several of xtra's reports (one per property) as one: counts added up, pages and outliers together (each page
+    row says its property). A page counts once in `pages_scored` however many properties scored it."""
+    pages = [pg for r in reports for pg in r["pages"]]
+    outcomes: Counter = Counter()
+    for r in reports:
+        outcomes.update(r["outcomes"])
+    total = sum(r["fields_total"] for r in reports)
+    out = {"mode": mode, "fields_total": total, "outcomes": dict(outcomes), "pages": pages,
+           "outliers": [o for r in reports for o in r["outliers"]],
+           "malformed": list({m["stem"]: m for r in reports for m in r["malformed"]}.values())}
+    for status in ("scored", "skipped", "not_extracted"):
+        out[f"pages_{status}"] = len({pg["stem"] for pg in pages if pg["status"] == status})
+    out["pages_out_of_scope"] = len({s for r in reports for s in r["out_of_scope"]} - {pg["stem"] for pg in pages})
+    if mode == "exact":
+        out["exact_match_rate"] = round(outcomes["match"] / total, 4) if total else None
+    return out
 
 
 def value_rows(basis: str, pages: dict[str, list[dict]], reports: dict[str, dict]) -> list[dict]:
@@ -328,25 +374,23 @@ def value_rows(basis: str, pages: dict[str, list[dict]], reports: dict[str, dict
     from implementations.score_extraction_match import PARTIAL_THRESHOLD
 
     exact = reports["exact"]
-    extras = (exact.get("extras") or {}).get("outliers") or []
-    rows = _golden_unit_rows(basis, pages, exact, extras, PARTIAL_THRESHOLD)
+    studio = reports.get("studio") or {"extras": [], "claims": set()}
+    extras = studio["extras"]
+    rows = _golden_unit_rows(basis, pages, exact, studio["claims"], PARTIAL_THRESHOLD)
     rows += [_extra_row(basis, pages, e) for e in extras]
     _check_counts(basis, rows, exact, reports["partial"], extras)
     return rows
 
 
-def _golden_unit_rows(basis: str, pages: dict[str, list[dict]], exact: dict, extras: list[dict],
+def _golden_unit_rows(basis: str, pages: dict[str, list[dict]], exact: dict, claims: set[tuple],
                       threshold: float) -> list[dict]:
     outliers = _outliers_by_value(exact)
-    claims = {(e["stem"], e["entity"], e["ctdl_property"]) for e in extras if e.get("unit") == "absent"}
-    scored = {p["stem"] for p in exact["pages"]}
+    scored = {(p["stem"], p.get("ctdl_property")) for p in exact["pages"]}
     rows = []
     for stem, ents in sorted(pages.items()):
-        if stem not in scored:
-            continue
         for ei, ent in enumerate(ents):
             rows += [_golden_unit_row(basis, stem, ei, ent, f, outliers, claims, threshold)
-                     for f in ent["fields"]]
+                     for f in ent["fields"] if {(stem, None), (stem, f["ctdl_property"])} & scored]
     return rows
 
 
@@ -405,9 +449,9 @@ def _base_row(basis: str, stem: str, ei: int, ent: dict, prop: str, f: dict | No
 
 def _check_counts(basis: str, rows: list[dict], exact: dict, partial: dict, extras: list[dict]) -> None:
     got = Counter(r["outcome"] for r in rows)
-    want = {"match": exact["outcomes"]["match"], "missing": exact["outcomes"]["missing"],
-            "unsure": exact["outcomes"].get("unsure", 0), "partial": partial["outcomes"]["partial"],
-            "wrong": partial["outcomes"]["wrong"], "extra": len(extras)}
+    want = {"match": exact["outcomes"].get("match", 0), "missing": exact["outcomes"].get("missing", 0),
+            "unsure": exact["outcomes"].get("unsure", 0), "partial": partial["outcomes"].get("partial", 0),
+            "wrong": partial["outcomes"].get("wrong", 0), "extra": len(extras)}
     golden_rows = sum(got[o] for o in GOLDEN_OUTCOMES)
     if golden_rows != exact["fields_total"] or any(got[k] != v for k, v in want.items()):
         raise UserError(f"{basis}: rebuilt counts {dict(got)} of {len(rows)} don't match the scorer's {want} "
@@ -424,8 +468,8 @@ def result(pages: dict[str, list[dict]], left_out: list[dict], reports: dict[str
                                for f in e["fields"] if is_implied(f))
     total = counts(rows)
     return {"values": exact["fields_total"], "exact_match_rate": exact["exact_match_rate"],
-            "outcomes": {o: total[o] for o in OUTCOMES}, "found": exact.get("found"), "right": exact.get("right"),
-            "extracted": total["extracted"], "entities_exact": exact.get("entities_exact"),
+            "outcomes": {o: total[o] for o in OUTCOMES}, "found": total["found"], "right": total["right"],
+            "extracted": total["extracted"], "entities_exact": _ratio(total["courses_exact"], total["courses"]),
             "by_column": {col: counts(rs) for col, rs in sorted(by.items())},
             "implied": dict(sorted(implied.items())), "pages_scored": exact["pages_scored"],
             "pages_skipped": exact["pages_skipped"], "pages_out_of_scope": exact["pages_out_of_scope"],
@@ -469,6 +513,8 @@ def reason_for(outcome: str, unit: str, o: dict | None = None, claimed_absent: b
       `a value where golden says not on the page`;
     - unsure: `no claim` (golden says not on the page; the record has no key);
     - extra: `no golden value`, `golden says not on the page`, or `claimed not on the page` (an extracted null)."""
+    if outcome in ("wrong", "partial") and unit == "absent":
+        return "a value where golden says not on the page"
     if outcome in ("wrong", "partial") and o is not None:
         return _diff_reason(o)
     if outcome == "missing":
@@ -528,13 +574,16 @@ def _differing(o: dict) -> list[str]:
 def candidates(records: RecordsStore) -> Counter:
     """column → the candidates an extract output has for it: its values (each item of a list, each object), as xtra's
     scorer reads the records. A property it claims is not on the page (an explicit null) is there with 0."""
-    from implementations.score_extraction_match import extracted_claims
+    from implementations.score_extraction_match import extracted_values
 
+    if records.run is not None:
+        return records.found()
     out: Counter = Counter()
     for key in records.records():
         rec = records.get_json(key)
         if isinstance(rec, dict):
-            pool, absent = extracted_claims(rec)
+            pool = extracted_values(rec)
+            absent = {p for p, v in (rec.get("expected") or {}).items() if v is None and p not in pool}
             for prop, vals in pool.items():
                 out[prop] += len(vals)
             for prop in absent:
@@ -576,6 +625,8 @@ def only_emitted(pages: dict[str, list[dict]], props: set[str]) -> dict[str, lis
 
 def uses_slot_names(store: RecordsStore) -> bool:
     """True when no record's `expected` has a `ceterms:` key: an extractor older than the slot-name mapping."""
+    if store.run is not None:
+        return False
     keys = store.records()
     for k in keys:
         if any(p.startswith("ceterms:") for p in (store.get_json(k).get("expected") or {})):
@@ -588,9 +639,11 @@ def commands(ctx: Ctx, g: Golden, output: dict) -> list[str]:
     a draft: it has no files)."""
     if not g.baseline_uris:
         return []
-    src = output["path"].removesuffix(f"/{ctx.catalog}/{ctx.crawl}")
-    return [f"xtra score extraction match --exactly \\\n  --source-uri {src} \\\n  --baseline-uri {g.baseline_uris[b]} \\\n"
-            f"  --catalog-id {ctx.catalog} \\\n  --run-id {ctx.crawl}" for b in BASES]
+    run = output.get("extraction_run")
+    src = output["path"].removesuffix(f"/{EXTRACTIONS}/{run}" if run else "").removesuffix(f"/{ctx.catalog}/{ctx.crawl}")
+    pick = f" \\\n  --extraction-run-id {run}" if run else ""
+    return [f"xtra score extraction match \\\n  --source-uri {src} \\\n  --baseline-uri {g.baseline_uris[b]} \\\n"
+            f"  --catalog-id {ctx.catalog} \\\n  --run-id {ctx.crawl}{pick}" for b in BASES]
 
 
 @functools.cache
@@ -709,9 +762,18 @@ def outputs(ctx: Ctx) -> list[dict]:
 
 
 def see_output(ctx: Ctx, log=print) -> tuple[dict | None, bool]:
-    """The latest extract output for the crawl (None if xtra hasn't written one), and whether it is new: the first
-    time its reports' ETag is seen, it is registered (read in place: xtra-cli owns it, approved item 21)."""
+    """The latest extract output for the crawl (None if xtra hasn't written one), and whether it is new: xtra's newest
+    extraction run of the class, else an older output; the first time it is seen, it is registered (read in place:
+    xtra-cli owns it, approved item 21)."""
     src = xtra(ctx)
+    run = latest_run(src, ctx)
+    if run is not None:
+        return _see_run(ctx, src, run, log)
+    return _see_older(ctx, src, log)
+
+
+def _see_older(ctx: Ctx, src: Root, log) -> tuple[dict | None, bool]:
+    """An older output (`records/` and its report), registered the first time its report's ETag is seen."""
     prefix = f"{ctx.catalog}/{ctx.crawl}"
     seen = _reports_stat(RecordsStore(src, prefix, ctx.catalog, ctx.crawl))
     if seen is None:
@@ -725,6 +787,43 @@ def see_output(ctx: Ctx, log=print) -> tuple[dict | None, bool]:
     entry = {**ident, "copy": None, "seen_at": _now()}
     _register_output(ctx, entry)
     return entry, True
+
+
+def latest_run(src: Root, ctx: Ctx, base: str | None = None) -> str | None:
+    """xtra's newest extraction run of the crawl that has this class (xtra's `latest_extraction_run_id`), or None."""
+    from implementations.score_extraction_transform import latest_extraction_run_id
+
+    base = f"{ctx.catalog}/{ctx.crawl}" if base is None else base
+    store = RecordsStore(src, base, ctx.catalog, ctx.crawl, ctx.cls)
+    run = latest_extraction_run_id(store._xtra, ctx.catalog, ctx.crawl)
+    return run if run and RecordsStore(src, store.base, ctx.catalog, ctx.crawl, ctx.cls, run).properties() else None
+
+
+def _see_run(ctx: Ctx, src: Root, run: str, log) -> tuple[dict, bool]:
+    """An extraction run as an extract output, registered the first time it is seen. A run is never overwritten, so
+    its name identifies it."""
+    known = next((o for o in outputs(ctx) if o["report_etag"] == f"{EXTRACTIONS}/{run}"), None)
+    if known:
+        return known, False
+    store = RecordsStore(src, f"{ctx.catalog}/{ctx.crawl}", ctx.catalog, ctx.crawl, ctx.cls, run)
+    entry = {**run_identity(store), "copy": None, "seen_at": _now()}
+    entry["id"] = _unique_id(entry["id"], {o["id"] for o in outputs(ctx)})
+    log(f"new extraction run {entry['id']}: {entry['records']:,} resources at {entry['path']}")
+    _register_output(ctx, entry)
+    return entry, True
+
+
+def run_identity(store: RecordsStore) -> dict:
+    """An extraction run's entry: its name, where it is, how xtra ran it (from its summaries), its properties."""
+    sums = store.summaries()
+    one = next(iter(sums.values()), {})
+    return {"id": store.run, "extraction_run": store.run, "report_etag": f"{EXTRACTIONS}/{store.run}",
+            "path": f"{store.describe_location()}/{EXTRACTIONS}/{store.run}", "last_modified": None,
+            "run_id": one.get("run_id"), "discovery_run_id": one.get("discovery_run_id"),
+            "only_golden_sample": any(s.get("only_golden_sample") for s in sums.values()),
+            "records": max((int(s.get("resources_written") or 0) for s in sums.values()), default=0),
+            "records_written": None, "records_mismatch": False, "extracted_with": one.get("xtra_version"),
+            "properties": sorted(sums)}
 
 
 def _unique_id(base_id: str, taken: set[str]) -> str:
@@ -759,8 +858,20 @@ def resolve_output(ctx: Ctx, output: str | None, log=print) -> tuple[dict, Recor
     if entry:
         return entry, output_store(ctx, entry)
     root = open_root(output)
+    run = _run_in(root, ctx)
+    if run:
+        return run_identity(run), run
     base = "" if RecordsStore(root, "", ctx.catalog, ctx.crawl).reports() else f"{ctx.catalog}/{ctx.crawl}"
     return _identity(root, base, ctx.catalog, ctx.crawl), RecordsStore(root, base, ctx.catalog, ctx.crawl, ctx.cls)
+
+
+def _run_in(root: Root, ctx: Ctx) -> RecordsStore | None:
+    """The newest extraction run in a folder given to score (the crawl folder, or one above it), or None."""
+    for base in ("", f"{ctx.catalog}/{ctx.crawl}"):
+        found = latest_run(root, ctx, base)
+        if found:
+            return RecordsStore(root, base, ctx.catalog, ctx.crawl, ctx.cls, found)
+    return None
 
 
 def output_store(ctx: Ctx, entry: dict) -> RecordsStore:
@@ -770,6 +881,8 @@ def output_store(ctx: Ctx, entry: dict) -> RecordsStore:
     if entry.get("copy"):
         return RecordsStore(src, entry["copy"], ctx.catalog, ctx.crawl, ctx.cls)
     prefix = f"{ctx.catalog}/{ctx.crawl}"
+    if entry.get("extraction_run"):
+        return RecordsStore(src, prefix, ctx.catalog, ctx.crawl, ctx.cls, entry["extraction_run"])
     store = RecordsStore(src, prefix, ctx.catalog, ctx.crawl, ctx.cls)
     seen = _reports_stat(store)
     if seen is None or seen[1] != entry["report_etag"]:
@@ -879,19 +992,66 @@ def _write_values(ctx: Ctx, doc: dict, rows: list[dict]) -> None:
 
 # --- store adapters ----------------------------------------------------------------------------------
 class RecordsStore:
-    """An extract output under `base` in `root`, as the scorer sees it at `<catalog>/<crawl>/…`: today's
-    `extraction_report/` (read through xtra's `extraction_records`) or an older `records/`. Read-only; records are read
-    once and kept for the next run.
+    """An extract output under `base` in `root`, as the scorer sees it at `<catalog>/<crawl>/…`: with `run`, today's
+    extraction run `extractions/<run>/<class>/<property>/` (read one property at a time through xtra's own
+    `extraction_records`); without, an older `records/`. Read-only; records are read once and kept for the next run.
 
     With a class (`cls`), the scorer sees only that class's records (approved item 23): an older record by its
     `entity_type` (`LearningProgram`), today's files by their `type` (`ceterms:LearningProgram`). A page that holds a
     program and courses then pairs each class's golden records with that class's records only."""
 
-    def __init__(self, root: Root, base: str, catalog: str, crawl: str, cls: str | None = None):
+    def __init__(self, root: Root, base: str, catalog: str, crawl: str, cls: str | None = None,
+                 run: str | None = None):
         self.root, self.base, self.prefix = root, base.strip("/"), f"{catalog}/{crawl}"
-        self.catalog, self.crawl = catalog, crawl
+        self.catalog, self.crawl, self.run = catalog, crawl, run
         self.ctdl_class = classes.get(cls) if cls else None
         self._json: dict[str, object] = {}
+        self._by_property: dict[str, object] = {}
+
+    def scoring_sets(self, props: set[str]) -> list[tuple[str | None, object, bool]]:
+        """(property, its records, whether the run read every page) to score, as `xtra score extraction match` reads
+        an extraction run: one per property the run has; an older `records/` output: one for every property."""
+        if self.run is None:
+            return [(None, self, False)]
+        return [(p, self.for_property(p), self.whole(p)) for p in sorted(props & set(self.properties()))]
+
+    @functools.cached_property
+    def _xtra(self) -> _Raw:
+        return _Raw(self)
+
+    def properties(self) -> list[str]:
+        """The properties the extraction run wrote for this store's class."""
+        from implementations.score_extraction_transform import extracted_properties
+
+        return extracted_properties(self._xtra, self.catalog, self.crawl, self.run)
+
+    def for_property(self, prop: str):
+        """One property's records, as xtra's scorer reads them (kept for the next basis)."""
+        from implementations.score_extraction_transform import extraction_records
+
+        if prop not in self._by_property:
+            self._by_property[prop] = extraction_records(self._xtra, self.catalog, self.crawl, self.run, prop)
+        return self._by_property[prop]
+
+    def whole(self, prop: str) -> bool:
+        from implementations.score_extraction_transform import run_is_whole
+
+        return run_is_whole(self._xtra, self.catalog, self.crawl, self.run, prop)
+
+    def summaries(self) -> dict[str, dict]:
+        """Each property's `_summary.json` in the run (xtra's counts and how it was run)."""
+        from common.keys import EXTRACTION_SUMMARY_FILE
+        from implementations.score_extraction_transform import property_folders
+
+        out = {}
+        for prop in self.properties():
+            for folder in property_folders(self._xtra, self.catalog, self.crawl, self.run, prop):
+                out[prop] = self._xtra.get_json(f"{folder}/{EXTRACTION_SUMMARY_FILE}")
+        return out
+
+    def found(self) -> Counter:
+        """property → the values the run found for it (its summary's `found`; 0 when it found none)."""
+        return Counter({p: int(s.get("found") or 0) for p, s in self.summaries().items()})
 
     def _path(self, key: str) -> str:
         key = key.strip("/")
@@ -909,12 +1069,11 @@ class RecordsStore:
 
     @functools.cached_property
     def _built(self):
-        """xtra's records built from `extraction_report/` (today's layout), or None for an output with `records/`."""
-        if not self._files(f"{self.prefix}/{EXTRACTION_REPORT}"):
-            return None
-        from implementations.score_extraction_transform import extraction_records
-
-        return extraction_records(_Raw(self), self.catalog, self.crawl)
+        """None: an output with `records/`. xtra-cli no longer reads the older `extraction_report/` layout."""
+        if self.run is None and self._files(f"{self.prefix}/{EXTRACTION_REPORT}"):
+            raise UserError(f"{self.describe_location()}: an older xtra layout (extraction_report/) that xtra-cli no "
+                            f"longer reads; score one of its extraction runs (extractions/<run>/) instead")
+        return None
 
     def _built_key(self, key: str) -> bool:
         return key.strip("/").startswith(f"{self.prefix}/records") and self._built is not None
@@ -979,15 +1138,29 @@ class RecordsStore:
 
 
 class _Raw:
-    """A RecordsStore's files as they are (only its class's), for xtra's `extraction_records` to read."""
+    """A RecordsStore's files as they are, as xtra's readers see a store: only its class's folder of a run."""
 
     def __init__(self, store: RecordsStore):
         self.store = store
         self._json: dict[str, object] = {}
 
+    def list_folders(self, under: str) -> list[str]:
+        try:
+            names = [d.strip("/").rsplit("/", 1)[-1] for d in self.store.root.list_dirs(self.store._path(under))]
+        except FileNotFoundError:
+            return []
+        mine = self.store.ctdl_class and property_key_of(self.store.ctdl_class.ctdl_type)
+        if mine and mine in names and under.strip("/").count("/") == 3:  # <catalog>/<crawl>/extractions/<run>
+            return [n for n in names if n == mine or not n.startswith("ceterms_")]
+        return names
+
+    def get_many(self, keys: list[str]) -> list[bytes]:
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            return list(pool.map(lambda k: self.store.root.read_bytes(self.store._path(k)), keys))
+
     def list_keys(self, under: str = "") -> list[str]:
         keys = self.store._files(under)
-        if self.store.ctdl_class is None:
+        if self.store.ctdl_class is None or f"/{EXTRACTIONS}/" in f"/{under.strip('/')}":  # a run: by class folder
             return keys
         return [k for k in keys if not k.endswith(".json") or self.store.of_class(self.get_json(k))]
 
@@ -1021,6 +1194,12 @@ class GoldenStore:
 
     def describe_location(self) -> str:
         return self.where
+
+
+def property_key_of(term: str) -> str:
+    from common.keys import property_key
+
+    return property_key(term)
 
 
 def is_implied(f: dict) -> bool:

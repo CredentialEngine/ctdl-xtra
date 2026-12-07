@@ -41,7 +41,7 @@ def _provider(monkeypatch, container, *, prefix_path="catalogs/"):
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
     return AzureBlobStorageProvider(
         container_name="xtra",
@@ -52,6 +52,27 @@ def _provider(monkeypatch, container, *, prefix_path="catalogs/"):
             connection_string="UseDevelopmentStorage=true"
         ),
     )
+
+
+def test_folders_come_from_one_delimited_listing(monkeypatch) -> None:
+    """Azure groups names at the next "/", so the files are never listed."""
+    asked: list[tuple[str, str]] = []
+
+    class FakeContainer:
+        def walk_blobs(self, *, name_starts_with, delimiter):
+            asked.append((name_starts_with, delimiter))
+            return [
+                FakeBlobItem("catalogs/p/2026-11-30T14-05-09Z/"),
+                FakeBlobItem("catalogs/p/loose.json"),
+                FakeBlobItem("catalogs/p/2026-12-01T09-00-00Z/"),
+            ]
+
+    provider = _provider(monkeypatch, FakeContainer())
+    assert list(provider.iter_folders(under="catalogs/p")) == [
+        "2026-11-30T14-05-09Z",
+        "2026-12-01T09-00-00Z",
+    ]
+    assert asked == [("catalogs/p/", "/")]
 
 
 def test_provider_iter_keys(monkeypatch) -> None:
@@ -71,7 +92,7 @@ def test_provider_iter_keys(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
 
     provider = AzureBlobStorageProvider(
@@ -103,7 +124,7 @@ def test_provider_load_batch_downloads_content(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
 
     provider = AzureBlobStorageProvider(
@@ -146,7 +167,7 @@ def test_exists_uses_the_blob_client_and_never_downloads(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
     provider = AzureBlobStorageProvider(
         container_name="xtra",

@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
 
+from common.azure_blob_client import blob_service_client
 from common.models import DownloadedResource
 from common.storage_configuration import AzureStorageConfiguration
 
@@ -20,14 +21,13 @@ class AzureBlobStorageProvider:
         read_concurrency: int,
         azure_configuration: AzureStorageConfiguration,
     ) -> None:
-        from azure.storage.blob import BlobServiceClient
-
         self.container_name = container_name
         self.prefix_path = prefix_path
         self.batch_size = batch_size
         self.read_concurrency = read_concurrency
-        self.service_client = BlobServiceClient.from_connection_string(
+        self.service_client = blob_service_client(
             azure_configuration.connection_string,
+            connections=read_concurrency,
         )
         self.container_client = self.service_client.get_container_client(
             self.container_name,
@@ -46,6 +46,20 @@ class AzureBlobStorageProvider:
         )
         for blob in self.container_client.list_blobs(name_starts_with=prefix):
             yield blob.name
+
+    def iter_folders(self, *, under: str) -> Iterator[str]:
+        """The names of the folders directly inside `under`.
+
+        Tells Azure to cut each name at the first / after the starting folder and
+        return each distinct piece once. Azure collapses all those files into one
+        entry per subfolder.
+        """
+        start = f"{under.rstrip('/')}/"
+        for item in self.container_client.walk_blobs(
+            name_starts_with=start, delimiter="/"
+        ):
+            if item.name.endswith("/"):
+                yield item.name[len(start) :].rstrip("/")
 
     def exists(self, key: str) -> bool:
         """True when the blob is there. Missing is False; nothing else is.

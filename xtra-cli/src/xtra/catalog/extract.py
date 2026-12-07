@@ -3,14 +3,15 @@
   xtra catalog extract ceterms:name --catalog-id ID --run-id TS
 
 Extracts one CTDL property from every page discovery gave one of its
-classes to, and writes one file per resource under extraction_report/,
-beside records/. One command for every property: the property picks the
+classes to, and writes one file per resource under extractions/, beside
+records/. One command for every property: the property picks the
 extractor, and each extractor is one file in its vocabulary's folder, named
 the way CE's split schema names its files (Schema-Development,
-Split/properties/ceterms_name.jsonld). The output follows the same folders:
+Split/properties/ceterms_name.jsonld). The output is named the same way:
 
   ceterms:name -> implementations/extract/ceterms/ceterms_name.py
-               -> extraction_report/ceterms/ceterms_name/{resource_id}.json
+               -> extractions/{extraction_run_id}/ceterms_Course/
+                  ceterms_name/{resource_id}.json
 
 ceterms/ holds properties in the ceterms vocabulary
 (https://credreg.net/ctdl/terms/), ceasn/ those in ceasn
@@ -38,6 +39,8 @@ from common.object_store import open_store
 from implementations.discover import latest_discovery_run_id
 from implementations.extract_course import COURSE
 from implementations.extract_run import (
+    READ_CONCURRENCY,
+    WRITE_CONCURRENCY,
     CtdlClass,
     ExtractionError,
     Extractor,
@@ -46,6 +49,7 @@ from implementations.extract_run import (
 from xtra.click import (
     POSITIVE_INT,
     env_option,
+    new_run_folder_name,
     non_empty_string,
     resolve_connection,
     resolve_uri,
@@ -216,6 +220,14 @@ class _ExtractionCommand(click.Command):
     help="Which discovery run to read. Default: the newest one.",
 )
 @click.option(
+    "--extraction-run-id",
+    callback=new_run_folder_name,
+    help=(
+        "The extraction run to write into, so several properties can share "
+        "one. Default: a new run, named for when it started."
+    ),
+)
+@click.option(
     "--only-golden-sample",
     is_flag=True,
     help="Extract only the pages in the golden sample for review.",
@@ -235,21 +247,25 @@ def main(
     catalog_id: str,
     run_id: str,
     discovery_run_id: str | None,
+    extraction_run_id: str,
     only_golden_sample: bool,
     limit: int | None,
     azure_storage_connection_string: str | None,
 ) -> None:
-    """Extract one CTDL PROPERTY into extraction_report/.
+    """Extract one CTDL PROPERTY into extractions/.
 
     PROPERTY is a CTDL property: ceterms:name. For each class it declares,
     reads every page discovery labelled with the class and each resource
-    on it (a page of course blocks has one per block), and writes
-    extraction_report/<prefix>/<property key>/{resource_id}.json. The class
-    says how a resource is identified: a course by its catalog and code,
-    catalog-example-edu_ABA610. A resource with no id is not written,
-    only counted; a repeated id gets -2, -3. A value not found is written,
-    marked absent. Counts go to extraction-<property>-report.json, beside
-    extraction_report/.
+    on it (a page of course blocks has one per block). The files go under
+    the extraction run: extractions/<extraction run id>/<class key>/
+    <property key>/{resource_id}.json. Extracting into a run that already
+    has the property overwrites its files and deletes none. The class says
+    how a resource is identified: a course by its catalog and code,
+    catalog-example-edu_ABA610. A resource with no id is not written, only
+    counted; a repeated id gets -2, -3. A value not found is written,
+    marked absent. Once every file is written, _index.jsonl lists them
+    with the saved page each was read from, and _summary.json holds the
+    counts.
     """
     try:
         registry = extractors()
@@ -265,10 +281,12 @@ def main(
     source = open_store(
         source_uri,
         azure_storage_connection_string=azure_storage_connection_string,
+        concurrency=READ_CONCURRENCY,
     )
     target = open_store(
         target_uri,
         azure_storage_connection_string=azure_storage_connection_string,
+        concurrency=WRITE_CONCURRENCY,
     )
 
     discovery_run_id = discovery_run_id or latest_discovery_run_id(
@@ -288,6 +306,9 @@ def main(
             catalog_id=catalog_id,
             run_id=run_id,
             discovery_run_id=discovery_run_id,
+            extraction_run_id=extraction_run_id,
+            source_uri=source_uri,
+            target_uri=target_uri,
             only_golden_sample=only_golden_sample,
             limit=limit,
             version=get_version(),
@@ -305,17 +326,18 @@ def main(
                     "catalog_folder",
                     "run_id",
                     "discovery_run_id",
+                    "extraction_run_id",
                     "pages_read",
                     "occurrences",
                     "found",
                     "not_found",
-                    "files_cleared",
                     "resources_written",
                     "no_resource_id",
                     "repeated_resource_ids",
                     "by_strategy",
                     "not_found_by_reason",
-                    "report_key",
+                    "summary_keys",
+                    "index_keys",
                 )
             },
             indent=2,

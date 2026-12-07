@@ -77,6 +77,8 @@ def test_a_page_that_declares_english_gives_every_course_english(
         ("This course is taught in ASL only.", "American Sign Language"),
         ("Course is taught in Mandarin.", "Mandarin Chinese"),
         ("Taught in English, this course examines Japanese film.", "English"),
+        ("The course will be conducted 90 percent in Spanish.", "Spanish"),
+        ("Taught 75% in French.", "French"),
     ],
 )
 def test_a_course_that_says_what_it_is_taught_in(
@@ -93,6 +95,9 @@ def test_a_course_that_says_what_it_is_taught_in(
         "Introduction to Spanish grammar and conversation.",
         "Oral practice in Spanish and readings in French.",
         "Students read texts in German translation.",
+        # Half or less is not the primary language.
+        "The course will be conducted 30 percent in Spanish.",
+        "Taught 50% in French.",
     ],
 )
 def test_a_course_about_a_language_is_not_taught_in_it(

@@ -1,7 +1,7 @@
-"""Today's xtra extract output in the Studio: `xtra catalog extract <property>` writes one file per property of each
-resource under `extraction_report/<prefix>/<property key>/`, and one `extraction-<property key>-report.json` per
-property, and no `records/`. The Studio reads it through xtra's own `extraction_records`, scores it, and reads
-each output where xtra wrote it (approved item 21)."""
+"""Today's xtra extract output in the Studio: `xtra catalog extract` writes each extraction run under
+`extractions/<run>/<class>/<property key>/`, one `<resource_id>.json` per resource, an `_index.jsonl` and a
+`_summary.json`. The Studio reads a run one property at a time through xtra's own `extraction_records`, as `xtra score
+extraction match` does, and reads it where xtra wrote it (approved item 21). A run is never overwritten."""
 
 from __future__ import annotations
 
@@ -29,8 +29,11 @@ def _value(prop: str, rid: str, url: str, value, css: str = "-") -> dict:
             "source_url": url, "retrieved_at": "2026-10-12T22:05:54Z", "notes": f"strategy=test platform=- css={css}"}
 
 
-def new_output(folder, crawl: str = CRAWL, name_101: str = "Bookkeeping") -> None:
-    """An extract output as today's xtra writes it (name and coded notation), and the saved page it orders by."""
+RUN = "2026-12-01T20-57-51Z"
+
+
+def new_output(folder, crawl: str = CRAWL, name_101: str = "Bookkeeping", run: str = RUN) -> None:
+    """An extraction run as today's xtra writes it (name and coded notation), and the saved page it orders by."""
     rows = {
         "ceterms:name": [("acct199", ONE, "Work Experience", "-"), ("acct101", TWO, name_101, "#a"),
                          ("acct102", TWO, "Payroll", "#b")],
@@ -38,15 +41,14 @@ def new_output(folder, crawl: str = CRAWL, name_101: str = "Bookkeeping") -> Non
                                   ("acct102", TWO, "ACCT 102", "#b")],
     }
     for prop, values in rows.items():
-        key = prop.replace(":", "_")
-        d = folder / "extraction_report" / "ceterms" / key
+        d = folder / "extractions" / run / "ceterms_Course" / prop.replace(":", "_")
         d.mkdir(parents=True, exist_ok=True)
         for rid, url, value, css in values:
             (d / f"{CAT}_{rid}.json").write_text(json.dumps(_value(prop, f"{CAT}_{rid}", url, value, css)))
-        (folder / f"extraction-{key}-report.json").write_text(json.dumps({
-            "schema": "xtra-extraction-report-1", "property": prop, "class": ["ceterms:Course"], "catalog_folder": CAT,
-            "run_id": crawl, "discovery_run_id": "d-1", "only_golden_sample": False, "limit": None,
-            "resources_written": len(values)}))
+        (d / "_summary.json").write_text(json.dumps({
+            "schema": "xtra-extraction-report-1", "property": prop, "catalog_folder": CAT, "run_id": crawl,
+            "discovery_run_id": "d-1", "only_golden_sample": False, "limit": None, "found": len(values),
+            "resources_written": len(values), "xtra_version": "0.2.0"}))
     (folder / "pages").mkdir(parents=True, exist_ok=True)
     (folder / "pages" / f"{page_stem(TWO)}.html").write_text(HTML)
 
@@ -62,65 +64,61 @@ def _golden() -> dict[str, list[dict]]:
     }
 
 
-def test_an_outputs_reports_are_found_without_listing_every_file(tmp_path, monkeypatch):
-    """Evals looks for a new extract output on every visit: two folder listings find its property reports. Listing
-    every file under extraction_report/ (one per property of each record) took 28 s on Marshall."""
+def test_todays_extraction_run_is_read_one_property_at_a_time_and_scored(tmp_path):
     new_output(tmp_path / "out")
-    root = LocalRoot(tmp_path / "out")
-
-    def no_full_listing(self, prefix):
-        raise AssertionError(f"listed every file under {prefix}")
-    monkeypatch.setattr(LocalRoot, "list", no_full_listing)
-    store = scores.RecordsStore(root, "", CAT, CRAWL)
-    assert store.reports() == ["extraction-ceterms_codedNotation-report.json", "extraction-ceterms_name-report.json"]
-
-
-def test_todays_extract_output_is_read_as_records_and_scored(tmp_path):
-    new_output(tmp_path / "out")
-    store = scores.RecordsStore(LocalRoot(tmp_path / "out"), "", CAT, CRAWL)
-    assert store.reports() == ["extraction-ceterms_codedNotation-report.json", "extraction-ceterms_name-report.json"]
+    store = scores.RecordsStore(LocalRoot(tmp_path / "out"), "", CAT, CRAWL, "course", RUN)
+    assert store.properties() == ["ceterms:codedNotation", "ceterms:name"]
     # one record per resource, keyed by its page; a page's second resource is the page's second record
     two = page_stem(TWO)
-    assert sorted(k.rsplit("/", 1)[1] for k in store.records()) == sorted(
+    names = store.for_property("ceterms:name")
+    assert sorted(k.rsplit("/", 1)[1] for k in names.list_keys()) == sorted(
         [f"{page_stem(ONE)}.json", f"{two}.json", f"{two}--resource-002.json"])
-    assert store.get_json(f"{CAT}/{CRAWL}/records/{two}--resource-002.json")["expected"]["ceterms:name"] == "Payroll"
-    assert scores.emitted(store) == {"ceterms:name", "ceterms:codedNotation", "ceterms:subjectWebpage"}  # its source_url
+    assert names.get_json(f"{CAT}/{CRAWL}/records/{two}--resource-002.json")["expected"]["ceterms:name"] == "Payroll"
+    assert scores.emitted(store) == {"ceterms:name", "ceterms:codedNotation"}
     reports = scores.run_scorer(store, _golden(), CAT, CRAWL, "test")
     assert reports["exact"]["outcomes"]["match"] == 6 and reports["exact"]["outcomes"]["missing"] == 0
+    assert reports["exact"]["pages_scored"] == 2 and reports["studio"]["extras"] == []
 
 
-def test_a_new_output_is_registered_once_and_read_where_xtra_wrote_it(studio, tmp_path, monkeypatch):  # noqa: F811
-    """Approved item 21: xtra-cli owns its outputs; the Studio registers each one and reads it in place."""
+def test_a_run_is_registered_once_and_read_where_xtra_wrote_it(studio, tmp_path, monkeypatch):  # noqa: F811
+    """Approved item 21: xtra-cli owns its outputs; the Studio registers each run and reads it in place."""
     _, ctx, _ = studio
     ctx = Ctx(ctx.root, CAT)
     src = tmp_path / "xtra-cli-output"
     monkeypatch.setenv("GOLDEN_DATASETS_XTRA_SOURCE", str(src))
     new_output(src / CAT / ctx.crawl, ctx.crawl)
     entry, new = scores.see_output(ctx, log=lambda *a: None)
-    assert new and entry["records"] == 3 and entry["records_written"] is None and not entry["records_mismatch"]
+    assert new and entry["id"] == RUN and entry["extraction_run"] == RUN and entry["records"] == 3
     assert entry["properties"] == ["ceterms:codedNotation", "ceterms:name"] and entry["run_id"] == ctx.crawl
-    assert entry["copy"] is None and not list((ctx.root.local_path(".").parent).glob("**/extract-outputs"))
+    assert entry["copy"] is None and entry["extracted_with"] == "0.2.0"
     kept = scores.output_store(Ctx(ctx.root, CAT), entry)
-    assert kept.get_json(f"{CAT}/{ctx.crawl}/records/{page_stem(ONE)}.json")["expected"]["ceterms:codedNotation"] == "ACCT 199"
+    got = kept.for_property("ceterms:codedNotation").get_json(f"{CAT}/{ctx.crawl}/records/{page_stem(ONE)}.json")
+    assert got["expected"]["ceterms:codedNotation"] == "ACCT 199"
     # seen again: the same output
     again, new = scores.see_output(Ctx(ctx.root, CAT), log=lambda *a: None)
     assert not new and again["id"] == entry["id"]
-    # xtra writes the property again: a new output, and the old one can't be read any more
-    new_output(src / CAT / ctx.crawl, ctx.crawl, name_101="Bookkeeping I")
-    (src / CAT / ctx.crawl / "extraction-ceterms_name-report.json").write_text(json.dumps({
-        "property": "ceterms:name", "run_id": ctx.crawl, "resources_written": 3, "again": True}))
+    # xtra extracts again: a new run, and the old one can still be read
+    new_output(src / CAT / ctx.crawl, ctx.crawl, name_101="Bookkeeping I", run="2026-12-02T10-00-00Z")
     third, new = scores.see_output(Ctx(ctx.root, CAT), log=lambda *a: None)
-    assert new and third["report_etag"] != entry["report_etag"]
-    with pytest.raises(UserError, match="newer output"):
-        scores.output_store(Ctx(ctx.root, CAT), entry)
+    assert new and third["id"] == "2026-12-02T10-00-00Z"
+    assert scores.output_store(Ctx(ctx.root, CAT), entry).properties() == ["ceterms:codedNotation", "ceterms:name"]
 
 
-def test_the_score_command_reads_a_new_layout_folder_in_place(scored, capsys):  # noqa: F811
+def test_an_older_extraction_report_folder_says_xtra_no_longer_reads_it(tmp_path):
+    (tmp_path / "out" / "extraction_report" / "ceterms" / "ceterms_name").mkdir(parents=True)
+    (tmp_path / "out" / "extraction_report" / "ceterms" / "ceterms_name" / "x.json").write_text("{}")
+    store = scores.RecordsStore(LocalRoot(tmp_path / "out"), "", CAT, CRAWL)
+    with pytest.raises(UserError, match="no longer reads"):
+        store.records()
+
+
+def test_the_score_command_reads_a_run_folder_in_place(scored, capsys):  # noqa: F811
     _, ctx, tmp = scored
     new_output(tmp / "run", ctx.crawl)
     assert main(["score", "--class", "course", "--root", ctx.root.uri, "--catalog", CAT, "--output", str(tmp / "run")]) == 0
     capsys.readouterr()
     doc = scores.read(Ctx(ctx.root, CAT), "sc-0001")
-    assert doc["status"] == "done" and doc["output"]["records"] == 3
+    assert doc["status"] == "done" and doc["output"]["records"] == 3 and doc["output"]["extraction_run"] == RUN
     assert doc["output"]["properties"] == ["ceterms:codedNotation", "ceterms:name"]
     assert "name" in doc["xtra_extracts"] and "codedNotation" in doc["xtra_extracts"]
+    assert doc["commands"][0].endswith(f"--extraction-run-id {RUN}")

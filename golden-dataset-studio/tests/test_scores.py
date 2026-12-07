@@ -58,7 +58,7 @@ def test_a_score_has_both_results_and_one_row_per_value(scored, capsys):
     assert doc["columns"] == ["codedNotation", "name"] and doc["slot_names"] is False
     assert _old(doc["results"]["rule"]["by_column"]["name"]) == {"values": 3, "missing": 1, "wrong": 0, "partial": 1, "match": 1}
     assert doc["output"]["records"] == 3 and not doc["output"]["records_mismatch"]
-    assert all(c.startswith("xtra score extraction match --exactly") for c in doc["commands"])
+    assert all(c.startswith("xtra score extraction match \\\n  --source-uri") for c in doc["commands"])
     for cmd, tree in zip(doc["commands"], ("golden", "silver"), strict=True):  # one per tree (stored as golden/silver)
         assert f"--baseline-uri {tmp / 'golden'}/catalogs/{CAT}/versions/ruleset-v1/{tree} " in cmd
     rows = {(r["basis"], r["page_stem"], r["column"]): r for r in scores.values(ctx, "sc-0001")}

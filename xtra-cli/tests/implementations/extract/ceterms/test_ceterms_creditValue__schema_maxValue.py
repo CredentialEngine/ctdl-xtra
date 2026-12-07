@@ -1,0 +1,40 @@
+"""ceterms:creditValue>schema:maxValue, read from courses on real catalog pages."""
+
+from __future__ import annotations
+
+from extract_doubles import fixture_page
+
+from implementations.extract.ceterms.ceterms_creditValue__schema_maxValue import (
+    CLASS,
+    PROPERTY,
+    read,
+)
+from implementations.extract_course import course_code, course_occurrences
+
+
+def values(name: str) -> dict:
+    page = fixture_page(name)
+    return {
+        course_code(o, page): read(o, page).value
+        for o in course_occurrences(page)
+    }
+
+
+def test_the_module_declares_its_ctdl_property() -> None:
+    assert PROPERTY == "ceterms:creditValue>schema:maxValue"
+
+
+def test_it_is_read_from_courses() -> None:
+    assert CLASS == ("ceterms:Course",)
+
+
+def test_wvu_titles() -> None:
+    # PHAR 191 "1-3 Hours.", PHAR 199 "1,2 Hour.", PHAR 410 "3 Hours."
+    got = values("courseleaf-courseblocks")
+    assert (got["PHAR 191"], got["PHAR 199"], got["PHAR 410"]) == (3, 2, None)
+
+
+def test_one_course_pages() -> None:
+    # AVC AJ 101 "3.0 Units", UALR COMM 79073 "Three credit hours."
+    assert values("elumen-course") == {"AJ 101": None}
+    assert values("acalog-course") == {"COMM 79073": None}
