@@ -722,13 +722,14 @@ class Queue:
         t = self.clock()
         d, n = self.median()
         live = self.live()
-        working = [r for _, r in live if r["state"] in ("sending", "running")]
+        working = [(ar, r) for ar, r in live if r["state"] in ("sending", "running")]
         waiting = [r for _, r in live if r["state"] == "waiting"]
-        so_far = [_minutes_working(r, t) for r in working]
+        so_far = [_minutes_working(r, t) for _, r in working]
         left, starts = estimate(self.cap, so_far, len(waiting), d)
-        return {"cap": self.cap, "working": _working_rows(working, so_far, left),
+        heard = [_last_note_at(ar, r) for ar, r in working]  # at most `cap` runs: a log read each
+        return {"cap": self.cap, "working": _working_rows([r for _, r in working], so_far, left, heard, d),
                 "waiting": _waiting_rows(waiting, starts), "median_min": round(d), "from_runs": n,
-                "note": self._estimate_note(d, n), "slots": self.slots(), "_d": d, "_so_far": so_far}
+                "note": self._estimate_note(d, n), "slots": self.slots(), "now": iso(t), "_d": d, "_so_far": so_far}
 
     def _estimate_note(self, d: float, n: int) -> str:
         at_once = {1: "One run works", 2: "Two runs work", 3: "Three runs work"}.get(self.cap, f"{self.cap} runs work")
@@ -872,9 +873,19 @@ def _minutes_working(run: dict, t: datetime) -> float:
     return max(0.0, (t - parse(started)).total_seconds() / 60)
 
 
-def _working_rows(working: list[dict], so_far: list[float], left: list[float]) -> list[dict]:
+def _working_rows(working: list[dict], so_far: list[float], left: list[float], heard: list[str | None],
+                  d: float) -> list[dict]:
+    """A run past the median has no honest "minutes left" (the estimate keeps it at 1 for as long as it lasts): it
+    is `over_median` instead. `last_note_at`: when Claude last wrote (None: not yet), so people can tell a quiet run."""
     return [_queue_row(r) | {"since": r.get("sent_at") or r.get("sending_at"), "minutes_so_far": round(m),
-                             "left_min": round(x)} for r, m, x in zip(working, so_far, left)]
+                             "left_min": None if m >= d else round(x), "over_median": m >= d,
+                             "median_min": round(d), "last_note_at": h}
+            for r, m, x, h in zip(working, so_far, left, heard)]
+
+
+def _last_note_at(ar: AgentRuns, run: dict) -> str | None:
+    """When Claude last wrote a note on the run (the Studio's own lines don't count)."""
+    return next((n["at"] for n in reversed(ar.notes(run["run_id"])) if n.get("kind") != "studio"), None)
 
 
 def _waiting_rows(waiting: list[dict], starts: list[float]) -> list[dict]:

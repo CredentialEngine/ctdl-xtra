@@ -285,6 +285,23 @@ def test_two_studios_never_start_the_same_run(world):
 
 
 # -- the estimate ------------------------------------------------------------------------------------------
+def test_a_working_run_past_the_median_has_no_minutes_left_and_says_when_claude_last_wrote(world):
+    """2026-12-07: a run whose Claude had stopped at "Login expired" said "about 1 min left" for 32 minutes."""
+    root, k2, clock, runs_for, q = world
+    avc = runs_for("avc")
+    a = start(avc, "course-description")
+    q.tick()
+    clock.tick(minutes=2)
+    w = q.compute()["working"][0]
+    assert (w["left_min"], w["over_median"], w["last_note_at"]) == (4, False, None)  # the Studio's own lines don't count
+    avc.note(a["run_id"], "Reading the rule", by="agent")
+    clock.tick(minutes=30)
+    w = q.compute()["working"][0]
+    assert w["left_min"] is None and w["over_median"] is True and w["median_min"] == 6
+    assert w["last_note_at"] == avc.notes(a["run_id"])[-1]["at"]
+    assert q.compute()["now"]
+
+
 def test_the_estimate():
     assert estimate(2, [], 1, 6) == ([], [0])  # no history: 6 min a run; a free place
     assert estimate(2, [4], 2, 6) == ([2], [0, 2])  # one working: one place free now, the next in 2 min
@@ -311,6 +328,7 @@ def test_the_queue_view_uses_the_last_10_runs(world):
     assert v["median_min"] == 4 and v["from_runs"] == 3
     assert v["note"] == "Estimates use the last 3 runs, which took 4 min each (median). Two runs work at a time."
     assert [(w["run"], w["left_min"]) for w in v["working"]] == [(a["run_id"], 3), (b["run_id"], 3)]
+    assert [(w["over_median"], w["median_min"], w["last_note_at"]) for w in v["working"]] == [(False, 4, None)] * 2
     assert [(w["run"], w["place"], w["start_in_min"]) for w in v["waiting"]] == [(c["run_id"], 1, 3)]
     p = q.next_place(v)
     assert p["place"] == 2 and Queue.note_for(p) == "2 AI runs are working. This one would be 2nd in line, about 3 min."

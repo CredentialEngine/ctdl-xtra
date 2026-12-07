@@ -4,6 +4,8 @@ import type { RulesResponse } from "../api/types";
 import { fmt } from "../shell/ui";
 import { RunButton } from "./RunButton";
 import { openRuns } from "./api";
+import { useAgent } from "./state";
+import { queueCount } from "./queueWords";
 import { openRunDialog } from "./RunDialog";
 import "./agent.css";
 
@@ -31,7 +33,13 @@ export function fixCounts(rules: RulesResponse) {
   };
 }
 
-const pastRuns = <button className="linkish fb-past" onClick={() => openRuns()}>Past AI runs</button>;
+/** The way to the AI runs panel: the queue on every catalog, then this catalog's past runs. */
+function AiRunsLink() {
+  const { slots } = useAgent();
+  return <button className="linkish fb-past" onClick={() => openRuns()}
+    title="Every AI run working now, waiting, and past">AI runs: {queueCount(slots)}</button>;
+}
+const pastRuns = <AiRunsLink />;
 
 function ClearFixBar() {
   return <div className="fix-bar is-clear" data-testid="fix-bar">

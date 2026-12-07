@@ -7,7 +7,7 @@ import type { RulesResponse, RuleSummary } from "../api/types";
 import { RuleList } from "../rules/RuleList";
 import { setIdentity } from "../shell/reviewer";
 import { useAiStat } from "./AiStat";
-import { ordinal, waitingWords, type AgentRun, type CurrentRun, type LiveRun, type Picker, type Queue } from "./api";
+import { OPEN_RUNS, ordinal, waitingWords, type AgentRun, type CurrentRun, type LiveRun, type Picker, type Queue } from "./api";
 import { RunBar } from "./RunBar";
 import { OPEN_RUN_DIALOG, RunDialog, RunDialogHost, openRunDialog } from "./RunDialog";
 import { RunsPanel } from "./RunsPanel";
@@ -249,19 +249,48 @@ describe("The queue", () => {
     expect(waitingWords(WAITING, "Jared Diener")).toBe("Eric Riddoch's run on Description is 2nd in line. It should start in about 6 min.");
   });
 
-  it("shows in the run bar in sentences, with See the queue and Cancel", async () => {
-    current = { ...current, runs: [WORKING, WAITING] };
-    await act(async () => root.render(<AgentProvider catalog="avc"><RunBar catalog="avc" /></AgentProvider>));
+  it("shows in the run bar in sentences, with Watch, Cancel and the way to the queue", async () => {
+    current = { ...current, runs: [WORKING, WAITING], slots: { cap: 2, live: [
+      { run: "r-0", catalog: "avc", session: "s0", since: NOW }, { run: "r-m", catalog: "marshall", session: "s1", since: NOW }],
+      waiting: [{ run: "r-w", catalog: "avc", since: NOW, place: 1 }, { run: "r-1", catalog: "avc", since: NOW, place: 2 }] } };
+    await act(async () => root.render(<AgentProvider catalog="avc"><RunBar catalog="avc" name="AVC" /></AgentProvider>));
     await flush();
     const bar = host.querySelector("[data-testid=run-bar]")!;
     expect(bar.querySelector(".run-text")!.textContent).toBe(
-      "Claude is working on Credit Value. Your run on Description is 2nd in line. It should start in about 6 min.");
+      "Claude is working on Credit Value for Jared Diener, about 2 min left. Your run on Description is 2nd in line. It should start in about 6 min.");
+    expect(bar.querySelector(".run-text b")!.textContent).toBe("Credit Value");
     expect(bar.textContent).not.toContain("·");
-    expect([...bar.querySelectorAll(".run-actions button")].map((b) => b.textContent)).toEqual(["Watch", "See the queue", "Cancel"]);
+    expect([...bar.querySelectorAll(".run-actions button")].map((b) => b.textContent)).toEqual(["Watch", "Cancel", "AI runs: 2 working, 2 waiting"]);
+    expect(bar.querySelectorAll(".run-actions .ico").length).toBe(3);  // each with its icon
+    const opened: unknown[] = [];
+    const on = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener(OPEN_RUNS, on);
+    await act(async () => [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("AI runs"))!.click());
+    window.removeEventListener(OPEN_RUNS, on);
+    expect(opened).toEqual([{ run: null, rule: null, ruleName: null }]);
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await act(async () => [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click());
     await flush();
     expect(posts[0].url).toBe("/api/catalogs/avc/agent-runs/r-1/cancel");  // yours in line, not Jared's working run
+    expect(window.confirm).toHaveBeenCalledWith("Cancel your run on AVC Course: Description? Claude is stopped and its place goes to the next run.");
+  });
+
+  it("says how long a quiet run has said nothing, and never a made-up minute left", async () => {
+    const quiet: LiveRun = { ...WORKING, sent_at: "2026-11-06T15:08:00Z", notes: [{ at: "2026-11-06T15:08:00Z", kind: "studio", text: "Sent", by: "the Studio" }],
+      queue: { place: null, start_in_min: null, left_min: null, minutes_so_far: 32, over_median: true, median_min: 6, last_note_at: null } };
+    current = { ...current, runs: [quiet] };
+    await act(async () => root.render(<AgentProvider catalog="avc"><RunBar catalog="avc" /></AgentProvider>));
+    await flush();
+    expect(host.querySelector("[data-testid=run-bar] .run-text")!.textContent).toBe(
+      "Claude isn't responding on Credit Value, Jared Diener's run. No word since it started 32 min ago; it may have stopped.");
+    expect(host.querySelector("[data-testid=run-bar]")!.textContent).not.toContain("Mark as ended");
+    act(() => root.unmount());
+    root = createRoot(host);
+    current = { ...current, runs: [{ ...quiet, notes: [...quiet.notes, { at: "2026-11-06T15:09:00Z", kind: "note", text: "Reading", by: "agent" }] }] };
+    await act(async () => root.render(<AgentProvider catalog="avc"><RunBar catalog="avc" /></AgentProvider>));
+    await flush();
+    expect(host.querySelector("[data-testid=run-bar] .run-text")!.textContent).toBe(
+      "Claude is working on Credit Value for Jared Diener, taking longer than most (about 6 min).");
   });
 
   it("shows in the AI runs panel: working now, waiting, and where the estimate comes from", async () => {
@@ -271,14 +300,72 @@ describe("The queue", () => {
     const working = host.querySelector("[data-testid=queue-working]")!;
     expect(working.querySelector("h3")!.textContent).toBe("Working now: 2 of 2 places");
     expect([...working.querySelectorAll(".runs-item")].map((i) => i.textContent)).toEqual([
-      "WorkingAVC: Credit ValueJared Diener. Started 4 min ago, about 2 min left",
-      "WorkingMarshall: Credit Value, DescriptionSeth Alt. Started 1 min ago, about 5 min left"]);
+      "WorkingAVC Course: Credit ValueJared Diener. Started 4 min ago, about 2 min leftWatchCancel",
+      "WorkingMarshall Course: Credit Value, DescriptionSeth Alt. Started 1 min ago, about 5 min leftWatchCancel"]);
+    expect(working.querySelectorAll(".q-shimmer").length).toBe(2);  // Claude is reporting: the label moves
     const waiting = host.querySelector("[data-testid=queue-waiting]")!;
     expect([...waiting.querySelectorAll(".runs-item")].map((i) => i.textContent)).toEqual([
-      "1st in lineAVC: Subject Webpage (yours)Eric Riddoch. Starts in about 2 min",
-      "2nd in lineAVC: Description (yours)Eric Riddoch. Starts in about 6 min"]);
+      "1st in lineAVC Course: Subject Webpage (yours)Eric Riddoch. Starts in about 2 minCancel",
+      "2nd in lineAVC Course: Description (yours)Eric Riddoch. Starts in about 6 minCancel"]);
     expect(waiting.querySelector("p.faint")!.textContent).toBe(QUEUE.note);
     expect(host.textContent).not.toContain("·");
+  });
+
+  it("says when nothing works or waits, so the panel reads as the queue too, not only past runs", async () => {
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/agent-runs/queue") return respond(200, { ...QUEUE, working: [], waiting: [] });
+      if (url.includes("/agent-runs?")) return respond(200, [{ ...RUN, state: "finished" }]);
+      return respond(404, { detail: "no" });
+    });
+    await act(async () => root.render(<RunsPanel catalog="avc" initial={null} onClose={() => {}} />));
+    await flush();
+    expect(host.querySelector("#runs-h")!.textContent).toBe("AI runs");
+    expect(host.querySelector("[data-testid=queue-idle]")!.textContent).toBe(
+      "No AI run is working or waiting. Runs show here while they work or wait for a place, on every catalog.");
+    expect([...host.querySelectorAll("[data-testid=runs-list] h3")].map((h) => h.textContent)).toEqual(["Past AI runs"]);
+  });
+
+  it("links each run to its catalog, opens a run on another catalog and class, and cancels it there", async () => {
+    const QUIET = { run: "r-lp", catalog: "wvu", catalog_name: "WVU", class: "learningprogram" as const, rules: ["learningprogram-page"],
+      rule_names: ["Program pages"], started_by: "Jared Diener", state: "running" as const, since: "2026-11-06T15:08:00Z",
+      minutes_so_far: 32, left_min: null, over_median: true, median_min: 6, last_note_at: null };
+    const LP_RUN = { ...RUN, run_id: "r-lp", catalog: "wvu", state: "running", sent_at: QUIET.since, created_at: QUIET.since,
+      started_by: "Jared Diener", scope: { kind: "rules", rules: ["learningprogram-page"] }, rule_names: { "learningprogram-page": "Program pages" } };
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      asked.push(url);
+      if (init?.method === "POST") { posts.push({ url, body: JSON.parse(String(init.body)) }); return respond(200, { run: { ...LP_RUN, state: "cancelled" } }); }
+      if (url === "/api/agent-runs/queue") return respond(200, { ...QUEUE, now: NOW, working: [QUIET, QUEUE.working[0]], waiting: [] });
+      if (url.startsWith("/api/catalogs/wvu/agent-runs/r-lp")) return respond(200, { run: LP_RUN, summary: null, now: NOW,
+        notes: [{ at: QUIET.since, kind: "studio", text: "Sent to K2 (golden-rules)", by: "the Studio" }] });
+      if (url.includes("/agent-runs?")) return respond(200, []);
+      return respond(404, { detail: "no" });
+    });
+    let closed = 0;
+    await act(async () => root.render(<RunsPanel catalog="avc" initial={null} onClose={() => { closed++; }} />));
+    await flush();
+    const row = host.querySelector<HTMLElement>("[data-testid=queue-working] [data-run=r-lp]")!;
+    expect(row.querySelector(".runs-state")!.textContent).toBe("No word");  // quiet: amber, and it holds still
+    expect(row.querySelector(".q-shimmer")).toBeNull();
+    expect(row.querySelector(".runs-meta")!.textContent).toBe("Jared Diener. Started 32 min ago. No word from Claude yet; it may have stopped.");
+    const link = row.querySelector<HTMLAnchorElement>("a.q-cat")!;
+    expect(link.textContent).toBe("WVU LearningProgram");
+    expect(link.getAttribute("href")).toBe("#/c/wvu/learningprogram/rules/learningprogram-page");
+    await act(async () => link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+    expect(closed).toBe(1);
+    await act(async () => [...row.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Watch")!.click());
+    await flush();
+    expect(asked).toContain("/api/catalogs/wvu/agent-runs/r-lp?class=learningprogram");  // its own catalog and class
+    const live = host.querySelector("[data-testid=run-live]")!;
+    expect(live.querySelector(".q-lead")!.textContent).toContain("No word from Claude since it started 32 min ago");
+    expect(live.querySelector("a.q-cat")!.textContent).toBe("WVU LearningProgram");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".ac-foot button")].find((b) => b.textContent === "Cancel run")!.click());
+    await flush();
+    expect(window.confirm).toHaveBeenCalledWith(
+      "Cancel Jared Diener's run on WVU LearningProgram: Program pages? Claude is stopped and its place goes to the next run.");
+    expect(posts.map((p) => p.url)).toEqual(["/api/catalogs/wvu/agent-runs/r-lp/cancel?class=learningprogram"]);
+    expect(host.querySelector("[data-testid=queue-working]")).not.toBeNull();  // back to the queue
   });
 });
 
@@ -340,7 +427,7 @@ describe("runs with All classes", () => {
       <RunBar catalog="wvu" /><RunsPanel catalog="wvu" initial={null} onClose={() => {}} /></AgentProvider>));
     for (let i = 0; i < 5; i++) await flush();
     expect(host.querySelector("[data-testid=run-bar] .run-text")!.textContent).toBe(
-      "Course: Claude is working on Credit Value. LearningProgram: Claude is working on Name.");
+      "Course: Claude is working on Credit Value for Jared Diener, about 2 min left. LearningProgram: Claude is working on Name for Jared Diener, about 2 min left.");
     expect([...host.querySelectorAll("[data-testid=queue-working] .runs-item")].map((i) => i.textContent)[0])
       .toContain("WVU LearningProgram: Name");
     const past = [...host.querySelectorAll("[data-testid=runs-list] .runs-what")].map((x) => x.textContent).slice(1);  // after the queue

@@ -59,7 +59,7 @@ def config(request: Request) -> dict:
 def queue(request: Request) -> dict:
     """Working runs and the line, across catalogs, with the estimate (spec §1.7)."""
     v = studio(request).queue.view()
-    return {k: v[k] for k in ("cap", "working", "waiting", "median_min", "from_runs", "note")}
+    return {k: v[k] for k in ("cap", "working", "waiting", "median_min", "from_runs", "note", "now")}
 
 
 @router.get("/catalogs/{catalog}/agent-runs/current")
@@ -116,7 +116,7 @@ def detail(request: Request, catalog: str, run_id: str) -> dict:
     runs = st.agent_runs(catalog)
     run = _run_or_404(runs, catalog, run_id)
     return {"run": run, "notes": runs.notes(run_id), "summary": runs.summary(run_id),
-            "report": _with_revert_state(st, catalog, runs.report(run_id))}
+            "report": _with_revert_state(st, catalog, runs.report(run_id)), "now": iso(now())}
 
 
 @router.get("/catalogs/{catalog}/agent-runs/{run_id}/rows")
@@ -197,7 +197,8 @@ def _queue_of(v: dict, run: dict) -> dict:
     for w in v["working"]:
         if w["run"] == run["run_id"]:
             return {"place": None, "start_in_min": None, "left_min": w["left_min"],
-                    "minutes_so_far": w["minutes_so_far"]}
+                    "minutes_so_far": w["minutes_so_far"], "over_median": w["over_median"],
+                    "median_min": w["median_min"], "last_note_at": w["last_note_at"]}
     for w in v["waiting"]:
         if w["run"] == run["run_id"]:
             return {"place": w["place"], "start_in_min": w["start_in_min"], "left_min": None, "minutes_so_far": None}

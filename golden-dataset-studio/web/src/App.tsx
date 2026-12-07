@@ -69,7 +69,7 @@ function Studio(props: StudioProps) {
 function Header({ route, catalog, tour }: StudioProps) {
   return (<>
     <TopBar catalog={route.catalog ? catalog : null} tab={route.catalog ? route.tab : null} cls={route.cls} onTour={tour.open} />
-    {route.catalog && catalog && <RunBar catalog={catalog.short} />}
+    {route.catalog && catalog && <RunBar catalog={catalog.short} name={catalog.name} />}
   </>);
 }
 
