@@ -102,7 +102,7 @@ export function elapsed(from: string, to: string): string {
   const s = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
   if (s < 60) return `${s} s`;
   const m = Math.round(s / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
 }
 
 /** What a run is doing, in a few words: "improving 5 rules", "improving Course description", "writing the first rules". */
@@ -301,6 +301,8 @@ export type StartResult2 =
 
 export const agentApi2 = {
   queue: () => get<Queue>("/api/agent-runs/queue"),
+  /** Every catalog's runs, every class's, newest first; each with `class`, `catalog_short`, `catalog_name`. */
+  every: (limit = 400) => get<AgentRun[]>(`/api/agent-runs/history?limit=${limit}`),
   picker: (catalog: string) => get<Picker>(`/api/catalogs/${encodeURIComponent(catalog)}/rules/picker`),
   detail: (catalog: string, runId: string) => get<RunDetail>(`${c(catalog)}/${encodeURIComponent(runId)}`),
   rows: (catalog: string, runId: string) => get<ReportRows>(`${c(catalog)}/${encodeURIComponent(runId)}/rows`),

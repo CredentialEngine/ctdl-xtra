@@ -280,19 +280,19 @@ class AgentRuns:
 
     def history(self, limit: int = 20, rule: str | None = None) -> list[dict]:
         """Runs, newest first, live ones included. `rule`: only runs that had it as a goal or changed it."""
+        from concurrent.futures import ThreadPoolExecutor
+
         live = {r["run_id"]: r for r in self.live_runs()}
-        out = []
-        for run_id in sorted(set(self.root.list_dirs(layout.agent_runs_dir(self.cat, self.ctx.cls))) | set(live), reverse=True):
-            run = live.get(run_id) or self._read(run_id, "run.json", as_json=True)
-            if run is None:
-                continue
-            if rule and rule not in ((run.get("scope") or {}).get("rules") or []) \
-                    and rule not in (run.get("also_changed") or []):
-                continue
-            out.append(run)
-            if len(out) >= limit:
-                break
-        return out
+        ids = sorted(set(self.root.list_dirs(layout.agent_runs_dir(self.cat, self.ctx.cls))) | set(live), reverse=True)
+        out: list[dict] = []
+        # each ended run is one run.json: read 16 at once (one after another, AVC's 55 took seconds from Azure)
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            for at in range(0, len(ids), 16):
+                some = pool.map(lambda i: live.get(i) or self._read(i, "run.json", as_json=True), ids[at:at + 16])
+                out += [run for run in some if run is not None and _touches(run, rule)]
+                if len(out) >= limit:
+                    break
+        return out[:limit]
 
     # -- writes ------------------------------------------------------------------------------------------
     def log(self, run_id: str, kind: str, text: str, by: str, **extra) -> None:
@@ -703,6 +703,20 @@ class Queue:
             out = [x for runs in found for x in runs]
         return sorted(out, key=lambda x: x[1]["created_at"])
 
+    def history(self, limit: int = 400) -> list[dict]:
+        """Every catalog's runs, every class's, newest first (`GET /api/agent-runs/history`): each run with its class,
+        its catalog's short name and name, and a name for every rule it had as a goal or also changed."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        from . import telemetry
+
+        def of(item) -> list[dict]:
+            ar = self.runs_for(*item) if isinstance(item, tuple) else self.runs_for(item)
+            return [_history_row(r, ar.ctx.cls) for r in ar.history(limit)]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            runs = [r for rs in pool.map(telemetry.in_this_request(of), self.catalogs()) for r in rs]
+        return sorted(runs, key=lambda r: r["created_at"], reverse=True)[:limit]
+
     # -- the view the routes show --------------------------------------------------------------------------
     def view(self, max_age: float = 2.0) -> dict:
         """The queue as people see it (`GET /api/agent-runs/queue`), cached for `max_age` seconds."""
@@ -902,6 +916,29 @@ def _queue_row(r: dict) -> dict:
             "catalog_folder": r["catalog"], "catalog_name": info(r["catalog"])["name"], "rules": rules,
             "rule_names": [names.get(x, x) for x in rules], "started_by": r["started_by"], "state": r["state"],
             "class": r.get("class") or "course"}
+
+
+def _touches(run: dict, rule: str | None) -> bool:
+    """Every run touches no rule in particular; else: the rule was a goal of the run, or the run also changed it."""
+    return not rule or rule in ((run.get("scope") or {}).get("rules") or []) or rule in (run.get("also_changed") or [])
+
+
+def _history_row(r: dict, cls: str) -> dict:
+    """A run in every catalog's history: a rule an older run didn't name (none, or its id) gets a name from its id."""
+    from .catalogs import info
+
+    cls = r.get("class") or cls
+    touched = [*((r.get("scope") or {}).get("rules") or []), *(r.get("also_changed") or [])]
+    names = r.get("rule_names") or {}
+    return {**r, "class": cls, "catalog_short": r.get("catalog_short") or info(r["catalog"])["short"],
+            "catalog_name": info(r["catalog"])["name"],
+            "rule_names": {x: names.get(x) if names.get(x) not in (None, x) else _name_of_id(x, cls) for x in dict.fromkeys(touched)}}
+
+
+def _name_of_id(rule: str, cls: str) -> str:
+    """"course-entry-condition" -> "Entry Condition": a name for a rule an older run didn't name."""
+    words = rule.removeprefix(f"{cls}-").split("-")
+    return " ".join(w if w.isupper() else w.capitalize() for w in words)
 
 
 def _fail_when_gone_too_long(ar: AgentRuns, run: dict, t: datetime) -> None:
