@@ -494,3 +494,17 @@ def test_routes_watch_cancel_and_queue(tmp_path):
     one = c.get(f"/api/catalogs/avc/agent-runs/{a['run_id']}").json()
     assert one["run"]["state"] == "cancelled" and one["report"] is None and one["summary"] is None
     assert c.get("/api/catalogs/avc/agent-runs/nope").status_code == 404
+
+
+def test_every_catalogs_history_names_each_runs_rules(world):
+    _, _, clock, runs_for, q = world
+    a = runs_for("avc").start({"kind": "rules", "rules": ["course-description"]}, "Jared Diener",
+                              rule_names={"course-description": "Description"})
+    clock.tick(minutes=1)
+    b = start(runs_for("marshall"), "course-entry-condition", author="Seth Alt")  # an older run: no names given
+    runs = q.history()
+    assert [r["run_id"] for r in runs] == [b["run_id"], a["run_id"]]  # newest first, across catalogs
+    assert [(r["catalog_short"], r["class"]) for r in runs] == [("marshall", "course"), ("avc", "course")]
+    assert runs[0]["rule_names"] == {"course-entry-condition": "Entry Condition"}
+    assert runs[1]["rule_names"] == {"course-description": "Description"}
+    assert [r["run_id"] for r in q.history(limit=1)] == [b["run_id"]]

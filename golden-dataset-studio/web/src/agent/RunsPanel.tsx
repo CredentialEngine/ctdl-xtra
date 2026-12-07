@@ -1,5 +1,5 @@
 // AI runs: the queue (the runs working now and the runs in line, on every catalog: one-rule-runs §1.7), then every
-// run of Claude on this catalog, newest first; one run's report (rendered from `report.resolved.json`, or an older run's
+// past run on every catalog, newest first, as a table you can narrow by catalog, property and person (RunsTable); one run's report (rendered from `report.resolved.json`, or an older run's
 // Markdown `summary.md`), its progress notes, and the exact prompt it was given. Read-only. Opened from the footer, the
 // bottom of the rule list, the run bar (See the queue, Read the report), and a rule's AI status (`rule`: that rule's
 // runs, spec §1.5).
@@ -9,44 +9,50 @@ import "../prompt/prompt.css";
 import { Ico } from "../shell/icons";
 import { useReviewer } from "../shell/reviewer";
 import { CLASS_NAME, href, parseRoute, type ClassSlug } from "../shell/router";
-import { compareOf, agentApi, agentApi2, andNames, elapsed, LIVE, ordinal, ruleNames, scopeWords, type AgentRun, type Queue, type QueueRun, type RunDetail,
+import { compareOf, agentApi, agentApi2, elapsed, LIVE, ordinal, ruleNames, scopeWords, type AgentRun, type Queue, type QueueRun, type RunDetail,
 } from "./api";
-import { apiClass, classOfRule, inClass, noteRunClass } from "../shell/klass";
+import { apiClass, classOfRule, noteRunClass } from "../shell/klass";
 import { cancelAnyRun, markAnyEnded, queueCountOf, quietMinutes, workingLine } from "./queueWords";
 import { NavBar } from "./NavBar";
+import { NO_FILTERS, propKey, RunsTable, type AnyRun, type Filters } from "./RunsTable";
 import { Report } from "./Report";
-import { classPrefix, useAgent } from "./state";
+import { useAgent } from "./state";
 import { openRunDialog } from "./RunDialog";
 import "./agent.css";
 
 interface RunsPanelProps { catalog: string; initial: string | null; rule?: string | null; ruleName?: string | null; onClose: () => void }
-interface RunsData { runs: AgentRun[] | null; error: string | null; queue: Queue | null; busy: boolean; refreshQueue: () => void }
+interface RunsData { runs: AnyRun[] | null; error: string | null; queue: Queue | null; busy: boolean; refreshQueue: () => void }
 /** The run the panel shows: one of this catalog's, or one from the queue, on any catalog and class. */
 interface Opened { id: string; catalog: string; cls?: ClassSlug; name?: string; /** "AVC Course: Entry Condition" */ what?: string }
 
 export function RunsPanel({ catalog, initial, rule = null, ruleName = null, onClose }: RunsPanelProps) {
-  const { open, setOpen, only, setOnly, data, back } = usePanel(catalog, initial, rule);
+  const { open, setOpen, filters, setFilters, data, back } = usePanel(catalog, initial, rule, ruleName);
   const title = useOpenTitle(open, data.runs);
   useCloseTriggers(onClose);
   return (
     <div className="ac-back" onClick={onClose}>
-      <aside className="run-watch runs-panel" role="dialog" aria-modal="true" aria-labelledby="runs-h" onClick={(e) => e.stopPropagation()}>
+      <aside className={"run-watch runs-panel" + (open ? "" : " is-wide")} role="dialog" aria-modal="true" aria-labelledby="runs-h" onClick={(e) => e.stopPropagation()}>
         {open ? <NavBar up="AI runs" upNote={queueCountOf(data.queue)} title={title} titleId="runs-h" onUp={back} onClose={onClose} />
-          : <RunsHead title={panelTitle(only, ruleName)} onClose={onClose} />}
+          : <RunsHead title="AI runs" onClose={onClose} />}
         {open ? <RunDetailView open={open} onEnded={back} onClose={onClose} />
-          : <RunsBody only={only} ruleName={ruleName} data={data} onOpen={(id) => setOpen({ id, catalog })} onOpenQueued={(w) => setOpen(openedOf(w))} onEvery={() => setOnly(null)} onClose={onClose} />}
+          : <RunsBody rule={rule} ruleName={ruleName} data={data} filters={filters} setFilters={setFilters} onOpen={(r) => setOpen(openedOfPast(r))} onOpenQueued={(w) => setOpen(openedOf(w))} onClose={onClose} />}
       </aside>
     </div>
   );
 }
 
-/** Which run is open (none: the lists), whose runs the lists show, and going back to the lists. */
-function usePanel(catalog: string, initial: string | null, rule: string | null) {
+/** Which run is open (none: the lists), how the past runs are narrowed (opened from a rule: to that rule on this
+ * catalog), and going back to the lists. */
+function usePanel(catalog: string, initial: string | null, rule: string | null, ruleName: string | null) {
   const [open, setOpen] = useState<Opened | null>(initial ? { id: initial, catalog } : null);
-  const [only, setOnly] = useState<string | null>(rule);
-  const data = useRunsData(catalog, only);
-  return { open, setOpen, only, setOnly, data, back: () => { setOpen(null); data.refreshQueue(); } };
+  const [filters, setFilters] = useState<Filters>(rule
+    ? { ...NO_FILTERS, catalog, prop: propKey(classOfRule(rule) ?? apiClass(), ruleName ?? rule) } : NO_FILTERS);
+  const data = useRunsData();
+  return { open, setOpen, filters, setFilters, data, back: () => { setOpen(null); data.refreshQueue(); } };
 }
+
+const openedOfPast = (r: AnyRun): Opened => ({ id: r.run_id, catalog: r.catalog_short, cls: r.class, name: r.catalog_name,
+  what: `${r.catalog_name} ${CLASS_NAME[r.class]}: ${Object.values(r.rule_names ?? {}).join(", ") || scopeWords(r.scope)}` });
 
 const openedOf = (w: QueueRun): Opened => ({ id: w.run, catalog: w.catalog, cls: w.class, name: w.catalog_name, what: `${whereOf(w)}: ${ruleWords(w)}` });
 
@@ -61,50 +67,36 @@ function useOpenTitle(open: Opened | null, runs: AgentRun[] | null): string {
   return r.rule_names ? `AI run on ${ruleNames(r).join(", ")}` : `AI run ${scopeWords(r.scope)}`;
 }
 
-function panelTitle(only: string | null, ruleName: string | null): string {
-  return only ? `AI runs on ${ruleName ?? only}` : "AI runs";
-}
-
-function useRunsData(catalog: string, only: string | null): RunsData {
-  const { runs, error } = useRunHistory(catalog, only);
-  const { queue, refresh: refreshQueue } = useQueue(only);
+function useRunsData(): RunsData {
+  const { runs, error } = useRunHistory();
+  const { queue, refresh: refreshQueue } = useQueue();
   const busy = !!queue && (queue.working.length > 0 || queue.waiting.length > 0);
   return { runs, error, queue, busy, refreshQueue };
 }
 
-function useRunHistory(catalog: string, only: string | null): { runs: AgentRun[] | null; error: string | null } {
-  const { classes } = useAgent();
-  const [runs, setRuns] = useState<AgentRun[] | null>(null);
+/** Every catalog's past runs, every class's, newest first. */
+function useRunHistory(): { runs: AnyRun[] | null; error: string | null } {
+  const [runs, setRuns] = useState<AnyRun[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    setRuns(null);
-    fetchHistory(catalog, only, classes).then((r) => { if (live) setRuns(r); }, (e) => { if (live) setError(String(e.message ?? e)); });
+    agentApi2.every().then((r) => { if (live) setRuns(r as AnyRun[]); }, (e) => { if (live) setError(String(e.message ?? e)); });
     return () => { live = false; };
-  }, [catalog, only, classes.join(",")]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   return { runs, error };
 }
 
-/** With All classes: every class's runs, each tagged with its class, newest first. */
-function fetchHistory(catalog: string, only: string | null, classes: ClassSlug[]): Promise<AgentRun[]> {
-  const each = classes.length > 1 && !only ? classes : [only ? classOfRule(only) ?? apiClass() : apiClass()];
-  return Promise.all(each.map((cls) => inClass(cls, () => (only ? agentApi2.ofRule(catalog, only) : agentApi.history(catalog)))
-    .then((rs) => (each.length > 1 ? rs.map((r) => { noteRunClass(r.run_id, cls); return { ...r, cls }; }) : rs))))
-    .then((xs) => xs.flat().sort((a, b) => b.created_at.localeCompare(a.created_at)));
-}
-
 /** The queue, every few seconds while the panel is open (its labels and lines follow Claude's notes). */
-function useQueue(only: string | null): { queue: Queue | null; refresh: () => void } {
+function useQueue(): { queue: Queue | null; refresh: () => void } {
   const [queue, setQueue] = useState<Queue | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (only) return;
     let live = true;
     const load = () => agentApi2.queue().then((q) => { if (live) setQueue(q); }, () => {});
     load();
     const id = window.setInterval(() => { if (document.visibilityState !== "hidden") load(); }, QUEUE_POLL_MS);
     return () => { live = false; window.clearInterval(id); };
-  }, [only, tick]);
+  }, [tick]);
   return { queue, refresh: () => setTick((k) => k + 1) };
 }
 const QUEUE_POLL_MS = 5000;
@@ -145,20 +137,16 @@ function RunsHead({ title, onClose }: { title: string; onClose: () => void }) {
   );
 }
 
-function RunsBody({ only, ruleName, data: { runs, error, queue, busy, refreshQueue }, onOpen, onOpenQueued, onEvery, onClose }: {
-  only: string | null; ruleName: string | null; data: RunsData; onOpen: (id: string) => void; onOpenQueued: (w: QueueRun) => void;
-  onEvery: () => void; onClose: () => void;
+function RunsBody({ rule, ruleName, data: { runs, error, queue, busy, refreshQueue }, filters, setFilters, onOpen, onOpenQueued, onClose }: {
+  rule: string | null; ruleName: string | null; data: RunsData; filters: Filters; setFilters: (f: Filters) => void;
+  onOpen: (r: AnyRun) => void; onOpenQueued: (w: QueueRun) => void; onClose: () => void;
 }) {
   const me = useReviewer();
-  if (error) return <p className="prompt-error runs-pad">{error}</p>;
-  return <>
-    <div className="runs-detail" data-testid="runs-list">
-      {only && <ImproveRule only={only} ruleName={ruleName} onClose={onClose} />}
-      {busy ? <QueueSections q={queue!} me={me} onOpen={onOpenQueued} onClose={onClose} onChanged={refreshQueue} /> : !only && queue && <QueueIdle />}
-      <PastRuns runs={runs} busy={busy} heading={busy || (!only && !!queue)} only={only} onOpen={onOpen} />
-    </div>
-    {only && <div className="ac-foot"><button className="linkish" onClick={onEvery}>Every AI run on this catalog</button></div>}
-  </>;
+  return <div className="runs-detail" data-testid="runs-list">
+    {rule && <ImproveRule only={rule} ruleName={ruleName} onClose={onClose} />}
+    {busy ? <QueueSections q={queue!} me={me} onOpen={onOpenQueued} onClose={onClose} onChanged={refreshQueue} /> : queue && <QueueIdle />}
+    <PastRuns runs={runs} error={error} busy={busy} filters={filters} setFilters={setFilters} onOpen={onOpen} />
+  </div>;
 }
 
 function ImproveRule({ only, ruleName, onClose }: { only: string; ruleName: string | null; onClose: () => void }) {
@@ -176,32 +164,17 @@ function QueueIdle() {
   </section>;
 }
 
-function PastRuns({ runs, busy, heading, only, onOpen }: {
-  runs: AgentRun[] | null; busy: boolean; heading: boolean; only: string | null; onOpen: (id: string) => void;
+function PastRuns({ runs, error, busy, filters, setFilters, onOpen }: {
+  runs: AnyRun[] | null; error: string | null; busy: boolean; filters: Filters; setFilters: (f: Filters) => void; onOpen: (r: AnyRun) => void;
 }) {
-  const { classes } = useAgent();
-  const shown = (runs ?? []).filter((r) => !busy || !LIVE.includes(r.state));
+  const past = (runs ?? []).filter((r) => !busy || !LIVE.includes(r.state));
   return (
-    <section className={heading ? "runs-sec" : "runs-sec runs-plain"}>
-      {heading && <h3>Past AI runs</h3>}
-      {!runs ? <p className="faint">Loading…</p>
-        : shown.length === 0
-          ? <p className="faint">{only ? "No AI run has worked on this rule yet." : "No runs yet on this catalog."}</p>
-        : <ol className="runs-list">{shown.map((r) => <RunItem key={r.run_id} run={r} classes={classes} onOpen={onOpen} />)}</ol>}
+    <section className="runs-sec runs-past">
+      <h3>Past AI runs</h3>
+      {error ? <p className="prompt-error">{error}</p> : !runs ? <p className="faint">Loading…</p>
+        : past.length === 0 ? <p className="faint">No AI run has ended yet.</p>
+        : <RunsTable runs={past} filters={filters} setFilters={setFilters} onOpen={onOpen} />}
     </section>
-  );
-}
-
-function RunItem({ run: r, classes, onOpen }: { run: AgentRun; classes: ClassSlug[]; onOpen: (id: string) => void }) {
-  return (
-    <li>
-      <button className="runs-item" onClick={() => onOpen(r.run_id)} data-run={r.run_id}>
-        <span className={`runs-state s-${r.state}`}>{STATE[r.state] ?? r.state}</span>
-        <span className="runs-what">{classPrefix(r, classes)}{r.outcome ?? (r.scope.kind === "rules" && r.rule_names
-          ? `Improving ${andNames((r.scope.rules ?? []).map((id) => r.rule_names?.[id] ?? id))}` : scopeWords(r.scope))}</span>
-        <span className="runs-meta faint">{runMeta(r)}</span>
-      </button>
-    </li>
   );
 }
 

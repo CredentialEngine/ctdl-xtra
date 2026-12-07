@@ -62,6 +62,12 @@ def queue(request: Request) -> dict:
     return {k: v[k] for k in ("cap", "working", "waiting", "median_min", "from_runs", "note", "now")}
 
 
+@router.get("/agent-runs/history")
+def every_history(request: Request, limit: int = 400) -> list[dict]:
+    """Every catalog's runs, every class's, newest first: the AI runs panel lists and filters them."""
+    return studio(request).queue.history(limit)
+
+
 @router.get("/catalogs/{catalog}/agent-runs/current")
 def current(request: Request, catalog: str, since: int = 0) -> dict:
     """{runs, recent, slots, now}: the catalog's live runs (with their notes and place in line), each rule's latest
