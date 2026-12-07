@@ -1,6 +1,6 @@
 // An AI run's report, rendered from `report.resolved.json` with the app's own components (one-rule-runs spec §1.4,
 // §1.6, §2.3, pass 7): the outcome band, the facts, the values Claude worked out, what you need to decide, one section per rule
-// (the rules to improve, then each rule Claude also changed), progress notes folded, and a footer with Past AI runs,
+// (the rules to improve, then each rule Claude also changed), progress notes folded, and a footer with
 // Revert vN, View the prompt and, once rows have new feedback, ✦ Run again. Every course is its Rules tab row card
 // (RowCard), whose verdict and history are refetched when the report opens and whenever its window gets focus. ✓ and
 // comments act here; ✕ and Open in Rules → open the row in a new browser tab, pinned to the run's ruleset (`ext`).
@@ -30,8 +30,6 @@ import "./agent.css";
 
 export interface ReportProps {
   catalog: string; run: AgentRun; report: ResolvedReport; notes: RunNote[];
-  /** the Watch panel shows Past AI runs in the footer; the runs panel has its own way back */
-  pastRuns?: () => void;
 }
 
 /** A verdict posted from the report, and the one it replaced: Undo posts the replaced one again, superseding it. */
@@ -57,14 +55,14 @@ interface ReportModel extends AnswerState {
 /** One render of the report's sections: `seen` keeps every row card to once per report. */
 interface RenderCtx extends ReportModel { seen: Set<string>; toDoOpen: boolean[] }
 
-export function Report({ catalog, run, report, notes, pastRuns }: ReportProps) {
+export function Report({ catalog, run, report, notes }: ReportProps) {
   const m = useReportModel(catalog, run, report);
   const revert = useRevert(catalog, run, report, m.me);
   const prompt = usePromptView(catalog, run.run_id);
   return (
     <>
       <ReportBody m={m} notes={notes} prompt={prompt} />
-      <ReportFoot m={m} pastRuns={pastRuns} revert={revert} onViewPrompt={prompt.view} />
+      <ReportFoot m={m} revert={revert} onViewPrompt={prompt.view} />
       {revert.asking && revert.version != null && <RevertDialog revert={revert} />}
       <AnswerDialog m={m} />
     </>
@@ -691,10 +689,11 @@ function CourseLine({ m, rule, course: c }: { m: ReportModel; rule: string; cour
 }
 
 // --- the foot and its dialogs ---------------------------------------------------------------------------------------
-function ReportFoot({ m, pastRuns, revert, onViewPrompt }: { m: ReportModel; pastRuns?: () => void; revert: Revert; onViewPrompt: () => void }) {
+/** The way back to the AI runs is at the top of whichever panel shows the report. */
+function ReportFoot({ m, revert, onViewPrompt }: { m: ReportModel; revert: Revert; onViewPrompt: () => void }) {
   return (
     <div className="ac-foot" data-testid="report-foot">
-      {pastRuns ? <button className="linkish" onClick={pastRuns}>Past AI runs</button> : <span />}
+      <span />
       <FootActions m={m} revert={revert} onViewPrompt={onViewPrompt} />
     </div>
   );

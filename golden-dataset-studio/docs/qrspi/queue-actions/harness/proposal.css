@@ -1,0 +1,37 @@
+/* the proposal's only new styles: a third column for the row's buttons, the catalog link, the "may have stopped" line */
+.q-item { grid-template-columns: 120px 1fr auto; cursor: pointer; }
+.q-item:hover, .q-item.is-hover { background: var(--surface-2); }
+.q-item .runs-state { grid-row: span 2; }
+.q-acts { grid-column: 3; grid-row: 1 / span 2; align-self: center; display: flex; gap: 6px; }
+.q-acts .btn { padding: 3px 10px; font-size: 12px; }
+.q-cat { color: var(--accent); text-decoration: none; font-weight: 500; }
+.q-cat:hover { text-decoration: underline; }
+.q-warn { font-size: 12px; color: var(--amber); }
+.q-lead { display: flex; gap: 8px; align-items: flex-start; margin: 4px 20px 10px; padding: 8px 10px; border: 1px solid var(--amber);
+  border-radius: 8px; font-size: 13px; color: var(--amber); }
+.q-warn-ico { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--amber); display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; line-height: 1; }
+.q-foot-left { margin-right: auto; color: var(--accent); text-decoration: none; }
+/* Watch and Cancel: icon + word, bordered, no fill; the icon carries the meaning, Cancel's turns red on hover */
+.q-acts .btn { gap: 5px; color: var(--ink-2); }
+.q-acts .btn svg, .q-cancel svg { width: 14px; height: 14px; }
+.q-watch svg { color: var(--accent); }
+.q-cancel svg { color: var(--muted); }
+.q-cancel:hover { border-color: var(--red); color: var(--red); background: var(--surface); }
+.q-cancel:hover svg { color: var(--red); }
+/* the run bar's buttons: the queue's icons; a thin rule before the way to the queue */
+.q-bar-acts { display: flex; align-items: center; gap: 6px; }
+.q-bar-acts .btn { gap: 5px; color: var(--ink-2); }
+.q-bar-acts .btn svg { width: 14px; height: 14px; }
+.q-queue svg { color: var(--muted); }
+.q-sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 4px; }
+.run-text b { font-weight: 600; }
+/* a working run moves only while Claude is reporting: the run bar's pulse dot, and a light sweep across the word.
+   A run with no note in 5 minutes says "No word", in amber, and holds still. */
+.q-live { display: inline-flex; align-items: center; gap: 6px; }
+.q-live .run-pulse { width: 7px; height: 7px; }
+.q-shimmer { background: linear-gradient(90deg, var(--violet) 0%, var(--violet) 35%, #c4b5fd 50%, var(--violet) 65%, var(--violet) 100%);
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: q-shimmer 2s linear infinite; }
+@keyframes q-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+.runs-state.s-quiet { color: var(--amber); }
+@media (prefers-reduced-motion: reduce) { .q-shimmer { animation: none; color: var(--violet); background: none; } }

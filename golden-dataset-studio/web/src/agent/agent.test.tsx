@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RulesResponse } from "../api/types";
 import { setIdentity } from "../shell/reviewer";
-import type { AgentConfig, AgentRun, CurrentRun } from "./api";
+import { OPEN_RUNS, type AgentConfig, type AgentRun, type CurrentRun } from "./api";
 import { FixBar, fixCounts } from "./FixBar";
 import { RunBar } from "./RunBar";
 import { RunButton } from "./RunButton";
@@ -141,6 +141,23 @@ describe("RunButton", () => {
   });
 });
 
+/** Click a button and return what it asked the app to open in the AI runs panel. */
+async function opensRuns(label: string): Promise<unknown[]> {
+  const opened: unknown[] = [];
+  const on = (e: Event) => opened.push((e as CustomEvent).detail);
+  window.addEventListener(OPEN_RUNS, on);
+  await act(async () => byText(label)!.click());
+  window.removeEventListener(OPEN_RUNS, on);
+  return opened;
+}
+
+/** Serve one run's detail (GET /agent-runs/<id>) from `get`, the rest as before. */
+function serveDetail(id: string, get: () => unknown) {
+  const prev = globalThis.fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.split("?")[0].endsWith(`/agent-runs/${id}`) && !init?.method ? respond(200, get()) : prev(url, init));
+}
+
 describe("RunBar", () => {
   it("shows the live run to everyone, with Watch and Cancel", async () => {
     current = { run: RUN, last: null, since: 0, now: NOW, notes: [
@@ -152,10 +169,9 @@ describe("RunBar", () => {
     // sentences, no " · " (one-rule-runs §1.3); who and when are in the hover line
     expect(bar.querySelector(".run-text")!.textContent).toBe("Claude is improving 2 rules.");
     expect(bar.querySelector(".run-text")!.getAttribute("title")).toBe("Started by Jared Diener, 12 min ago. Last update 40 s ago.");
-    await act(async () => byText("Watch")!.click());
-    const notes = [...document.querySelectorAll(".run-notes li span")].map((s) => s.textContent);
-    expect(notes).toEqual(["Started by Jared Diener", "Course description: changing the locator"]);
     expect(byText("Cancel")).toBeTruthy();
+    // Watch opens the run in the AI runs panel: one view of a run, wherever you come from
+    expect(await opensRuns("Watch")).toEqual([{ run: RUN.run_id, rule: null, ruleName: null }]);
   });
 
   it("shows how the last run ended, with Compare, until dismissed", async () => {
@@ -196,7 +212,7 @@ describe("RunBar", () => {
   const bar = () => host.querySelector("[data-testid=run-bar]")!;
   const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS); });
 
-  it("says Claude isn't responding 5 minutes after delivery with no note, and offers Mark as ended", async () => {
+  it("says Claude isn't responding 5 minutes after delivery with no note, with the real gap; Mark as ended is in Watch", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse(RUN.sent_at!) + 4 * 60_000 + 50_000);  // 4 min 50 s after delivery
     clockNow = true;
@@ -208,10 +224,26 @@ describe("RunBar", () => {
     expect(byText("Mark as ended")).toBeUndefined();
     await poll(); await poll(); await poll();  // 5 min 2 s
     expect(bar().className).toContain("is-silent");
-    expect(bar().querySelector(".run-text")!.textContent).toBe("Claude isn't responding. No update in 5 minutes; it may have stopped.");
+    expect(bar().querySelector(".run-text")!.textContent).toBe(
+      "Claude isn't responding, your run. No word since it started 5 min ago; it may have stopped.");
     expect(bar().textContent).not.toContain("K2");
+    expect(byText("Mark as ended")).toBeUndefined();  // one way to stop a run in the bar: Cancel
+    expect(await opensRuns("Watch")).toEqual([{ run: RUN.run_id, rule: null, ruleName: null }]);
+  });
+
+  it("shows a quiet run in the AI runs panel with the warning, No word, Cancel run and Mark as ended", async () => {
+    const late = new Date(Date.parse(RUN.sent_at!) + 32 * 60_000).toISOString();
+    serveDetail(RUN.run_id, () => ({ run: RUN, summary: null, notes: [STUDIO_NOTE], now: late }));
+    await act(async () => root.render(<RunsPanel catalog="avc" initial={RUN.run_id} onClose={() => {}} />));
+    await flush();
+    expect(host.querySelector(".nav-bar .nav-up")!.getAttribute("aria-label")).toBe("Back to AI runs");
+    expect(host.querySelector(".q-lead")!.textContent).toBe(
+      "No word from Claude since it started 32 min ago. It may have stopped. Cancel it, then start it again.");
+    expect(host.querySelector(".run-facts dd")!.textContent).toBe("No word");
+    expect([...host.querySelectorAll(".ac-foot button")].map((x) => x.textContent)).toEqual(["Cancel run", "Mark as ended"]);
     vi.spyOn(window, "prompt").mockReturnValue("it stopped after an Azure error");
     await act(async () => byText("Mark as ended")!.click());
+    await flush();
     expect(posts[0]).toEqual({ url: `/api/catalogs/avc/agent-runs/${RUN.run_id}/end`,
       body: { author: "Jared Diener", outcome: "it stopped after an Azure error" } });
   });
@@ -231,28 +263,19 @@ describe("RunBar", () => {
     expect(bar().className).toContain("is-live");
   });
 
-  const report = () => document.querySelector("[data-testid=run-report]");
-
-  it("turns the Watch panel into the run's report when the watched run ends", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    current = { run: LIVE2, last: null, since: 0, now: NOW, notes: [STUDIO_NOTE,
-      { at: "2026-10-28T03:13:00Z", kind: "note", text: "Drafted course-description v3", by: "golden-rules agent" }] };
-    await act(async () => root.render(<AgentProvider catalog="avc"><RunBar catalog="avc" /></AgentProvider>));
+  it("turns the run's view into what the run left when the run ends", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let run: AgentRun = LIVE2;
+    serveDetail(LIVE2.run_id, () => ({ run, summary: run.state === "finished" ? "Course description v3 → v4.\n" : null, now: NOW,
+      notes: [STUDIO_NOTE, { at: "2026-10-28T03:13:00Z", kind: "note", text: "Drafted course-description v3", by: "golden-rules agent" }] }));
+    await act(async () => root.render(<RunsPanel catalog="avc" initial={LIVE2.run_id} onClose={() => {}} />));
     await flush();
-    await act(async () => byText("Watch")!.click());
-    expect(report()).toBeNull();
-    current = { run: null, last: DONE, since: 2, now: NOW, notes: [] };  // no new notes since the 2 we have
-    await poll();
+    expect(host.querySelector("[data-testid=run-live]")).toBeTruthy();
+    run = DONE;
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
     await flush();
-    expect(document.querySelector("#run-watch-h")!.textContent).toBe("Claude's report");
-    expect(report()!.querySelector(".run-done-t")!.textContent).toBe("Claude published ruleset v7");
-    expect(report()!.querySelector<HTMLAnchorElement>(".run-done a")!.getAttribute("href")).toBe("#/c/avc/course/compare?a=6&b=7");
-    expect(report()!.querySelector(".runs-report")!.textContent).toContain("Course description v3 → v4.");
-    const fold = report()!.querySelector("details")!;
-    expect(fold.open).toBe(false);
-    expect(fold.querySelector("summary")!.textContent).toBe("Progress notes (2)");
-    expect([...fold.querySelectorAll(".run-notes li span")].map((s) => s.textContent))
-      .toEqual(["Started by Jared Diener", "Drafted course-description v3"]);
+    expect(host.querySelector("[data-testid=run-live]")).toBeNull();
+    expect(host.querySelector("[data-testid=run-detail]")!.textContent).toContain("Course description v3 → v4.");
   });
 
   it("offers Read the report instead of Details when you weren't watching", async () => {
@@ -260,10 +283,7 @@ describe("RunBar", () => {
     await act(async () => root.render(<AgentProvider catalog="avc"><RunBar catalog="avc" /></AgentProvider>));
     await flush();
     expect(byText("Details")).toBeUndefined();
-    await act(async () => byText("Read the report")!.click());
-    await flush();
-    expect(report()!.querySelector(".runs-report")!.textContent).toContain("Course description v3 → v4.");
-    expect(report()!.querySelector("summary")!.textContent).toBe("Progress notes (1)");
+    expect(await opensRuns("Read the report")).toEqual([{ run: DONE.run_id, rule: null, ruleName: null }]);
   });
 });
 
@@ -287,7 +307,7 @@ describe("FixBar", () => {
     const clear = { ...rules, groups: [{ ...rules.groups[0], rules: [rule("c", "approved", 0, 0)] }] };
     await act(async () => root.render(<AgentProvider catalog="avc"><FixBar catalog="avc" name="AVC" rules={clear} /></AgentProvider>));
     expect(host.querySelector(".fb-t")!.textContent).toBe("Nothing to fix: no rule has open wrong or missing verdicts.");
-    expect(byText("Past AI runs")).toBeTruthy();
+    expect(byText("AI runs: none working")).toBeTruthy();
   });
 });
 
@@ -307,7 +327,8 @@ describe("RunsPanel", () => {
     await act(async () => byText("Show the prompt")!.click());
     await flush();
     expect(d.querySelector(".runs-prompt")!.textContent).toBe("# Improve 2 rules — AVC catalog");
-    await act(async () => byText("← Past AI runs")!.click());
+    expect(host.querySelector(".nav-bar #runs-h")!.textContent).toBe("AI run improving 2 rules");
+    await act(async () => host.querySelector<HTMLButtonElement>(".nav-up")!.click());
     expect(host.querySelectorAll(".runs-item").length).toBe(2);
   });
 });

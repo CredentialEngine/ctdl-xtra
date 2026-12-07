@@ -131,7 +131,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
 
 async function render(report = REPORT, run = RUN) {
-  await act(async () => root.render(<Report catalog="avc" run={run} report={report} notes={NOTES} pastRuns={() => {}} />));
+  await act(async () => root.render(<Report catalog="avc" run={run} report={report} notes={NOTES} />));
   await flush();
 }
 const cardOf = (rule: string, course: string) =>
@@ -351,7 +351,7 @@ describe("Report", () => {
   it("offers Run again only when rows have new feedback, through the Run with Claude? dialog with the same rules", async () => {
     await render();
     const foot = () => host.querySelector("[data-testid=report-foot]")!;
-    expect([...foot().querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Past AI runs", "Revert v10", "View the prompt"]);
+    expect([...foot().querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Revert v10", "View the prompt"]);
     rows = { ...rows, new_feedback: 2 };
     await act(async () => window.dispatchEvent(new Event("focus")));
     await flush();
@@ -410,7 +410,7 @@ describe("Report", () => {
   it("has no Revert when the run published nothing, and says the ruleset is unchanged", async () => {
     const run = { ...RUN, state: "needs_you" as const, ruleset_after: 9, to_do_count: 1 };
     await render({ ...REPORT, revert: null, ending: "needs_you", outcome: "1 decision before Claude can publish Subject Webpage." }, run);
-    expect([...host.querySelectorAll("[data-testid=report-foot] button")].map((b) => b.textContent)).toEqual(["Past AI runs", "View the prompt"]);
+    expect([...host.querySelectorAll("[data-testid=report-foot] button")].map((b) => b.textContent)).toEqual(["View the prompt"]);
     const facts = host.querySelector("[data-testid=report-facts]")!;
     expect(facts.textContent).toContain("Rulesetv9, unchanged");
     expect(host.querySelector(".run-done a")).toBeNull();

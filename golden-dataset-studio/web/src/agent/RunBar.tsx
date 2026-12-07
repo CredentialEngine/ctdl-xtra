@@ -1,37 +1,33 @@
 // The run bar under the top bar (spec §1; one-rule-runs §1.3, §1.7): what Claude is doing on this catalog right now,
 // for everyone, in sentences ("Claude is working on Description. Your run on Subject Webpage is 2nd in line. It should
-// start in about 6 min."), with Watch, See the queue and Cancel; after a run ends, its outcome until someone dismisses
-// it. Watch opens the read-only notes panel, which becomes the run's report when the run ends; "Read the report" opens
-// the same view later. No " · " separators: who started a run is in the report's facts.
-import { useEffect, useState } from "react";
-import { Markdown } from "../prompt/markdown";
+// start in about 6 min."), with Watch, Cancel and the way to the AI runs; after a run ends, its outcome until someone
+// dismisses it. Watch and "Read the report" open the run in the AI runs panel (RunsPanel), whose run view becomes the
+// report when the run ends. No " · " separators: who started a run is in the report's facts.
+import { useState, type ReactNode } from "react";
 import "../prompt/prompt.css";
 import { Ico } from "../shell/icons";
+import { apiClass } from "../shell/klass";
 import { useReviewer } from "../shell/reviewer";
-import { href } from "../shell/router";
+import { CLASS_NAME, href } from "../shell/router";
 import { toast } from "../shell/ui";
-import { compareOf, agentApi, agentApi2, andNames, elapsed, endedIcon, endedLine, endedWords, LIVE, openRuns, ruleNames, scopeWords, stateClass, waitingWords,
-  type AgentConfig, type AgentRun, type LiveRun, type RecentRun, type ResolvedReport, type RunNote,
+import { compareOf, agentApi, andNames, elapsed, endedIcon, endedWords, openRuns, ruleNames, scopeWords, stateClass, waitingWords,
+  type AgentConfig, type AgentRun, type LiveRun, type RecentRun, type RunNote,
 } from "./api";
 import { openPrompt } from "../prompt/PromptModal";
-import { Report, useReportRows } from "./Report";
+import { useReportRows } from "./Report";
 import { classPrefix, useAgent, type AgentState } from "./state";
+import { cancelQuestion, queueCount, timeLeftWords } from "./queueWords";
 import "./agent.css";
 
-export function RunBar({ catalog }: { catalog: string }) {
+/** `name`: the catalog's display name ("WVU"), for Cancel's question. Watch and Read the report open the AI runs panel on that run: one view of a run wherever you come from, with the
+ * way up to the AI runs, the quiet warning, Cancel run and Mark as ended. */
+export function RunBar({ catalog, name }: { catalog: string; name?: string }) {
   const agent = useAgent();
-  const [watch, setWatch] = useState<string | null>(null);  // the run whose panel is open
   const [, bump] = useState(0);
   const ended = shownEnded(agent);
-  const panel = <WatchedPanel catalog={catalog} agent={agent} watch={watch} onClose={() => setWatch(null)} />;
-  if (!agent.runs.length && !ended) return panel;
-  return (
-    <>
-      <RunBarLine catalog={catalog} agent={agent} ended={ended}
-        onWatch={setWatch} onDismiss={(id) => { dismiss(id); bump((k) => k + 1); }} />
-      {panel}
-    </>
-  );
+  if (!agent.runs.length && !ended) return null;
+  return <RunBarLine catalog={catalog} name={name ?? catalog} agent={agent} ended={ended}
+    onWatch={(id) => openRuns(id)} onDismiss={(id) => { dismiss(id); bump((k) => k + 1); }} />;
 }
 
 /** The run that ended, while nothing is live, it is under a day old and nobody dismissed it here. */
@@ -40,23 +36,14 @@ function shownEnded({ runs, last, now }: AgentState): AgentRun | null {
     && Date.parse(now) - Date.parse(last.ended_at) < SHOW_ENDED_HOURS * 3600_000 ? last : null;
 }
 
-function WatchedPanel({ catalog, agent, watch, onClose }: { catalog: string; agent: AgentState; watch: string | null; onClose: () => void }) {
-  const { runs, last, notes, now, config, refresh } = agent;
-  // the watched run: a live one, or the run that just ended (the Watch panel becomes its report)
-  const watched: AgentRun | null = watch ? runs.find((r) => r.run_id === watch) ?? (last?.run_id === watch ? last : null) : null;
-  if (!watched) return null;
-  return <WatchPanel catalog={catalog} run={watched} notes={(watched as LiveRun).notes ?? notes} now={now}
-    agentName={agentNameOf(config)} k2Url={config?.k2_url ?? null} onClose={onClose} onChanged={refresh} />;
-}
-
 interface Lineup { working: LiveRun[]; waiting: LiveRun[]; silent?: LiveRun; primary?: LiveRun }
-interface Summary { text: string; tip?: string; cls: string }
+interface Summary { text: ReactNode; tip?: string; cls: string }
 
 interface RunBarLineProps {
-  catalog: string; agent: AgentState; ended: AgentRun | null; onWatch: (id: string) => void; onDismiss: (id: string) => void;
+  catalog: string; name: string; agent: AgentState; ended: AgentRun | null; onWatch: (id: string) => void; onDismiss: (id: string) => void;
 }
 
-function RunBarLine({ catalog, agent, ended, onWatch, onDismiss }: RunBarLineProps) {
+function RunBarLine({ catalog, name, agent, ended, onWatch, onDismiss }: RunBarLineProps) {
   const me = useReviewer();
   const { lineup, summary: { text, tip, cls } } = useBarSummary(catalog, agent, ended, me);
   return (
@@ -65,7 +52,8 @@ function RunBarLine({ catalog, agent, ended, onWatch, onDismiss }: RunBarLinePro
       <span className="run-text" title={tip}>{text}</span>
       <span className="run-actions">
         {ended && <EndedActions catalog={catalog} ended={ended} onWatch={onWatch} onDismiss={onDismiss} />}
-        <LiveActions catalog={catalog} lineup={lineup} me={me} refresh={agent.refresh} onWatch={onWatch} />
+        <LiveActions catalog={catalog} name={name} lineup={lineup} me={me} refresh={agent.refresh} onWatch={onWatch} />
+        {agent.runs.length > 0 && <QueueButton slots={agent.slots} />}
       </span>
     </div>
   );
@@ -89,8 +77,9 @@ function lineupOf(runs: LiveRun[], me: string, now: string): Lineup {
 
 function liveSummary({ runs, recent, classes, now, config }: AgentState, { working, waiting, silent }: Lineup, me: string): Summary {
   const name = agentNameOf(config);
-  const text = [...working.map((r) => classPrefix(r, classes) + (r === silent ? SILENT_WORDS : workingWords(r, name))),
-                ...waiting.map((r) => classPrefix(r, classes) + waitingWords(r, me)), ...decisionWords(runs, recent)].join(" ");
+  const parts: ReactNode[] = [...working.map((r) => <>{classPrefix(r, classes)}{r === silent ? silentWords(r, me, now) : workingWords(r, name, me)}</>),
+                ...waiting.map((r) => classPrefix(r, classes) + waitingWords(r, me)), ...decisionWords(runs, recent)];
+  const text = <>{parts.map((p, i) => <span key={i}>{i ? " " : ""}{p}</span>)}</>;
   const tip = working[0] ? workingTip(working[0], working[0].notes ?? [], now) : undefined;
   return { text, tip, cls: silent ? "is-silent" : "is-live" };
 }
@@ -122,179 +111,37 @@ function EndedActions({ catalog, ended, onWatch, onDismiss }: {
   );
 }
 
-function LiveActions({ catalog, lineup: { working, waiting, silent, primary }, me, refresh, onWatch }: {
-  catalog: string; lineup: Lineup; me: string; refresh: () => void; onWatch: (id: string) => void;
+/** Watch and Cancel, with the queue's icons. Mark as ended lives in the Watch view: one way to stop a run here is enough. */
+function LiveActions({ catalog, name, lineup: { working, primary }, me, refresh, onWatch }: {
+  catalog: string; name: string; lineup: Lineup; me: string; refresh: () => void; onWatch: (id: string) => void;
 }) {
   return (
     <>
-      {working[0] && <button className="btn" onClick={() => onWatch(working[0].run_id)}>Watch</button>}
-      {waiting.length > 0 && <button className="btn" onClick={() => openRuns()} title="The runs working now and the runs in line, on every catalog">See the queue</button>}
-      {silent && <button className="btn" onClick={() => markEnded(catalog, silent, me, refresh)}
-        title="Claude has stopped without saying so: end the run, so its place is free for the next one">Mark as ended</button>}
-      {primary && <button className="btn" onClick={() => cancelRun(catalog, primary, me, refresh)}>Cancel</button>}
+      {working[0] && <button className="btn q-watch" onClick={() => onWatch(working[0].run_id)}
+        title="Claude's progress notes, the run's facts and the prompt"><Ico name="eye" />Watch</button>}
+      {primary && <button className="btn q-cancel" onClick={() => cancelRun(catalog, name, primary, me, refresh)}
+        title={`Cancel ${primary.started_by === me ? "your" : `${primary.started_by}'s`} run: Claude is stopped and its place goes to the next run`}>
+        <Ico name="stop" />Cancel</button>}
     </>
   );
 }
 
-async function cancelRun(catalog: string, run: LiveRun, me: string, refresh: () => void) {
-  const what = onWhat(run);
-  if (!window.confirm(`Cancel the run${what ? ` on ${what}` : ""}? Claude is asked to stop, and its place goes to the next run.`)) return;
-  try { await agentApi.cancel(catalog, run.run_id, me); toast("Run cancelled"); } catch (e) { toast(String((e as Error).message)); }
-  refresh();
-}
-
-async function markEnded(catalog: string, run: AgentRun, me: string, then: () => void) {
-  const outcome = window.prompt("Mark this run as ended? Use this when Claude has clearly stopped without saying so. "
-    + "A short note on what happened (optional):", "");
-  if (outcome === null) return;
-  try { await agentApi.end(catalog, run.run_id, me, outcome || undefined); toast("Run marked as ended"); } catch (e) { toast(String((e as Error).message)); }
-  then();
-}
-
-const STATE_WORDS: Record<string, string> = {
-  sending: "Starting", waiting: "Waiting for a free place", running: "Working", finished: "Finished", needs_you: "Things to fix", failed: "Failed",
-  cancelled: "Cancelled", timed_out: "Timed out", ended: "Marked as ended",
-};
-
-interface WatchPanelProps {
-  catalog: string; run: AgentRun; notes: RunNote[]; now: string; agentName: string; k2Url: string | null;
-  onClose: () => void; onChanged: () => void;
-}
-
-/** Watching a live run: its facts and progress notes. Once it ends, the same panel is the run's report (RunReport). */
-export function WatchPanel({ catalog, run, notes, now, agentName, k2Url, onClose, onChanged }: WatchPanelProps) {
-  const live = LIVE.includes(run.state);
-  const past = () => { onClose(); openRuns(live ? undefined : run.run_id); };
-  return (
-    <div className="ac-back" onClick={onClose}>
-      <aside className="run-watch" role="dialog" aria-modal="true" aria-labelledby="run-watch-h" onClick={(e) => e.stopPropagation()}>
-        <WatchHead title={live ? liveTitle(run) : "Claude's report"} onClose={onClose} />
-        {live ? <LiveWatch catalog={catalog} run={run} notes={notes} now={now} agentName={agentName} k2Url={k2Url}
-          pastRuns={past} onChanged={onChanged} /> : <RunReport catalog={catalog} run={run} notes={notes} pastRuns={past} />}
-      </aside>
-    </div>
-  );
-}
-
-function WatchHead({ title, onClose }: { title: string; onClose: () => void }) {
-  return (
-    <div className="ac-head">
-      <h2 id="run-watch-h">{title}</h2>
-      <button className="ac-x" aria-label="Close" onClick={onClose}>×</button>
-    </div>
-  );
-}
-
-function liveTitle(run: AgentRun): string {
-  const what = onWhat(run);
-  return what ? `Claude is working on ${what}` : "Claude is " + scopeWords(run.scope);
-}
-
-function LiveWatch({ catalog, run, notes, now, agentName, k2Url, pastRuns, onChanged }: Omit<WatchPanelProps, "onClose"> & { pastRuns: () => void }) {
-  const me = useReviewer();
+/** The way to the queue, always there while the bar shows: how many runs work and wait, on every catalog. */
+function QueueButton({ slots }: { slots: AgentState["slots"] }) {
+  const words = `AI runs: ${queueCount(slots)}`;
   return <>
-    <RunFacts run={run} now={now} agentName={agentName} k2Url={k2Url} />
-    <ProgressNotes run={run} notes={notes} />
-    <div className="ac-foot">
-      <button className="linkish" onClick={pastRuns}>Past AI runs</button>
-      <button className="btn" onClick={() => markEnded(catalog, run, me, onChanged)}>Mark as ended</button>
-    </div>
+    <span className="run-sep" aria-hidden="true" />
+    <button className="btn q-queue" onClick={() => openRuns()} title="Every AI run working now or in line, on every catalog">
+      <Ico name="queue" />{words}</button>
   </>;
 }
 
-function ProgressNotes({ run, notes }: { run: AgentRun; notes: RunNote[] }) {
-  return (
-    <ol className="run-notes" aria-label="Progress">
-      {notes.length === 0 && <li className="faint">No notes yet.</li>}
-      {notes.map(renderNote)}
-      <li className="faint rn-wait">{run.state === "running"
-        ? "Claude reports as it goes; this updates every few seconds." : "Waiting for a free place."}</li>
-    </ol>
-  );
-}
-
-function RunFacts({ run, now, agentName, k2Url }: { run: AgentRun; now: string; agentName: string; k2Url: string | null }) {
-  const browsable = k2Url?.startsWith("https://");
-  const what = onWhat(run);
-  return (
-    <dl className="run-facts">
-      <dt>State</dt><dd>{STATE_WORDS[run.state]}{run.outcome ? `: ${run.outcome}` : ""}</dd>
-      <dt>Started</dt><dd>by {run.started_by}, {elapsed(run.created_at, now)} ago</dd>
-      {run.scope.rules && run.scope.rules.length > 0 && <><dt>Rules to improve</dt><dd>{what ?? <span className="mono">{run.scope.rules.join(", ")}</span>}</dd></>}
-      <dt>Runs on</dt><dd>the {agentName}{browsable && <> (<a href={k2Url!} target="_blank" rel="noopener noreferrer">open K2<Ico name="ext" /></a>)</>}</dd>
-      <dt>Run id</dt><dd className="mono faint">{run.run_id}</dd>
-    </dl>
-  );
-}
-
-type RunDetailShown = { summary: string | null; report: ResolvedReport | null; run: AgentRun } | null | undefined;
-
-/** An ended run in the Watch panel: the report rendered from `report.resolved.json` (one-rule-runs §1.4), or, for an
- * older run, how it ended (with Compare when it published a ruleset), its `summary.md`, and its notes folded below. */
-function RunReport({ catalog, run, notes, pastRuns }: { catalog: string; run: AgentRun; notes: RunNote[]; pastRuns: () => void }) {
-  const d = useRunDetail(catalog, run);
-  if (d?.report) return <Report catalog={catalog} run={d.run} report={d.report} notes={notes} pastRuns={pastRuns} />;
-  const summary = d === undefined ? undefined : d?.summary ?? null;
-  return (
-    <>
-      <OlderReport catalog={catalog} run={run} notes={notes} summary={summary} />
-      <div className="ac-foot">
-        <button className="linkish" onClick={pastRuns}
-          title="This run's facts and the prompt Claude was given, among every earlier run">Past AI runs</button>
-      </div>
-    </>
-  );
-}
-
-function useRunDetail(catalog: string, run: AgentRun): RunDetailShown {
-  const [d, setD] = useState<RunDetailShown>(undefined);
-  useEffect(() => {
-    let on = true;
-    agentApi2.detail(catalog, run.run_id).then((x) => { if (on) setD({ summary: x.summary, report: x.report ?? null, run: x.run ?? run }); },
-      () => { if (on) setD(null); });
-    return () => { on = false; };
-  }, [catalog, run.run_id, run.state]);  // eslint-disable-line react-hooks/exhaustive-deps
-  return d;
-}
-
-function OlderReport({ catalog, run, notes, summary }: { catalog: string; run: AgentRun; notes: RunNote[]; summary: string | null | undefined }) {
-  return (
-    <div className="runs-detail" data-testid="run-report">
-      <div className={`run-done ${stateClass(run)}`}>
-        <Ico name={endedIcon(run)} />
-        <span className="run-done-t">{endedLine(run)}</span>
-        {published(run) && <CompareLink catalog={catalog} run={run} className="btn primary" />}
-      </div>
-      <SavedSummary summary={summary} />
-      <FoldedNotes notes={notes} />
-    </div>
-  );
-}
-
-function SavedSummary({ summary }: { summary: string | null | undefined }) {
-  return (
-    <section className="runs-sec">
-      {summary === undefined ? <p className="faint">Loading the report…</p>
-        : summary ? <div className="prompt-md runs-report"><Markdown text={summary} /></div>
-        : <p className="faint">No report was saved with this run.</p>}
-    </section>
-  );
-}
-
-function FoldedNotes({ notes }: { notes: RunNote[] }) {
-  return (
-    <details className="runs-sec run-fold">
-      <summary>Progress notes ({notes.length})</summary>
-      <ol className="run-notes">
-        {notes.length === 0 && <li className="faint">No notes.</li>}
-        {notes.map(renderNote)}
-      </ol>
-    </details>
-  );
-}
-
-function renderNote(n: RunNote, i: number) {
-  return <li key={i} className={`rn-${n.kind}`}><time dateTime={n.at}>{clock(n.at)}</time><span>{n.text}</span></li>;
+async function cancelRun(catalog: string, name: string, run: LiveRun, me: string, refresh: () => void) {
+  // the queue's words: "WVU Course: Credit Unit Value"
+  const what = `${name} ${CLASS_NAME[run.cls ?? apiClass()]}: ${ruleNames(run).join(", ") || scopeWords(run.scope)}`;
+  if (!window.confirm(cancelQuestion(run.started_by, me, what))) return;
+  try { await agentApi.cancel(catalog, run.run_id, me); toast("Run cancelled"); } catch (e) { toast(String((e as Error).message)); }
+  refresh();
 }
 
 function CompareLink({ catalog, run, className = "btn" }: { catalog: string; run: AgentRun; className?: string }) {
@@ -311,13 +158,22 @@ export function isSilent(run: AgentRun, notes: RunNote[], now: string): boolean 
   if (run.state !== "running" || notes.some((n) => n.kind !== "studio")) return false;
   return Date.parse(now) - Date.parse(run.sent_at ?? run.created_at) >= SILENT_MS;
 }
-const SILENT_WORDS = "Claude isn't responding. No update in 5 minutes; it may have stopped.";
-
-/** A working run's sentence: "Claude is working on Description." */
-function workingWords(run: AgentRun, agentName: string): string {
+/** "Claude isn't responding on Program pages, Jared Diener's run. No word since it started 32 min ago; it may have
+ * stopped." The real gap, not the 5-minute threshold. */
+function silentWords(run: LiveRun, me: string, now: string): ReactNode {
   const what = onWhat(run);
-  if (run.state === "sending") return what ? `Starting Claude on ${what}.` : `Sending to the ${agentName}.`;
-  return what ? `Claude is working on ${what}.` : `Claude is ${scopeWords(run.scope)}.`;
+  const whose = run.started_by === me ? "your run" : `${run.started_by}'s run`;
+  const mins = Math.max(5, Math.round((Date.parse(now) - Date.parse(run.sent_at ?? run.created_at)) / 60_000));
+  return <>Claude isn't responding{what ? <> on <b>{what}</b></> : ""}, {whose}. No word since it started {mins} min ago; it may have stopped.</>;
+}
+
+/** A working run's sentence: "Claude is working on Program pages for Jared Diener, about 2 min left." */
+function workingWords(run: LiveRun, agentName: string, me: string): ReactNode {
+  const what = onWhat(run);
+  if (run.state === "sending") return what ? <>Starting Claude on <b>{what}</b>.</> : `Sending to the ${agentName}.`;
+  const who = run.started_by === me ? "" : ` for ${run.started_by}`;
+  const left = run.queue ? timeLeftWords(run.queue) : "";
+  return what ? <>Claude is working on <b>{what}</b>{who}{left ? `, ${left}` : ""}.</> : `Claude is ${scopeWords(run.scope)}.`;
 }
 
 /** The hover line of a working run: who started it, and when Claude last wrote. */
@@ -331,7 +187,6 @@ function workingTip(run: AgentRun, notes: RunNote[], now: string): string {
 const onWhat = (r: AgentRun) => (r.scope.kind === "rules" && ruleNames(r).length ? andNames(ruleNames(r)) : null);
 const agentNameOf = (config: AgentConfig | null) => config?.agent_name ?? "Remote AI rule generator";
 const published = (r: AgentRun) => r.ruleset_after != null && r.ruleset_before != null && r.ruleset_after > r.ruleset_before;
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 const DISMISSED = "studio.run.dismissed";
 const SHOW_ENDED_HOURS = 24;

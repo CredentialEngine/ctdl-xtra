@@ -35,7 +35,9 @@ export interface RunNote { at: string; kind: "note" | "done" | "studio"; text: s
 /** A live run in `current` (contract §2.3): its notes, and where it stands in the queue. */
 export interface LiveRun extends AgentRun {
   notes: RunNote[];
-  queue: { place: number | null; start_in_min: number | null; left_min: number | null; minutes_so_far: number | null };
+  queue: { place: number | null; start_in_min: number | null; left_min: number | null; minutes_so_far: number | null;
+    /** working: past the median there is no honest "minutes left" */ over_median?: boolean; median_min?: number;
+    /** working: when Claude last wrote a note (null: not yet) */ last_note_at?: string | null };
 }
 /** A rule's latest ended run (the sidebar's AI status). */
 export interface RecentRun { run_id: string; state: RunState; outcome: string | null; started_by: string; created_at: string;
@@ -186,12 +188,15 @@ export const ruleNames = (r: Pick<AgentRun, "scope" | "rule_names">): string[] =
 /** A run in the queue (GET /api/agent-runs/queue, contract §2.8). */
 export interface QueueRun {
   run: string; catalog: string; catalog_name?: string; rules: string[]; rule_names?: string[]; started_by: string; since: string;
+  state?: RunState;
   /** the run's class (each catalog and class has its own runs; all share the queue) */
   class?: ClassSlug;
-  /** working */ minutes_so_far?: number; left_min?: number;
+  /** working */ minutes_so_far?: number; left_min?: number | null; over_median?: boolean; median_min?: number;
+  /** working: when Claude last wrote a note (null: not yet) */ last_note_at?: string | null;
   /** waiting: 1 = next */ place?: number; start_in_min?: number;
 }
-export interface Queue { cap: number; working: QueueRun[]; waiting: QueueRun[]; median_min: number; from_runs: number; note?: string | null }
+export interface Queue { cap: number; working: QueueRun[]; waiting: QueueRun[]; median_min: number; from_runs: number; note?: string | null;
+  /** server time */ now?: string }
 
 /** One rule in the "Run with Claude?" picker (GET /rules/picker, contract §2.7). */
 export interface PickerRule {
@@ -286,7 +291,7 @@ export interface ReportRowState extends ReviewMarks {
 }
 export interface ReportRows { run_id?: string; annotations_as_of: string | null; rules_touched?: string[]; new_feedback: number; rows: ReportRowState[] }
 
-export interface RunDetail { run: AgentRun; notes: RunNote[]; summary: string | null; report?: ResolvedReport | null }
+export interface RunDetail { run: AgentRun; notes: RunNote[]; summary: string | null; report?: ResolvedReport | null; /** server time */ now?: string }
 
 /** A start (contract §2.2): queued (always `waiting`), refused because a rule is held by a live run, or as before. */
 export type StartResult2 =
