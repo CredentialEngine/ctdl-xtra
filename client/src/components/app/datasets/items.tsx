@@ -12,8 +12,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { API_URL } from "@/constants";
-import { DatasetItem, prettyPrintDate, trpc } from "@/utils";
-import { Download } from "lucide-react";
+import { DatasetItem, prettyPrintDate, resolveCrawlPageUrl, trpc } from "@/utils";
+import { Download, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "wouter";
 import { CourseStructuredData } from "../../../../../common/types";
@@ -21,9 +21,10 @@ import usePagination from "../usePagination";
 
 interface CourseDisplayItemProps {
   item: DatasetItem;
+  recipeUrl: string;
 }
 
-function CourseDisplayItem({ item }: CourseDisplayItemProps) {
+function CourseDisplayItem({ item, recipeUrl }: CourseDisplayItemProps) {
   const structuredData = item.structuredData as
     | CourseStructuredData
     | undefined;
@@ -41,6 +42,20 @@ function CourseDisplayItem({ item }: CourseDisplayItemProps) {
       <TableCell className="text-sm">{item.id}</TableCell>
       <TableCell className="text-sm">
         <JsonView data={item.structuredData} initialExpanded={true} />
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          onClick={() => {
+            const resolved = recipeUrl
+              ? resolveCrawlPageUrl(item.url, recipeUrl)
+              : item.url;
+            window.open(resolved, "_blank", "noopener,noreferrer");
+          }}
+        >
+          <ExternalLink className="w-4 h-4 mr-2" />
+          Open source
+        </Button>
       </TableCell>
     </TableRow>
   );
@@ -158,7 +173,11 @@ export default function DatasetItems() {
             </TableHeader>
             <TableBody>
               {items.results.map((item) => (
-                <CourseDisplayItem key={`step-item-${item.id}`} item={item} />
+                <CourseDisplayItem
+                  key={`step-item-${item.id}`}
+                  item={item}
+                  recipeUrl={extraction.recipe.url}
+                />
               ))}
             </TableBody>
           </Table>
