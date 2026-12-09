@@ -1,7 +1,7 @@
 // The JSON the Studio server returns (src/golden_datasets/server/routes_*.py). This file is the contract between
 // the server and the tabs; change both sides together.
 
-type ClassSlug = "course" | "learningprogram";
+type ClassSlug = "course" | "learningprogram" | "credential";
 export type RuleKind = "page" | "locator" | "property";
 export type RuleStatus = "approved" | "needs work" | "in review";
 export type Verdict = "correct" | "wrong" | "missing" | "question";
@@ -10,7 +10,7 @@ export type RowStateName = Verdict | "fixed" | "still-wrong" | "changed-since-co
 
 export interface CatalogCard {
   /** the classes this catalog has none of ("Not a LearningProgram source" on the home page) */
-  not_sources?: ("course" | "learningprogram")[];
+  not_sources?: (ClassSlug)[];
   catalog: string; short: string; name: string; institution: string; platform: string; logo: string | null;
   pages: number | null; crawl: string | null; ruleset_version: number | null;
   rules_total: number; rules_approved: number; status: "ready" | "not imported" | "adding" | "failed";
@@ -37,7 +37,7 @@ export interface RulesetInfo {
 
 /** One class in this catalog (the class menu, LearningProgram spec item 11). */
 export interface ClassSummary {
-  slug: "course" | "learningprogram"; name: string; properties: number; noun: [string, string];
+  slug: ClassSlug; name: string; properties: number; noun: [string, string];
   ruleset_version: number | null; rules_total: number; rules_approved: number; records: number | null;
 }
 
@@ -47,7 +47,7 @@ export interface CatalogDetail {
   crawl: string; crawl_started: string; pages: number; extraction: string; ruleset_version: number;
   extractions: { extraction: string; ruleset_version: number; parent_extraction: string | null }[];
   rulesets: RulesetInfo[]; authors: string[]; pane_css: string; root: string;
-  cls?: "course" | "learningprogram"; classes?: ClassSummary[];
+  cls?: ClassSlug; classes?: ClassSummary[];
 }
 
 export interface RuleSummary {
@@ -72,9 +72,9 @@ export interface RuleSummary {
 /** A rule group of the rule list. With All classes, `cls` says whose it is (the list puts a heading per class). */
 export interface RuleGroup {
   id: string; kind: RuleKind; label: string; collapsed: boolean; rules: RuleSummary[]; approved: number;
-  not_started?: number; cls?: "course" | "learningprogram";
+  not_started?: number; cls?: ClassSlug;
 }
-export interface RulesResponse { extraction: string; ruleset_version: number; groups: RuleGroup[]; cls?: "course" | "learningprogram" }
+export interface RulesResponse { extraction: string; ruleset_version: number; groups: RuleGroup[]; cls?: ClassSlug }
 
 export interface RuleDetail extends RuleSummary {
   definition: Record<string, unknown>; what: string; how: string; why: string;
@@ -175,7 +175,7 @@ export interface UnclassifiedPage { page_stem: string; url: string; title: strin
 /** A record in the Records list: its External Identifier, its name, on how many pages its values are. */
 export interface CourseHit {
   record_external_identifier: string; occurrences: number; line: string | null; name?: string | null; pages?: number;
-  annotated?: boolean; cls?: "course" | "learningprogram";
+  annotated?: boolean; cls?: ClassSlug;
 }
 /** Where a record's External Identifier came from (the Rules tab's record-key card). */
 export interface KeySource {

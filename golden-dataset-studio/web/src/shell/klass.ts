@@ -25,8 +25,9 @@ export function apiClass(): ClassSlug {
   return (r.tab === "rules" && classOfRule(r.id)) || "course";
 }
 
-/** What a class's records are called: Course's courses, LearningProgram's programs. */
-export const NOUN: Record<ClassSlug, [string, string]> = { course: ["course", "courses"], learningprogram: ["program", "programs"] };
+/** What a class's records are called: Course's courses, LearningProgram's programs, Credential's credentials. */
+export const NOUN: Record<ClassSlug, [string, string]> = { course: ["course", "courses"], learningprogram: ["program", "programs"],
+  credential: ["credential", "credentials"] };
 export const recordNoun = (cls: ClassSlug = apiClass()) => NOUN[cls];
 
 /** `f()`'s API calls are for `cls` (their paths are built before the first await). */

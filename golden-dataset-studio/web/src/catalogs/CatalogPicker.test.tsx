@@ -19,6 +19,8 @@ const TIERS = Object.fromEntries(COLS.map((c, i) => [c, i < 8 ? "required" : c =
 const LP_SUM: CatalogsSummary = { basis: "human", cls: "learningprogram", columns: ["identifier", "name", "Learning Type"],
   labels: { identifier: "identifier", name: "name", "Learning Type": "Learning Type" }, required: ["identifier", "name"],
   tiers: { identifier: "required", name: "required", "Learning Type": "phase1" }, properties: 3, catalogs: {} };
+const CRED_SUM: CatalogsSummary = { basis: "human", cls: "credential", columns: ["identifier", "name", "@type"],
+  labels: {}, required: [], tiers: { identifier: "required", name: "required", "@type": "required" }, properties: 3, catalogs: {} };
 const summary = (basis: ScoreBasis): CatalogsSummary => ({ basis, columns: COLS, labels: LABELS, required: REQUIRED, properties: COLS.length,
   tiers: TIERS,
   catalogs: { avc: {
@@ -37,7 +39,7 @@ const summary = (basis: ScoreBasis): CatalogsSummary => ({ basis, columns: COLS,
 const calls: string[] = [];
 vi.mock("../api/client", () => ({ api: {
   catalogs: () => Promise.resolve(CARDS),
-  catalogsSummary: (b: ScoreBasis, cls?: string) => { calls.push(`${b}:${cls}`); return Promise.resolve(cls === "learningprogram" ? LP_SUM : summary(b)); },
+  catalogsSummary: (b: ScoreBasis, cls?: string) => { calls.push(`${b}:${cls}`); return Promise.resolve(cls === "learningprogram" ? LP_SUM : cls === "credential" ? CRED_SUM : summary(b)); },
   scoreHistory: () => new Promise(() => {}), propertyStatuses: () => Promise.resolve({}),
 } }));
 import CatalogPicker from "./CatalogPicker";
@@ -102,18 +104,19 @@ describe("the catalogs table", () => {
   it("puts the ticked classes' columns side by side under a heading each; a catalog without a class's rules says so", async () => {
     await render();
     expect([...host.querySelectorAll("tr.cls-row th[data-class]")].map((t) => t.textContent)).toEqual([
-      "Course8 required, 2 more in Phase 1, 1 in Phase 2", "LearningProgram2 required, 1 more in Phase 1, 0 in Phase 2"]);
+      "Course8 required, 2 more in Phase 1, 1 in Phase 2", "LearningProgram2 required, 1 more in Phase 1, 0 in Phase 2",
+      "Credential3 required, 0 more in Phase 1, 0 in Phase 2"]);
     const avc = rows()[0];
     expect(avc.querySelector("td.nosrc")!.textContent).toBe("No LearningProgram rules yet");
     expect(avc.querySelector("td.nosrc")!.getAttribute("colspan")).toBe("3");
     // the Classes menu: what each class has, and unticking one drops its columns
     await act(async () => host.querySelector<HTMLButtonElement>("[data-testid=classes-menu]")!.click());
     expect([...host.querySelectorAll(".hm-pop .hm-opt")].map((o) => o.textContent)).toEqual([
-      "Course11 properties, 1 catalog", "LearningProgram3 properties, 0 catalogs"]);
+      "Course11 properties, 1 catalog", "LearningProgram3 properties, 0 catalogs", "Credential3 properties, 0 catalogs"]);
     expect(host.querySelector(".hm-foot")!.textContent).toBe("Columns for each ticked class, side by side");
     await act(async () => host.querySelectorAll<HTMLInputElement>(".hm-pop input")[1].click());
-    expect(location.hash).toBe("#/?cls=course");
-    expect(calls.sort()).toEqual(["human:course", "human:learningprogram"]);
+    expect(location.hash).toBe("#/?cls=course%2Ccredential");
+    expect(calls.sort()).toEqual(["human:course", "human:credential", "human:learningprogram"]);
   });
 
   it("names a catalog that isn't a source of a class", async () => {

@@ -521,7 +521,19 @@ def _value_of(definition: dict, raw: str) -> str:
     value = apply_transforms(raw, definition.get("transforms", []))
     if "map" in definition:
         value = definition["map"].get(value, "")
+    if "classify" in definition:
+        value = classify(definition["classify"], value)
     return value
+
+
+def classify(table: list[dict], text: str) -> str:
+    """A vocabulary value picked from text: the first row whose `pattern` is found in it, most specific row first
+    (`{"pattern": "\\bB\\.A\\.", "value": "ceterms:BachelorOfArtsDegree"}`; `"case": "i"` ignores case). No row
+    found: "" (nothing found, so the record shows up as blank). Credential Type reads the credential's name this way."""
+    for row in table:
+        if re.search(row["pattern"], text, re.IGNORECASE if row.get("case") == "i" else 0):
+            return row["value"]
+    return ""
 
 
 def apply_transforms(value: str, transforms: list[str]) -> str:

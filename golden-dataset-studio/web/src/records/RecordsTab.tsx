@@ -11,6 +11,7 @@ import type { CourseHitX } from "../rules/api";
 import { addCapture, canConfirm, isSettled, shortTitle } from "../rules/logic";
 import { Controls, Expansion, HistoryLine } from "../rules/parts";
 import { statusWords } from "../rules/claims";
+import { storedAs } from "../rules/credentialTypes";
 import "../rules/rules.css";
 import { Ico } from "../shell/icons";
 import { go, href, type ClassSlug } from "../shell/router";
@@ -168,7 +169,7 @@ function ValueBox({ v, on }: { v: CardValue; on: boolean }) {
       {on && <span className="valbox-k">Value</span>}
       {v.items
         ? v.items.map((it) => <div key={it.value_index} className="item-line">{it.value}</div>)  // a list: one line per item
-        : <div className="tx">{statusWords(v.status, v.value)}</div>}
+        : <div className="tx" title={storedAs(v.value) || undefined}>{statusWords(v.status, v.value)}</div>}
     </div>
   );
 }

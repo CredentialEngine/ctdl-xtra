@@ -1,12 +1,13 @@
 // sme-fixes §5 and §6: what a row's value says when the rule found none, the "Why wrong?" flags, and the
 // list-of-objects helpers (Estimated Duration). Kept out of logic.ts so the Rules and Records tabs share it.
 import type { CapturedSelection } from "../pagepane";
+import { readable } from "./credentialTypes";
 import type { EventBrief, NewEvent, ObjectField, RowItem } from "../api/types";
 
 /** A rule ends one of three ways on a course (§6): a value; its claim "not on the page" (`absent`); or nothing found,
  * which claims nothing. A property with no rule yet says so. */
 export function statusWords(status: string, value: string | null): string {
-  if (status === "found") return value ?? "";
+  if (status === "found") return readable(value ?? "");
   if (status === "absent") return "Not on the page (rule's claim)";
   if (status === "none") return "no rule yet";
   return "Nothing found · the rule made no claim; check the page";

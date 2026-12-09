@@ -1,5 +1,5 @@
 // Hash routes: #/ (catalog picker) · #/c/<catalog>/<class>/<tab>/<id>?<params> (LearningProgram spec, item 11)
-// <class> is a class slug (course, learningprogram) or `all` (All classes).
+// <class> is a class slug (course, learningprogram, credential) or `all` (All classes).
 // Examples: #/c/avc/course/rules/course-description?row=<occurrence_key> · #/c/avc/course/records/GEOG222
 //           #/c/avc/course/compare?a=1&b=2&rule=course-description · #/c/wvu/all/datasets
 // A link from before classes (#/c/avc/rules/…) isn't kept: it opens the catalog's Course rules. The old Prompt tab
@@ -14,10 +14,11 @@ export const TAB_LABEL: Record<Tab, string> = { rules: "Rules", records: "Record
 const RENAMED: Record<string, Tab> = { publish: "datasets", golden: "datasets" };
 
 /** A CTDL class (its slug), or `all`: the class menu's choice, which every tab to its right follows. */
-export type ClassSlug = "course" | "learningprogram";
+export type ClassSlug = "course" | "learningprogram" | "credential";
 export type ClassSel = ClassSlug | "all";
-export const CLASS_SLUGS: ClassSlug[] = ["course", "learningprogram"];
-export const CLASS_NAME: Record<ClassSel, string> = { course: "Course", learningprogram: "LearningProgram", all: "All classes" };
+export const CLASS_SLUGS: ClassSlug[] = ["course", "learningprogram", "credential"];
+export const CLASS_NAME: Record<ClassSel, string> = { course: "Course", learningprogram: "LearningProgram", credential: "Credential",
+  all: "All classes" };
 
 export interface Route { catalog: string | null; cls: ClassSel; tab: Tab; id: string | null; params: URLSearchParams }
 
