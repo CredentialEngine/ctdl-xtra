@@ -1,0 +1,58 @@
+// Credential Type's values are CTDL class ids (ceterms:BachelorOfArtsDegree); the Studio shows each by its CTDL label.
+// From the CTDL schema's rdfs:label of the 48 ceterms:Credential subclasses (properties/credential.csv's vocabulary).
+export const CREDENTIAL_TYPE_LABELS: Record<string, string> = {
+  "ceterms:AcademicCertificate": "Academic Certificate",
+  "ceterms:ApprenticeshipCertificate": "Apprentice Certificate",
+  "ceterms:AssociateDegree": "Associate Degree",
+  "ceterms:AssociateOfAppliedArtsDegree": "Associate of Applied Arts Degree",
+  "ceterms:AssociateOfAppliedScienceDegree": "Associate of Applied Science Degree",
+  "ceterms:AssociateOfArtsDegree": "Associate of Arts Degree",
+  "ceterms:AssociateOfScienceDegree": "Associate of Science Degree",
+  "ceterms:BachelorDegree": "Bachelor's Degree",
+  "ceterms:BachelorOfArtsDegree": "Bachelor of Arts Degree",
+  "ceterms:BachelorOfScienceDegree": "Bachelor of Science Degree",
+  "ceterms:Badge": "Badge",
+  "ceterms:BasicTechnicalCertificate": "Basic Technical Certificate",
+  "ceterms:Certificate": "Certificate",
+  "ceterms:CertificateOfCompletion": "Certificate of Completion",
+  "ceterms:CertificateOfParticipation": "Certificate of Participation",
+  "ceterms:Certification": "Certification",
+  "ceterms:Degree": "Degree",
+  "ceterms:DigitalBadge": "Digital Badge",
+  "ceterms:Diploma": "Diploma",
+  "ceterms:DoctoralDegree": "Doctoral Degree",
+  "ceterms:GeneralEducationDevelopment": "General Education Development (GED)",
+  "ceterms:GeneralEducationLevel1Certificate": "General Education Level 1 Certificate",
+  "ceterms:GeneralEducationLevel2Certificate": "General Education Level 2 Certificate",
+  "ceterms:HigherEducationLevel1Certificate": "Higher Education Level 1 Certificate",
+  "ceterms:HigherEducationLevel2Certificate": "Higher Education Level 2 Certificate",
+  "ceterms:JourneymanCertificate": "Journeyman Certificate",
+  "ceterms:License": "License",
+  "ceterms:MasterCertificate": "Master Trade Certificate",
+  "ceterms:MasterDegree": "Master's Degree",
+  "ceterms:MasterOfArtsDegree": "Master of Arts Degree",
+  "ceterms:MasterOfScienceDegree": "Master of Science Degree",
+  "ceterms:MicroCredential": "Micro-Credential",
+  "ceterms:OpenBadge": "Open Badge",
+  "ceterms:PostBaccalaureateCertificate": "Post-Baccalaureate Certificate",
+  "ceterms:PostMasterCertificate": "Post-Master Certificate",
+  "ceterms:PreApprenticeshipCertificate": "Pre-Apprenticeship Certificate",
+  "ceterms:ProfessionalCertificate": "Professional Certificate",
+  "ceterms:ProfessionalDoctorate": "Professional Doctorate",
+  "ceterms:ProficiencyCertificate": "Proficiency Certificate",
+  "ceterms:QualityAssuranceCredential": "Quality Assurance Credential",
+  "ceterms:ResearchDoctorate": "Research Doctorate",
+  "ceterms:SecondaryEducationCertificate": "Secondary Education Certificate",
+  "ceterms:SecondarySchoolDiploma": "Secondary School Diploma",
+  "ceterms:SpecialistDegree": "Specialist Degree",
+  "ceterms:TechnicalLevel1Certificate": "Technical Level 1 Certificate",
+  "ceterms:TechnicalLevel2Certificate": "Technical Level 2 Certificate",
+  "ceterms:TechnicalLevel3Certificate": "Technical Level 3 Certificate",
+  "ceterms:WorkBasedLearningCertificate": "Work-Based Learning Certificate",
+};
+
+/** A value as people read it: a Credential Type's label, else the value itself. */
+export const readable = (value: string): string => CREDENTIAL_TYPE_LABELS[value] ?? value;
+
+/** The stored id behind a readable value, for a tooltip ("" when the value shows as stored). */
+export const storedAs = (value: string | null): string => (value && CREDENTIAL_TYPE_LABELS[value] ? `Stored as ${value}` : "");

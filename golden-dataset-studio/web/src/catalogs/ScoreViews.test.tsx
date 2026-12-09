@@ -36,6 +36,8 @@ const COURSE: ScoreHistory = {
 const LP: ScoreHistory = { cls: "learningprogram", target: 0.9, catalogs: ["wvu-x"],
   properties: [{ column: "name", label: "name", term: "ceterms:name", tier: "required" }],
   history: { "wvu-x": { name: [line("2026-11-24T08:00:00Z", "sc-1", "new-output", "w1", n(3, 3, 4), n(30, 30, 40))] } } };
+// A class with rules but nothing scored yet (Credential, the day it arrives).
+const NONE: ScoreHistory = { cls: "credential", target: 0.9, catalogs: [], properties: [], history: {} };
 const REVIEW: PropertyReview = { cls: "course", column: "name", threads: {},
   status: { status: "needs review", by: "Jared Diener", role: "sme", at: "2026-11-18T10:00:00Z", history: [] },
   findings: [
@@ -49,7 +51,7 @@ const REVIEW: PropertyReview = { cls: "course", column: "name", threads: {},
 const setStatus = vi.fn(() => Promise.resolve({}));
 const saveFinding = vi.fn(() => Promise.resolve({}));
 vi.mock("../api/client", () => ({ api: {
-  scoreHistory: (cls: string) => Promise.resolve(cls === "course" ? COURSE : LP),
+  scoreHistory: (cls: string) => Promise.resolve(cls === "course" ? COURSE : cls === "learningprogram" ? LP : NONE),
   propertyStatuses: (cls: string) => Promise.resolve(cls === "course" ? { name: { status: "done", by: "Jared Diener", at: "" },
     codedNotation: { status: "needs review", by: "Eric Riddoch", at: "" } } : {}),
   propertyReview: () => Promise.resolve(REVIEW), catalogs: () => Promise.resolve([{ short: "avc", name: "AVC" }]),
@@ -92,7 +94,7 @@ describe("the xtra score view", () => {
   it("all catalogs, all properties: a table per class, a row per catalog and All, Golden and Silver lines", async () => {
     await show("#/?v=score");
     expect(host.querySelector(".sv")!.getAttribute("data-scope")).toBe("all");
-    expect([...host.querySelectorAll(".sv-h h2")].map((h) => h.textContent)).toEqual(["Course", "LearningProgram"]);
+    expect([...host.querySelectorAll(".sv-h h2")].map((h) => h.textContent)).toEqual(["Course", "LearningProgram"]);  // Credential: nothing scored yet
     expect(heads("course")).toEqual(["AVC", "WVU", "All"]);
     expect(cells("course", "avc-x", "td.sv-tr")).toEqual(["Golden", "Silver"]);
     expect(cells("course", "avc-x", "td.sv-ex")).toEqual(["100.0%", "93.5%"]);      // 20 of 20; 187 of 200

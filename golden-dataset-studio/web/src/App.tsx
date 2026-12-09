@@ -129,7 +129,7 @@ function EmptyClass({ catalog }: { catalog: CatalogDetail }) {
 function CompareOneClass() {
   return (
     <div className="empty-class" data-testid="compare-one-class"><h2>Compare one class at a time</h2>
-      <p className="muted">Ruleset versions belong to a class. Pick Course or LearningProgram in the class menu above.</p></div>);
+      <p className="muted">Ruleset versions belong to a class. Pick a class in the class menu above.</p></div>);
 }
 
 function useOpenCatalog(route: Route, signedIn: boolean) {

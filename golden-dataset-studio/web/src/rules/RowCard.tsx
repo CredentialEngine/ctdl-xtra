@@ -8,6 +8,7 @@ import type { RuleKind } from "../api/types";
 import { ReviewLine } from "./AnnotatedBy";
 import type { RowX } from "./api";
 import { statusWords } from "./claims";
+import { storedAs } from "./credentialTypes";
 import { isSettled, type Draft, type HistItem } from "./logic";
 import { KeyCode } from "./KeyCode";
 import { Controls, HistoryLine, Value } from "./parts";
@@ -91,7 +92,7 @@ function RowBody({ p }: { p: CardProps }) {
 function ValueBox({ row: r, on, label }: { row: RowX; on: boolean; label: string | null }) {
   const val = statusWords(r.status, r.value);
   return (
-    <div className={`valbox${on ? " on" : ""}${r.status === "found" ? "" : " empty"}${r.status === "absent" ? " claim" : ""}`}>
+    <div title={storedAs(r.value) || undefined} className={`valbox${on ? " on" : ""}${r.status === "found" ? "" : " empty"}${r.status === "absent" ? " claim" : ""}`}>
       {on && <span className="valbox-k">{label}</span>}
       {on
         // an open row: the whole value, its paragraphs kept (as the Records tab shows a property)

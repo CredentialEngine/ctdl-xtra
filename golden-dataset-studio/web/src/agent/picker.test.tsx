@@ -101,7 +101,7 @@ describe("Run with Claude? (the rule picker)", () => {
   it("ticks the rules that need work, lists the rest unticked, and says where the run will stand", async () => {
     await dialog();
     expect(document.querySelector(".run-ask p")!.textContent).toBe(
-      "Tick the rules you want improved. Claude may also make small changes to other Course rules when that helps, and every check covers all 44 of them. LearningProgram rules stay as they are.");
+      "Tick the rules you want improved. Claude may also make small changes to other Course rules when that helps, and every check covers all 44 of them. LearningProgram and Credential rules stay as they are.");
     expect([...document.querySelectorAll(".run-pick-list .panel-title")].map((t) => t.textContent)).toEqual(["Need work", "Nothing open"]);
     expect(boxes().map((b) => [b.getAttribute("aria-label"), b.checked])).toEqual([
       ["Description", true], ["Credit Value", true], ["Subject Webpage", false], ["Coded Notation", false]]);

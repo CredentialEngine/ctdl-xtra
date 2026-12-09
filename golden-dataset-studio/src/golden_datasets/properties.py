@@ -48,7 +48,7 @@ TIERS = (("required", "Required"), ("phase1", "Phase 1"), ("phase2", "Phase 2"))
 #: so the same property has the same id in each (`learningprogram-external-id`). Other ids come from the path.
 KEPT_IDS = {"ceterms:codedNotation": "code", "ceterms:identifier": "external-id", "ceterms:name": "name",
             "ceterms:description": "description", "ceterms:subjectWebpage": "subject-webpage",
-            "ceterms:lifeCycleStatusType": "lifecycle", "ceterms:inLanguage": "language"}
+            "ceterms:lifeCycleStatusType": "lifecycle", "ceterms:inLanguage": "language", "@type": "type"}
 #: Names the sheet's column D doesn't give yet (phase1-followups spec §2.1): drop an entry once column D says it.
 LABELS = {"ceterms:creditValue>schema:value": "Credit Unit Value"}
 #: Rows the sheet writes in a way sync doesn't take as written (§4.1).
@@ -62,7 +62,9 @@ HEADERS = {"status": "xTRA Status", "profile": "Subclass", "label": "CTDL Proper
            "shorthand": "CTDL Shorthand URI", "cli": "CLI Extraction Label", "definition": "Definition",
            "vocabulary": "Controlled Vocabulary", "multiple": "Multiple Values", "sample": "Sample",
            "required": "Required"}
-_PATH = re.compile(r"[a-z]+:[A-Za-z]+(>[a-z]+:[A-Za-z]+)*")
+#: A CTDL path, or `@type`: Credential Type, the sheet's pseudo-property that picks the CTDL subclass
+#: (`ceterms:BachelorOfArtsDegree`), is the node's JSON-LD type.
+_PATH = re.compile(r"[a-z]+:[A-Za-z]+(>[a-z]+:[A-Za-z]+)*|@type")
 
 _NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 _REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -215,7 +217,7 @@ def from_sheet(rows: list[list[str]], cls: CtdlClass | str) -> tuple[list[dict],
     _correct_child_paths(got, warnings)
     _reject_repeats([g["path"] for g in got], "the sheet has {} twice")
     multiple_of = _multiple_of(got, warnings)
-    out = [learning_type(c)] + [_property_row(g, got, multiple_of, c, sheet_required) for g in got]
+    out = [learning_type(c)] * c.learning_type + [_property_row(g, got, multiple_of, c, sheet_required) for g in got]
     _reject_repeats([r["label"] for r in out], "two properties would be named {!r}")
     return out, warnings
 

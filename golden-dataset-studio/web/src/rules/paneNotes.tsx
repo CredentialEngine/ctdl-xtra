@@ -1,5 +1,6 @@
 // The line above the page pane: a legend while something is being selected on the page (an answer, a missing item, an
 // object's field, a missed course or page) or for a locator's boxes; otherwise a banner saying what the page shows.
+import { recordNoun } from "../shell/klass";
 import type { ReactNode } from "react";
 import type { RuleDetail } from "../api/types";
 import { Ico } from "../shell/icons";
@@ -53,21 +54,21 @@ function answerLegend({ draft, kind, onRowPage }: RulesTabState, what: ReactNode
 }
 
 function missedLegend({ missed, kind }: RulesTabState): ReactNode | undefined {
-  if (missed && kind === "locator") return <>{LOCATOR_LEGEND}<span className="adding">Adding a missed course…</span></>;
+  if (missed && kind === "locator") return <>{LOCATOR_LEGEND}<span className="adding">Adding a missed {recordNoun()[0]}…</span></>;
   if (missed && kind === "page") return <><Ico name="highlight" /><span><b>Add a missed page</b> · find the page below; it opens here so you can check it.</span></>;
   return undefined;
 }
 
 function kindLegend(t: RulesTabState): ReactNode | undefined {
-  return t.kind === "locator" ? <>{LOCATOR_LEGEND}<AddMissedButton label="Add a course this rule missed" onClick={t.startMissed} /></> : undefined;
+  return t.kind === "locator" ? <>{LOCATOR_LEGEND}<AddMissedButton label={`Add a ${recordNoun()[0]} this rule missed`} onClick={t.startMissed} /></> : undefined;
 }
 
 function rowBanner(t: RulesTabState, row: RowX, what: ReactNode): ReactNode {
   if (t.kind === "page") {
-    return <><span className="gds-num">1</span><span className="grow">{what} — the courses found on this page are outlined.</span>
+    return <><span className="gds-num">1</span><span className="grow">{what} — the {recordNoun()[1]} found on this page are outlined.</span>
       <AddMissedButton label="Add a page this rule missed" onClick={t.startMissed} /></>;
   }
-  if (t.active !== row.page_stem) return <span className="grow">{what} — another page this course is on. The value is highlighted on tab 1.</span>;
+  if (t.active !== row.page_stem) return <span className="grow">{what} — another page this {recordNoun()[0]} is on. The value is highlighted on tab 1.</span>;
   return <><span className="gds-num">1</span><span className="grow">{what} — {foundWords(t, row)}
     {" "}<span className="answer-hint" data-testid="answer-hint">{answerHint(t, row)}</span></span></>;
 }

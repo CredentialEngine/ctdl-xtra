@@ -40,15 +40,17 @@ router = APIRouter(prefix="/api")
 
 PAGE_RULE_TITLES = {"course-page": "Course pages", "program-page": "Program pages",
                     "program-page-with-courses": "Program pages that list courses",
-                    "learningprogram-page": "Program pages"}
+                    "learningprogram-page": "Program pages", "credential-page": "Credential pages"}
 PLAIN_SUBTITLES = {"course-page": "Which pages are a single course's own page",
                    "program-page": "Which pages describe a degree or certificate",
                    "program-page-with-courses": "Which program pages name courses in their requirements",
-                   "learningprogram-page": "Pages with a program: degree, minor, certificate"}
+                   "learningprogram-page": "Pages with a program: degree, minor, certificate",
+                   "credential-page": "Pages that name a credential: degree, certificate, badge, license"}
 #: Record locators listed first, in this order (their titles come from their definitions: `locator_title`).
 KNOWN_LOCATORS = ("locator-course-page", "locator-program-requirement")
 #: What a class's records are called (the class menu's counts).
-RECORD_NOUN = {"course": ("course", "courses"), "learningprogram": ("program", "programs")}
+RECORD_NOUN = {"course": ("course", "courses"), "learningprogram": ("program", "programs"),
+               "credential": ("credential", "credentials")}
 #: The rule list's groups after Page rules and Record locators: the class's three tiers (LearningProgram spec,
 #: approved item 13; Phase 2 starts shut), then rules on another record locator. `collapsed` ones start shut.
 PROPERTY_GROUPS = (("required", "Required", False), ("phase1", "Phase 1", False), ("phase2", "Phase 2", True),
