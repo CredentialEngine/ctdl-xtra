@@ -10,6 +10,7 @@ import {
   countParentNodesOfCrawlSteps,
   createExtractionLogSafe,
   createStepAndPages,
+  extractionExists,
   findPageForJob,
   updatePage,
 } from "../data/extractions";
@@ -55,6 +56,9 @@ function getExtractionFailureReason(err: unknown): FetchFailureReason {
 
 export default createProcessor<ExtractDataJob, ExtractDataProgress>(
   async function extractData(job) {
+    if (!(await extractionExists(job.data.extractionId))) {
+      return;
+    }
     try {
       let crawlPage = await findPageForJob(job.data.crawlPageId);
 
@@ -186,6 +190,9 @@ export default createProcessor<ExtractDataJob, ExtractDataProgress>(
           .catch((err) => logger.error(err));
       }
     } catch (err) {
+      if (!(await extractionExists(job.data.extractionId))) {
+        return;
+      }
       const errStr = await createExtractionLogSafe(
         job.data.extractionId,
         "Extraction failed for",
