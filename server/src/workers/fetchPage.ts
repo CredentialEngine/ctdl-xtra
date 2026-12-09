@@ -39,11 +39,13 @@ import {
   storeScreenshot,
 } from "../data/schema";
 import { BrowserFetchError, fetchBrowserPage, simplifiedMarkdown } from "../extraction/browser";
+import { discoverDynamicLinks } from "../extraction/dynamicLinkDiscovery";
+import { PermanentError, RecipeConfigurationError } from "../extraction/permanentError";
+import { SelectorError } from "../extraction/selectorError";
 import {
   resolveCrawlPageBaseUrl,
   resolveCrawlPageUrl,
 } from "../extraction/crawlPageUrl";
-import { discoverDynamicLinks } from "../extraction/dynamicLinkDiscovery";
 import { detectPageCount } from "../extraction/llm/detectPageCount";
 import { createUrlExtractor } from "../extraction/llm/detectUrlRegexp";
 import { findRule, isUrlAllowedForRule } from "../extraction/robotsParser";
@@ -58,7 +60,7 @@ export const constructPaginatedUrls = (
 ) => {
   const urlPattern = configuration.urlPattern.trim();
   if (!urlPattern) {
-    throw new Error("Pagination URL pattern cannot be empty");
+    throw new RecipeConfigurationError("Pagination URL pattern cannot be empty");
   }
 
   const urls = [];
@@ -67,7 +69,7 @@ export const constructPaginatedUrls = (
     return [];
   } else if (configuration.urlPatternType == "page_num") {
     if (!urlPattern.includes("{page_num}")) {
-      throw new Error(
+      throw new RecipeConfigurationError(
         `Pagination URL pattern must include {page_num}: ${urlPattern}`
       );
     }
@@ -79,7 +81,7 @@ export const constructPaginatedUrls = (
     }
     return urls;
   } else {
-    throw new Error("Unknown pagination pattern type");
+    throw new RecipeConfigurationError("Unknown pagination pattern type");
   }
 };
 
@@ -132,7 +134,7 @@ async function enqueuePages(
   const totalPages =
     pageCount?.totalPages ?? configuration.pagination!.totalPages;
   if (!Number.isFinite(totalPages) || totalPages < 1) {
-    throw new Error("Couldn't determine page count for paginated page");
+    throw new RecipeConfigurationError("Couldn't determine page count for paginated page");
   }
   if (!pageCount) {
     logger.info(
@@ -274,13 +276,54 @@ const processNextStep = async (
   }
 
   if (!configuration.links) {
-    throw new Error(
+    throw new RecipeConfigurationError(
       "Don't know what to do - no links and no matching page type"
     );
   }
 
   await processLinks(configuration, datasetId, crawlPage, delayOptions);
 };
+
+interface ClassifiedError {
+  failureReason: FetchFailureReason;
+  /** Permanent failures (4xx, selector errors) should not be retried by BullMQ. */
+  isPermanent: boolean;
+}
+
+function classifyFetchError(err: unknown): ClassifiedError {
+  if (err instanceof BrowserFetchError) {
+    const is4xx = err.status >= 400 && err.status < 500 && !isProxyError(err);
+    return {
+      failureReason: { responseStatus: err.status, reason: err.uiMessage() },
+      isPermanent: is4xx,
+    };
+  }
+
+  if (err instanceof SelectorError) {
+    return {
+      failureReason: {
+        reason: err.message,
+        selectorType: err.selectorType,
+        selector: err.selector,
+      },
+      isPermanent: true,
+    };
+  }
+
+  if (err instanceof PermanentError) {
+    return {
+      failureReason: { reason: err.message },
+      isPermanent: true,
+    };
+  }
+
+  const reason =
+    err instanceof Error
+      ? err.message || `Generic failure: ${err.constructor.name}`
+      : `Unknown error: ${String(err)}`;
+
+  return { failureReason: { reason }, isPermanent: false };
+}
 
 export const performJob = async (
   job: JobWithProgress<FetchPageJob, FetchPageProgress>,
@@ -319,15 +362,30 @@ export const performJob = async (
     if (!page.content) {
       throw new Error(`Could not fetch URL ${crawlPage.url}`);
     }
+
+    // Store raw HTML and screenshot before any selector-based processing so the
+    // content is available for debugging even when a CSS selector fails.
     crawlPage.screenshot = await storeScreenshot(
       crawlPage.extractionId,
       crawlPage.crawlStepId,
       crawlPage.id,
       page.screenshot
     );
+    crawlPage.content = await storeContent(
+      crawlPage.extractionId,
+      crawlPage.crawlStepId,
+      crawlPage.id,
+      page.content,
+      "" // markdownContent placeholder; updated below if selector succeeds
+    );
+    await updatePage(crawlPage.id, {
+      content: crawlPage.content,
+      screenshot: crawlPage.screenshot,
+    });
 
     const contentSelector = configuration.contentSelector;
     const markdownContent = await simplifiedMarkdown(page.content, contentSelector);
+    // Re-store with the actual markdown content now that the selector succeeded.
     crawlPage.content = await storeContent(
       crawlPage.extractionId,
       crawlPage.crawlStepId,
@@ -335,47 +393,26 @@ export const performJob = async (
       page.content,
       markdownContent
     );
-    await updatePage(crawlPage.id, {
-      content: crawlPage.content,
-      screenshot: crawlPage.screenshot,
-    });
+    await updatePage(crawlPage.id, { content: crawlPage.content });
     await processNextStep(job.data.datasetId, crawlPage, delayOptions);
     await updatePage(crawlPage.id, {
       status: PageStatus.DOWNLOADED,
     });
   } catch (err) {
-    let failureReason: FetchFailureReason | undefined;
-    let isClientError = false; // non-proxy 4xx errors are permanent and shouldn't be retried
-
-    if (err instanceof BrowserFetchError) {
-      failureReason = {
-        responseStatus: err.status,
-        reason: err.uiMessage(),
-      };
-      // 4xx errors are client errors (permanent failures) unless classified as proxy-related.
-      isClientError = err.status >= 400 && err.status < 500 && !isProxyError(err);
-    } else {
-      failureReason = {
-        reason:
-          err instanceof Error
-            ? err.message || `Generic failure: ${err.constructor.name}`
-            : `Unknown error: ${String(err)}`,
-      };
-    }
+    const { failureReason, isPermanent } = classifyFetchError(err);
 
     await updatePage(crawlPage.id, {
       status: PageStatus.ERROR,
       fetchFailureReason: failureReason,
     });
-    // For 4xx client errors (like 404), don't throw - mark as failed and return successfully
-    // This prevents BullMQ from retrying permanent failures
-    // For 5xx server errors and other errors, throw so BullMQ can retry
-    if (isClientError) {
+
+    // Permanent failures (4xx client errors, CSS selector errors) complete without
+    // re-throwing so BullMQ doesn't retry them. Transient errors re-throw for retry.
+    if (isPermanent) {
       logger.info(
-        `Page ${crawlPage.url} failed with client error ${(err as BrowserFetchError).status}; marking as failed without retry`
+        `Page ${crawlPage.url} failed permanently (${failureReason.reason}); marking as failed without retry`
       );
-      logger.info(`Returning successfully from performJob for ${crawlPage.url} - should not retry`);
-      return; // Don't throw - job completes successfully, page is marked as failed
+      return;
     }
 
     logger.info(`Throwing error for ${crawlPage.url} - BullMQ will retry`);
