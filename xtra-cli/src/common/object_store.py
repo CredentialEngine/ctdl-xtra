@@ -50,6 +50,26 @@ class ObjectStore:
         body = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
         return self.put_text(key, body, "application/json")
 
+    def put_many_json(self, payloads: dict[str, object]) -> None:
+        """Several objects in one writer batch, which Azure uploads in
+        parallel."""
+        if not payloads:
+            return
+        errors: list[str] = []
+        self.writer.upload_batch(
+            key_contents={
+                key: json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+                for key, payload in payloads.items()
+            },
+            content_type="application/json",
+            errors=errors,
+        )
+        if errors:
+            raise RuntimeError(
+                f"{len(errors)} of {len(payloads)} objects could not be "
+                f"written, first {errors[0]}"
+            )
+
     def put_new_bytes(
         self,
         key: str,
@@ -90,8 +110,30 @@ class ObjectStore:
 
     def get_many(self, keys: list[str]) -> list[bytes]:
         """Several objects in one provider batch, in the order asked for."""
+        contents, errors = self._load_many(keys)
+        missing = [
+            key
+            for key, content in zip(keys, contents, strict=True)
+            if content is None
+        ]
+        if missing:
+            detail = f" ({errors[0]})" if errors else ""
+            raise FileNotFoundError(
+                f"{len(missing)} of {len(keys)} objects could not be read, "
+                f"first {missing[0]}{detail}"
+            )
+        return [content for content in contents if content is not None]
+
+    def get_found(self, keys: list[str]) -> list[bytes | None]:
+        """Like get_many, with None for each object that could not be read
+        in place of raising."""
+        return self._load_many(keys)[0]
+
+    def _load_many(
+        self, keys: list[str]
+    ) -> tuple[list[bytes | None], list[str]]:
         if not keys:
-            return []
+            return [], []
         errors: list[str] = []
         load_key = {key: self._load_key(key) for key in keys}
         found = {
@@ -109,23 +151,13 @@ class ObjectStore:
         if retry:
             for row in self.provider.load_batch(keys=retry, errors=errors):
                 found[row.key] = row.content
-        contents: list[bytes] = []
-        missing: list[str] = []
+        contents: list[bytes | None] = []
         for key in keys:
             content = found.get(load_key[key], found.get(key))
-            if content is None:
-                missing.append(key)
-            elif isinstance(content, bytes):
-                contents.append(content)
-            else:
-                contents.append(content.encode("utf-8"))
-        if missing:
-            detail = f" ({errors[0]})" if errors else ""
-            raise FileNotFoundError(
-                f"{len(missing)} of {len(keys)} objects could not be read, "
-                f"first {missing[0]}{detail}"
-            )
-        return contents
+            if isinstance(content, str):
+                content = content.encode("utf-8")
+            contents.append(content)
+        return contents, errors
 
     def delete(self, keys: list[str]) -> None:
         errors: list[str] = []
@@ -164,6 +196,14 @@ class ObjectStore:
                 continue
             out.append(rel)
         return sorted(out)
+
+    def list_folders(self, under: str) -> list[str]:
+        """The folders directly under `under`, by name, without listing
+        the files inside them."""
+        needle = under.strip("/")
+        prefix = getattr(self.provider, "prefix_path", "") or ""
+        start = self._load_key(needle) if needle else prefix
+        return sorted(self.provider.iter_folders(under=start))
 
     def describe_location(self) -> str:
         return self.writer.describe_location()

@@ -442,7 +442,7 @@ def add_score_command(sub) -> None:
     add_score_target_args(p)
     p.add_argument("--output", default=None, metavar="PATH|ID",
                    help="the extract output: a copy's id (extract-outputs/<id>), or a folder xtra extracted into "
-                        "(extraction_report/, or an older records/) (default: the latest in "
+                        "(its newest extractions/<run>/, or an older records/) (default: the latest in "
                         "$GOLDEN_DATASETS_XTRA_SOURCE, copied when new)")
     p.add_argument("--by", default=os.environ.get("GOLDEN_DATASETS_AUTHOR", "golden-datasets score"))
     _class_args(p)

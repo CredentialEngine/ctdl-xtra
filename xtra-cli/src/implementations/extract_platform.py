@@ -27,6 +27,19 @@ COURSE_BLOCK_SELECTORS: dict[str, str] = {
     PLATFORM_CURRIQUNET: ".course-summary-wrapper",
 }
 
+# Where each platform prints a course's credits, in the order to try them:
+# CourseLeaf "3 Credit hours" / "2 Credits", eLumen "3.0 Units" under the
+# title, CurriQunet "(3.0)" after it.
+CREDIT_SELECTORS: dict[str, tuple[str, ...]] = {
+    PLATFORM_COURSELEAF: (
+        "span.credits",
+        ".detail-hours_html",
+        ".courseblockhours",
+    ),
+    PLATFORM_ELUMEN: ("p.header-x-meta",),
+    PLATFORM_CURRIQUNET: (".course-unit-range",),
+}
+
 # Where a platform prints a course's code as a subject and a number of
 # their own: CurriQunet's "ENGL" "-" "6". The parts are read as printed,
 # because a code like "ENGL 6" is one the code pattern refuses on its own.

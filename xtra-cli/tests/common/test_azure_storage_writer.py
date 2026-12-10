@@ -67,7 +67,7 @@ class FakeBlockBlobClient:
 def _writer(monkeypatch, service, *, prefix_path="catalogs"):
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: service,
+        lambda connection_string, **kwargs: service,
     )
     return AzureBlobStorageWriter(
         container_name="xtra",
@@ -81,7 +81,7 @@ def test_writer_upload_and_delete_with_prefix(monkeypatch) -> None:
     service = FakeService()
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: service,
+        lambda connection_string, **kwargs: service,
     )
     writer = AzureBlobStorageWriter(
         container_name="xtra",
@@ -106,7 +106,7 @@ def test_writer_upload_and_delete_with_prefix(monkeypatch) -> None:
 def test_writer_requires_connection_string(monkeypatch) -> None:
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
     with pytest.raises(ValueError, match="connection string"):
         AzureBlobStorageWriter(

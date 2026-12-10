@@ -42,8 +42,11 @@ def _old_layout(folder) -> None:
     (folder / "extract-report.json").write_text(json.dumps({"skipped": []}))
 
 
+RUN = "2026-12-01T20-57-51Z"
+
+
 def _new_layout(folder) -> None:
-    """Today's output (`extraction_report/`): each file says its class; the page orders the three resources."""
+    """Today's extraction run: a folder per class; the page orders each property's resources."""
     html = ("<html><body><h1 id='p'>Dental Hygiene, B.S.</h1><h2 id='a'>DENT 101 Dental Anatomy</h2>"
             "<h2 id='b'>DENT 102 Oral Histology</h2></body></html>")
     (folder / "pages").mkdir(parents=True)
@@ -54,16 +57,15 @@ def _new_layout(folder) -> None:
             ("ceterms:Course", "wvu_DENT102", "ceterms:name", "Oral Histology", "#b"),
             ("ceterms:Course", "wvu_DENT102", "ceterms:codedNotation", "DENT 102", "#b")]
     for ctdl_type, rid, prop, value, css in rows:
-        d = folder / "extraction_report" / "ceterms" / prop.replace(":", "_")
+        d = folder / "extractions" / RUN / ctdl_type.replace(":", "_") / prop.replace(":", "_")
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{rid}.json").write_text(json.dumps({"type": ctdl_type, "resource_id": rid, "ctdl_property": prop,
                                                    "value": value, "source_url": URL, "notes": f"css={css}"}))
-    for prop in ("ceterms_name", "ceterms_codedNotation"):
-        (folder / f"extraction-{prop}-report.json").write_text(json.dumps({"property": prop, "run_id": CRAWL}))
 
 
 def _outcomes(folder, cls, pages) -> dict:
-    store = scores.RecordsStore(LocalRoot(folder), "", "wvu", CRAWL, cls)
+    run = RUN if (folder / "extractions").exists() else None
+    store = scores.RecordsStore(LocalRoot(folder), "", "wvu", CRAWL, cls, run)
     return scores.run_scorer(store, pages, "wvu", CRAWL, "test")["exact"]["outcomes"]
 
 
@@ -74,10 +76,11 @@ def test_a_page_with_a_program_and_courses_pairs_each_class_with_its_own_records
         # without the class, the page's first record (the program) is paired with the first golden course
         assert _outcomes(out, None, COURSES)["match"] < 4, name
         # with it, the courses meet the courses, and the program the program
-        assert _outcomes(out, "course", COURSES) == {"match": 4, "mismatch": 0, "missing": 0, "unsure": 0}, name
+        assert _outcomes(out, "course", COURSES) == {"match": 4, "mismatch": 0, "missing": 0}, name
         assert _outcomes(out, "learningprogram", PROGRAMS)["match"] == 1, name
-        store = scores.RecordsStore(LocalRoot(out), "", "wvu", CRAWL, "learningprogram")
-        assert len(store.records()) == 1, name
+    assert len(scores.RecordsStore(LocalRoot(tmp_path / "old"), "", "wvu", CRAWL, "learningprogram").records()) == 1
+    run = scores.RecordsStore(LocalRoot(tmp_path / "new"), "", "wvu", CRAWL, "learningprogram", RUN)
+    assert run.properties() == ["ceterms:name"] and len(run.for_property("ceterms:name").list_keys()) == 1
 
 
 def test_a_score_records_each_property_and_appends_its_history(scored):  # noqa: F811

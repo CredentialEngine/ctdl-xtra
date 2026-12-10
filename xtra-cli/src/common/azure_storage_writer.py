@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager, suppress
 from typing import BinaryIO, cast
 
+from common.azure_blob_client import blob_service_client
+
 
 class AzureBlobUploadWriter(io.RawIOBase):
     def __init__(
@@ -81,7 +83,6 @@ class AzureBlobStorageWriter:
         connection_string: str,
     ) -> None:
         from azure.core.exceptions import HttpResponseError, ResourceExistsError
-        from azure.storage.blob import BlobServiceClient
 
         if not connection_string:
             raise ValueError("Azure storage connection string is required")
@@ -89,8 +90,8 @@ class AzureBlobStorageWriter:
         self.container_name = container_name
         self.prefix_path = prefix_path
         self.write_concurrency = write_concurrency
-        self.blob_service_client = BlobServiceClient.from_connection_string(
-            connection_string
+        self.blob_service_client = blob_service_client(
+            connection_string, connections=write_concurrency
         )
         self.container_client = self.blob_service_client.get_container_client(
             container_name

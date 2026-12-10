@@ -1,112 +1,157 @@
 """xtra score extraction match
 
-  xtra score extraction match --exactly --source-uri URI --baseline-uri URI \
+  xtra score extraction match --source-uri URI --baseline-uri URI \
     --source-azure-storage-connection-string CS \
     --baseline-azure-storage-connection-string CS \
-    --catalog-id ID --run-id TS
+    --catalog-id ID --run-id TS [--extraction-run-id ID] \
+    [--scoring-run-id ID] [--property ceterms:description ...]
 
-  xtra score extraction match --partially --source-uri URI --baseline-uri URI \
-    --source-azure-storage-connection-string CS \
-    --baseline-azure-storage-connection-string CS \
-    --catalog-id ID --run-id TS [--property ceterms:description ...]
-
-Matches the extraction_report/ files of one extraction run, the ones
-`xtra catalog extract` writes, against a baseline, without extracting
-again. --exactly counts the values identical to the baseline.
---partially sets those aside and measures how close the rest come. Both
-report found (recall: match / baseline units) and right (precision: match /
-extracted units), per property and overall, summed over every entity, and
-list the extras (extracted units with no baseline partner) and the unsure
-ones (the baseline says "not on the page", the record says nothing). The
-table on stderr prints found and right per property.
---property, repeatable, scores only those properties of the baseline.
+Matches the properties of one extraction run, the folders `xtra catalog
+extract` writes, against a baseline, without extracting again. Each
+property is matched exactly first, counting the values identical to the
+baseline. Unless every value matched, it is then matched partially: the
+exact matches set aside, measuring how close the rest come. Neither
+averages: the report is counts plus the outliers, worst first.
+--property, repeatable, scores only those properties; without it, every
+property in the run is scored. Each property's score goes under the
+scoring run, named for the baseline's tier:
+extractions/<extraction run id>/scoring/<scoring run id>/ceterms/
+ceterms_name/golden-score.json. The tier is the baseline URI's last
+segment.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
 
 import click
 
-from common.keys import extraction_match_report_key
+from common.clock import run_id_for_json
+from common.keys import extraction_score_key
 from common.object_store import ObjectStore, open_store
 from implementations.score_extraction_match import (
     MODE_EXACT,
     MODE_PARTIAL,
+    OUTCOME_MATCH,
     ExtractionMatchError,
     format_table,
     match_extraction_run,
 )
 from implementations.score_extraction_transform import (
+    READ_CONCURRENCY,
     ExtractionReportError,
+    extracted_properties,
     extraction_records,
-    whole_catalog_extracted,
+    latest_extraction_run_id,
+    run_is_whole,
 )
 from xtra.click import (
     baseline_uri_option,
     env_option,
+    new_run_folder_name,
     resolve_baseline,
     resolve_connection,
     resolve_uri,
+    run_folder_name,
     source_uri_option,
 )
 
 logger = logging.getLogger(__name__)
 
+SCORE_SCHEMA = "xtra-extraction-score-1"
 
-def match_and_report(
+# The baselines a report can be scored against, named by the last segment
+# of the baseline URI: .../versions/ruleset-v8/golden.
+TIERS = ("golden", "silver")
+
+
+def baseline_tier(baseline_uri: str) -> str:
+    """golden or silver, from the baseline URI, or a UsageError."""
+    tier = baseline_uri.rstrip("/").rsplit("/", 1)[-1]
+    if tier not in TIERS:
+        raise click.UsageError(
+            f"--baseline-uri has to end in {' or '.join(TIERS)} to say which "
+            f"baseline it is; it ends in {tier!r}"
+        )
+    return tier
+
+
+def all_exact(report: dict) -> bool:
+    """True when every baseline value was matched exactly."""
+    return report["outcomes"][OUTCOME_MATCH] == report["fields_total"]
+
+
+def score_property(
     store: ObjectStore,
     baseline: ObjectStore,
     *,
     catalog_id: str,
     run_id: str,
-    mode: str,
-    ctdl_properties: Sequence[str] = (),
+    extraction_run_id: str,
+    scoring_run_id: str,
+    prop: str,
+    baseline_uri: str,
 ) -> dict:
-    """Match the run's records, write the report beside them, show the table.
+    """Match one property exactly, then partially unless every value
+    matched; write both into one score, show the tables.
 
-    The table goes to stderr so stdout stays one JSON document. Raises
+    The tables go to stderr so stdout stays one JSON document. Raises
     ClickException when nothing could be matched.
     """
+    tier = baseline_tier(baseline_uri)
     try:
-        records = extraction_records(store, catalog_id, run_id)
-        report = match_extraction_run(
-            records,
-            baseline,
-            catalog_id,
-            run_id,
-            mode,
-            whole_catalog=whole_catalog_extracted(store, catalog_id, run_id),
-            ctdl_properties=ctdl_properties,
+        records = extraction_records(
+            store, catalog_id, run_id, extraction_run_id, prop
         )
+        whole = run_is_whole(store, catalog_id, run_id, extraction_run_id, prop)
+
+        def match(mode: str) -> dict:
+            return match_extraction_run(
+                records,
+                baseline,
+                catalog_id,
+                run_id,
+                mode,
+                whole_catalog=whole,
+                ctdl_properties=[prop],
+            )
+
+        exact = match(MODE_EXACT)
+        partial = None if all_exact(exact) else match(MODE_PARTIAL)
     except (ExtractionReportError, ExtractionMatchError) as exc:
         raise click.ClickException(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - storage SDKs raise their own types
         raise click.ClickException(f"matching failed: {exc}") from exc
 
-    store.put_json(
-        extraction_match_report_key(catalog_id, run_id, mode, ctdl_properties),
-        report,
+    score = {
+        "schema": SCORE_SCHEMA,
+        "ctdl_property": prop,
+        "catalog_folder": catalog_id,
+        "run_id": run_id,
+        "extraction_run_id": run_id_for_json(extraction_run_id),
+        "scoring_run_id": run_id_for_json(scoring_run_id),
+        "baseline_uri": baseline_uri,
+        "tier": tier,
+        "exact": exact,
+        "partial": partial,
+    }
+    key = extraction_score_key(
+        catalog_id, run_id, extraction_run_id, scoring_run_id, prop, tier
     )
-    click.echo(format_table(report), err=True)
-    return report
+    store.put_json(key, score)
+    click.echo(format_table(exact), err=True)
+    if partial is not None:
+        click.echo("", err=True)
+        click.echo(format_table(partial), err=True)
+    return {**score, "score_key": key}
 
 
 def match_summary(report: dict) -> dict:
-    """The few numbers worth printing: counts, found and right, and the
-    exact rate if any."""
+    """The few numbers worth printing: counts, and the exact rate if any."""
     summary = {
-        "mode": report["mode"],
-        "ctdl_properties": report["ctdl_properties"],
         "fields_total": report["fields_total"],
         "outcomes": report["outcomes"],
-        "found": report["found"],
-        "right": report["right"],
-        "extras": report["extras"]["count"],
-        "unsure": report["unsure"],
-        "entities_exact": report["entities_exact"],
         "pages_scored": report["pages_scored"],
         "pages_skipped": report["pages_skipped"],
         "pages_not_extracted": report["pages_not_extracted"],
@@ -120,20 +165,18 @@ def match_summary(report: dict) -> dict:
     return summary
 
 
+def score_summary(score: dict) -> dict:
+    """One property's score as printed: where it is, and both matches."""
+    partial = score["partial"]
+    return {
+        "ctdl_property": score["ctdl_property"],
+        "score_key": score["score_key"],
+        "exact": match_summary(score["exact"]),
+        "partial": None if partial is None else match_summary(partial),
+    }
+
+
 @click.command(name="match")
-@click.option(
-    "--exactly",
-    is_flag=True,
-    help="Count the extracted values identical to the baseline.",
-)
-@click.option(
-    "--partially",
-    is_flag=True,
-    help=(
-        "Set the exact matches aside and measure how close the other "
-        "values come to the baseline."
-    ),
-)
 @env_option()
 @source_uri_option()
 @baseline_uri_option()
@@ -141,7 +184,23 @@ def match_summary(report: dict) -> dict:
 @click.option(
     "--run-id",
     required=True,
-    help="Extraction run id, the one the baseline files are filed under.",
+    help="Crawl run id, the one the baseline files are filed under.",
+)
+@click.option(
+    "--extraction-run-id",
+    callback=run_folder_name,
+    help=(
+        "The extraction run to score. Default: the newest run named for "
+        "when it started."
+    ),
+)
+@click.option(
+    "--scoring-run-id",
+    callback=new_run_folder_name,
+    help=(
+        "The scoring run to write into. Default: a new run, named for when "
+        "it started."
+    ),
 )
 @click.option(
     "--property",
@@ -149,7 +208,8 @@ def match_summary(report: dict) -> dict:
     multiple=True,
     help=(
         "Score only this property, e.g. ceterms:description. Repeat it to "
-        "score several. The report gets its own file, named for them."
+        "score several, each into its own score. Default: every property "
+        "in the extraction run."
     ),
 )
 @click.option(
@@ -169,37 +229,37 @@ def match_summary(report: dict) -> dict:
     ),
 )
 def main(
-    exactly: bool,
-    partially: bool,
     env_name: str | None,
     source_uri: str | None,
     baseline_uri: str | None,
     catalog_id: str,
     run_id: str,
+    extraction_run_id: str | None,
+    scoring_run_id: str,
     ctdl_properties: tuple[str, ...],
     source_azure_storage_connection_string: str | None,
     baseline_azure_storage_connection_string: str | None,
 ) -> None:
-    """Match an extraction run against a baseline.
+    """Score each property of an extraction run against a baseline.
 
-    Reads the extraction_report/ files of the run from --source-uri,
-    and the baseline files of the same catalog and run from --baseline-uri.
-    Each URI takes its own connection string, so the two can live in
-    different storage accounts. The report is written beside the records.
+    Reads the extraction run from --source-uri, and the baseline files of
+    the same catalog and run from --baseline-uri, which ends in golden or
+    silver. Each URI takes its own connection string, so the two can live
+    in different storage accounts. Each property is matched exactly, then
+    partially unless every value matched, and both go into one score:
+    extractions/<extraction run id>/scoring/<scoring run id>/<prefix>/
+    <property key>/<tier>-score.json.
     """
-    if exactly == partially:
-        raise click.UsageError(
-            "Specify exactly one of --exactly or --partially."
-        )
-    mode = MODE_EXACT if exactly else MODE_PARTIAL
+    baseline_uri = resolve_baseline(baseline_uri, env_name=env_name)
+    baseline_tier(baseline_uri)
 
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
-    baseline_uri = resolve_baseline(baseline_uri, env_name=env_name)
     store = open_store(
         source_uri,
         azure_storage_connection_string=resolve_connection(
             source_azure_storage_connection_string, env_name=env_name
         ),
+        concurrency=READ_CONCURRENCY,
     )
     baseline = open_store(
         baseline_uri,
@@ -208,20 +268,44 @@ def main(
         ),
     )
 
-    report = match_and_report(
-        store,
-        baseline,
-        catalog_id=catalog_id,
-        run_id=run_id,
-        mode=mode,
-        ctdl_properties=ctdl_properties,
+    extraction_run_id = extraction_run_id or latest_extraction_run_id(
+        store, catalog_id, run_id
     )
+    if extraction_run_id is None:
+        raise click.ClickException(
+            f"no extraction run for {catalog_id} {run_id}. "
+            "Run xtra catalog extract first."
+        )
+    props = list(ctdl_properties) or extracted_properties(
+        store, catalog_id, run_id, extraction_run_id
+    )
+    if not props:
+        raise click.ClickException(
+            f"extraction run {extraction_run_id} of {catalog_id} {run_id} "
+            "has no properties. Run xtra catalog extract first."
+        )
+    scores = [
+        score_property(
+            store,
+            baseline,
+            catalog_id=catalog_id,
+            run_id=run_id,
+            extraction_run_id=extraction_run_id,
+            scoring_run_id=scoring_run_id,
+            prop=prop,
+            baseline_uri=baseline_uri,
+        )
+        for prop in props
+    ]
     click.echo(
         json.dumps(
             {
                 "catalog_id": catalog_id,
                 "run_id": run_id,
-                **match_summary(report),
+                "extraction_run_id": run_id_for_json(extraction_run_id),
+                "scoring_run_id": run_id_for_json(scoring_run_id),
+                "tier": baseline_tier(baseline_uri),
+                "scores": [score_summary(score) for score in scores],
             },
             indent=2,
         )

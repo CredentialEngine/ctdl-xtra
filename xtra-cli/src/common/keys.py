@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Sequence
 from urllib.parse import urlsplit
 
 from common.clock import run_id_for_path
@@ -137,46 +136,134 @@ def discovery_key(
 
 
 def property_key(prop: str) -> str:
-    """A property as a file or key name: "ceterms:name" is ceterms_name.
+    """A property, or a class, as a file or key name: "ceterms:name" is
+    ceterms_name, "ceterms:Course" is ceterms_Course.
     This is the same as the extractor module name, so the extractor can be found by the property.
     """
     steps = [step.strip() for step in prop.split(">")]
     return "__".join(step.replace(":", "_", 1) for step in steps)
 
 
-EXTRACTION_REPORT_DIR = "extraction_report"
+def property_from_key(key: str) -> str:
+    """The property a key names: ceterms_name is "ceterms:name"."""
+    steps = [step.replace("_", ":", 1) for step in key.split("__")]
+    return " > ".join(steps)
 
 
-def extract_property_prefix(catalog_folder: str, run_id: str, prop: str) -> str:
-    """Where one property's files are, beside records/.
+EXTRACTIONS_DIR = "extractions"
 
-    The folders follow the extractors' own: ceterms:name is under
-    extraction_report/ceterms/ceterms_name/, as its extractor is
-    implementations/extract/ceterms/ceterms_name.py.
+
+def extractions_root(catalog_folder: str, run_id: str) -> str:
+    """Where every extraction run of one crawl run lives, side by side."""
+    return f"{run_prefix(catalog_folder, run_id)}/{EXTRACTIONS_DIR}"
+
+
+def extraction_run_prefix(
+    catalog_folder: str, run_id: str, extraction_run_id: str
+) -> str:
+    """One extraction run: every property extracted under its id."""
+    root = extractions_root(catalog_folder, run_id)
+    return f"{root}/{run_id_for_path(extraction_run_id)}"
+
+
+def extract_property_prefix(
+    catalog_folder: str,
+    run_id: str,
+    extraction_run_id: str,
+    term: str,
+    prop: str,
+) -> str:
+    """One property of one class, in one extraction run.
+
+    Classes and properties are named as CE's split schema names their
+    files: ceterms:name read from ceterms:Course is under
+    ceterms_Course/ceterms_name/.
     """
-    prefix = prop.split(":", 1)[0].strip()
-    return (
-        f"{run_prefix(catalog_folder, run_id)}/{EXTRACTION_REPORT_DIR}"
-        f"/{prefix}/{property_key(prop)}"
-    )
+    run = extraction_run_prefix(catalog_folder, run_id, extraction_run_id)
+    return f"{run}/{property_key(term)}/{property_key(prop)}"
 
 
 def extract_resource_key(
-    catalog_folder: str, run_id: str, prop: str, resource_id: str
+    catalog_folder: str,
+    run_id: str,
+    extraction_run_id: str,
+    term: str,
+    prop: str,
+    resource_id: str,
 ) -> str:
-    """One property of one resource."""
-    prefix = extract_property_prefix(catalog_folder, run_id, prop)
+    """One property of one resource, in one extraction run."""
+    prefix = extract_property_prefix(
+        catalog_folder, run_id, extraction_run_id, term, prop
+    )
     return f"{prefix}/{resource_id}.json"
 
 
-def property_extract_report_key(
-    catalog_folder: str, run_id: str, prop: str
+# The property's own files start with "_", which sorts before the resource
+# files, named for their catalog folder in lowercase, in Azure's listing.
+EXTRACTION_INDEX_FILE = "_index.jsonl"
+EXTRACTION_SUMMARY_FILE = "_summary.json"
+# Beside the class folders of an extraction run. A class folder is named
+# prefix_Term, so the two can't meet.
+EXTRACTION_SCORING_DIR = "scoring"
+
+
+def extraction_index_key(
+    catalog_folder: str,
+    run_id: str,
+    extraction_run_id: str,
+    term: str,
+    prop: str,
 ) -> str:
-    """Beside discovery/, one per property extracted."""
-    return (
-        f"{run_prefix(catalog_folder, run_id)}"
-        f"/extraction-{property_key(prop)}-report.json"
+    """Which page each of the property's resource files was read from."""
+    prefix = extract_property_prefix(
+        catalog_folder, run_id, extraction_run_id, term, prop
     )
+    return f"{prefix}/{EXTRACTION_INDEX_FILE}"
+
+
+def extraction_summary_key(
+    catalog_folder: str,
+    run_id: str,
+    extraction_run_id: str,
+    term: str,
+    prop: str,
+) -> str:
+    """The property's counts, and whether it read the whole catalog."""
+    prefix = extract_property_prefix(
+        catalog_folder, run_id, extraction_run_id, term, prop
+    )
+    return f"{prefix}/{EXTRACTION_SUMMARY_FILE}"
+
+
+def scoring_run_prefix(
+    catalog_folder: str,
+    run_id: str,
+    extraction_run_id: str,
+    scoring_run_id: str,
+) -> str:
+    """One scoring of one extraction run."""
+    run = extraction_run_prefix(catalog_folder, run_id, extraction_run_id)
+    return f"{run}/{EXTRACTION_SCORING_DIR}/{run_id_for_path(scoring_run_id)}"
+
+
+def extraction_score_key(
+    catalog_folder: str,
+    run_id: str,
+    extraction_run_id: str,
+    scoring_run_id: str,
+    prop: str,
+    tier: str,
+) -> str:
+    """One property's score against one baseline: golden or silver.
+
+    ceterms:name scored against golden is ceterms/ceterms_name/
+    golden-score.json, the folders of its extractor.
+    """
+    scoring = scoring_run_prefix(
+        catalog_folder, run_id, extraction_run_id, scoring_run_id
+    )
+    prefix = prop.split(":", 1)[0].strip()
+    return f"{scoring}/{prefix}/{property_key(prop)}/{tier}-score.json"
 
 
 def extract_report_key(catalog_folder: str, run_id: str) -> str:
@@ -202,21 +289,6 @@ def jsonld_key(catalog_folder: str, run_id: str, record_id: str) -> str:
 
 def expected_key(catalog_folder: str, run_id: str, record_id: str) -> str:
     return f"{run_prefix(catalog_folder, run_id)}/expected/{record_id}.json"
-
-
-def extraction_match_report_key(
-    catalog_folder: str, run_id: str, mode: str, props: Sequence[str] = ()
-) -> str:
-    """Beside records/ for the same reason as the extract report.
-
-    A match of some properties has its own file, named for them in sorted
-    order, so it never overwrites the report of the whole run.
-    """
-    scope = "".join(f"-{property_key(p)}" for p in sorted(set(props)))
-    return (
-        f"{run_prefix(catalog_folder, run_id)}"
-        f"/extraction-match-{mode}{scope}-report.json"
-    )
 
 
 def baseline_run_prefix(catalog_folder: str, run_id: str) -> str:

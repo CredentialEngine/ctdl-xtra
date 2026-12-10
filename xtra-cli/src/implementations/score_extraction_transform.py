@@ -1,7 +1,8 @@
-"""Turn extraction_report/ files into the records scoring reads.
+"""Turn extractions/ files into the records scoring reads.
 
 `xtra catalog extract` writes one file per property of one resource,
-under extraction_report/<prefix>/<property key>/{resource_id}.json.
+under extractions/<extraction run id>/<class key>/<property key>/
+{resource_id}.json.
 Scoring matches a page's baseline entities against the page's records, in
 page order. This builds those records in memory, without writing any:
 
@@ -18,17 +19,23 @@ reads records/.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
+from collections.abc import Iterator
 from typing import Any
 
+from common.clock import is_iso8601_utc
 from common.keys import (
-    EXTRACTION_REPORT_DIR,
+    EXTRACTION_SCORING_DIR,
+    EXTRACTION_SUMMARY_FILE,
+    extraction_run_prefix,
+    extractions_root,
     page_html_key,
     page_stem,
-    property_extract_report_key,
+    property_from_key,
+    property_key,
     record_key,
     records_prefix,
-    run_prefix,
 )
 from implementations.discover_dom import parse
 
@@ -36,13 +43,19 @@ from implementations.discover_dom import parse
 _CSS_NOTE = " css="
 _REASON_NOTE = " reason="
 
+# extractions/ files are read this many at a time, this many in
+# parallel. One read at a time spends a round trip on each: 132,000 files
+# took 100 minutes on Azure.
+READ_BATCH = 500
+READ_CONCURRENCY = 16
+
 
 class ExtractionReportError(Exception):
-    """The run has no extraction_report/ files to score."""
+    """The run has no extractions/ files to score."""
 
 
 class ExtractionRecords:
-    """Records built from extraction_report/, read the way records/ is."""
+    """Records built from extractions/, read the way records/ is."""
 
     def __init__(self, records: dict[str, dict[str, Any]], location: str):
         self._records = records
@@ -72,27 +85,98 @@ def css_from_notes(notes: str) -> str:
     return "" if path == "-" else path.strip()
 
 
-def extraction_records(
+def latest_extraction_run_id(
     store: Any, catalog_id: str, run_id: str
-) -> ExtractionRecords:
-    """The run's extraction_report/ files as records, for scoring."""
-    root = f"{run_prefix(catalog_id, run_id)}/{EXTRACTION_REPORT_DIR}/"
-    # Only <prefix>/<property key>/{resource_id}.json: anything else under
-    # extraction_report/ wasn't written by an extractor.
-    keys = [
-        key
-        for key in store.list_keys(root)
-        if key.endswith(".json") and key[len(root) :].count("/") == 2
+) -> str | None:
+    """The newest extraction run named for when it started.
+
+    The newest is the last to start, whether or not it finished. A run
+    given its own name is never the newest. Only folders are listed:
+    never the files of every run.
+    """
+    runs = [
+        name
+        for name in store.list_folders(extractions_root(catalog_id, run_id))
+        if is_iso8601_utc(name)
     ]
+    return max(runs) if runs else None
+
+
+def _class_folders(
+    store: Any, catalog_id: str, run_id: str, extraction_run_id: str
+) -> list[str]:
+    run = extraction_run_prefix(catalog_id, run_id, extraction_run_id)
+    return [
+        f"{run}/{name}"
+        for name in store.list_folders(run)
+        if name != EXTRACTION_SCORING_DIR
+    ]
+
+
+def property_folders(
+    store: Any,
+    catalog_id: str,
+    run_id: str,
+    extraction_run_id: str,
+    prop: str,
+) -> list[str]:
+    """The property's folder in each class of the run that has it."""
+    key = property_key(prop)
+    return [
+        f"{folder}/{key}"
+        for folder in _class_folders(
+            store, catalog_id, run_id, extraction_run_id
+        )
+        if key in store.list_folders(folder)
+    ]
+
+
+def extracted_properties(
+    store: Any, catalog_id: str, run_id: str, extraction_run_id: str
+) -> list[str]:
+    """Every property in the extraction run, as a CTDL term."""
+    return sorted(
+        {
+            property_from_key(key)
+            for folder in _class_folders(
+                store, catalog_id, run_id, extraction_run_id
+            )
+            for key in store.list_folders(folder)
+        }
+    )
+
+
+def extraction_records(
+    store: Any,
+    catalog_id: str,
+    run_id: str,
+    extraction_run_id: str,
+    prop: str,
+) -> ExtractionRecords:
+    """One property's resource files in one extraction run, as records.
+
+    Only the property's own <resource_id>.json files are read, in every
+    class it was read from: not its index or summary, and nothing of
+    another property.
+    """
+    folders = property_folders(
+        store, catalog_id, run_id, extraction_run_id, prop
+    )
+    keys = sorted(
+        key
+        for folder in folders
+        for key in store.list_keys(folder)
+        if _is_resource_file(key[len(folder) + 1 :])
+    )
+    run = extraction_run_prefix(catalog_id, run_id, extraction_run_id)
     if not keys:
         raise ExtractionReportError(
-            f"no {EXTRACTION_REPORT_DIR}/ files for {catalog_id} {run_id}. "
+            f"no {prop} resource files in {run}. "
             "Run xtra catalog extract first."
         )
 
     resources: dict[str, dict[str, Any]] = {}
-    for key in keys:
-        value = store.get_json(key)
+    for value in _read_all(store, keys):
         resource_id = value.get("resource_id")
         if not resource_id or not value.get("source_url"):
             continue
@@ -124,39 +208,54 @@ def extraction_records(
             records[record_key(catalog_id, run_id, record_id)] = resource
     return ExtractionRecords(
         records,
-        f"{store.describe_location()} {EXTRACTION_REPORT_DIR}/ as "
+        f"{store.describe_location()} {prop} in {run}/ as "
         f"{records_prefix(catalog_id, run_id)}/",
     )
 
 
-def whole_catalog_extracted(store: Any, catalog_id: str, run_id: str) -> bool:
-    """True when every property extracted read every page it was given.
+def _is_resource_file(name: str) -> bool:
+    """A resource file: <resource_id>.json directly in the folder."""
+    return (
+        name.endswith(".json") and "/" not in name and not name.startswith("_")
+    )
 
-    Then a baseline page with no extraction_report/ file is one the
-    extractor missed, not one it was never asked for. A report narrowed
-    by --only-golden-sample or --limit, or written before it said
-    whether it was limited, can't tell the two apart.
+
+def _read_all(store: Any, keys: list[str]) -> Iterator[dict[str, Any]]:
+    """Each file's JSON, read in batches the store downloads in parallel."""
+    for start in range(0, len(keys), READ_BATCH):
+        for content in store.get_many(keys[start : start + READ_BATCH]):
+            yield json.loads(content)
+
+
+def run_is_whole(
+    store: Any,
+    catalog_id: str,
+    run_id: str,
+    extraction_run_id: str,
+    prop: str,
+) -> bool:
+    """True when the property was read from every page it was given.
+
+    Then a baseline page with no resource file is one the extractor missed,
+    not one it was never asked for. An extraction narrowed by
+    --only-golden-sample or --limit can't tell the two apart, nor can one
+    with no summary: one that failed, or is still writing.
     """
-    root = f"{run_prefix(catalog_id, run_id)}/{EXTRACTION_REPORT_DIR}/"
-    # One file per property folder is enough to know which property it is.
-    first_file: dict[str, str] = {}
-    for key in store.list_keys(root):
-        name = key[len(root) :]
-        if key.endswith(".json") and name.count("/") == 2:
-            first_file.setdefault(name.rsplit("/", 1)[0], key)
-    if not first_file:
+    folders = property_folders(
+        store, catalog_id, run_id, extraction_run_id, prop
+    )
+    if not folders:
         return False
-    for key in first_file.values():
-        prop = store.get_json(key).get("ctdl_property")
+    for folder in folders:
         try:
-            report = store.get_json(
-                property_extract_report_key(catalog_id, run_id, prop)
-            )
+            summary = store.get_json(f"{folder}/{EXTRACTION_SUMMARY_FILE}")
         except FileNotFoundError:
             return False
-        if report.get("only_golden_sample") or "limit" not in report:
-            return False
-        if report["limit"] is not None:
+        if (
+            summary.get("only_golden_sample")
+            or "limit" not in summary
+            or summary["limit"] is not None
+        ):
             return False
     return True
 

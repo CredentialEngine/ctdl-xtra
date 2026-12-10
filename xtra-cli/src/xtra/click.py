@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+
 import click
 
+from common.clock import run_id_for_path, utc_timestamp
 from xtra.config.context import (
     resolve_baseline_uri,
     resolve_connection_string,
@@ -27,6 +30,33 @@ def non_empty_string(ctx, param, value):
     if not normalized:
         raise click.BadParameter("Value cannot be empty")
     return normalized
+
+
+# A run id passed in names a folder, so it is one path segment.
+_RUN_FOLDER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def run_folder_name(ctx, param, value):
+    """A run id as its folder name, or None when none is passed.
+
+    A timestamp typed with colons gets hyphens, as every run folder has.
+    """
+    if value is None:
+        return None
+    name = run_id_for_path(value.strip())
+    if not _RUN_FOLDER_RE.fullmatch(name):
+        raise click.BadParameter(
+            f"{value!r} can't name a folder. Use letters, digits, '.', '_' "
+            "and '-', starting with a letter or digit."
+        )
+    return name
+
+
+def new_run_folder_name(ctx, param, value):
+    """The same, and a new run named for now when none is passed."""
+    return run_folder_name(ctx, param, value) or run_id_for_path(
+        utc_timestamp()
+    )
 
 
 def blank_as_unset(ctx, param, value):

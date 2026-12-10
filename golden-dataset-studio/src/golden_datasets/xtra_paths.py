@@ -2,14 +2,14 @@
 outputs and scores where xtra-cli writes them, and keeps no copies.
 
     <xtra>/<catalog>/<crawl>/{crawl.json, pages/}                          the crawl
-    <xtra>/<catalog>/<crawl>/{extraction_report/, extraction-*-report.json}  the latest extract output (overwritten)
+    <xtra>/<catalog>/<crawl>/extractions/<run>/<class>/<property>/         one extraction run (never overwritten)
     <xtra>/<catalog>/<crawl>/extract/<output id>/                          one extract output, kept: an older output
                                                                            the Studio copied (records/, its reports)
     <xtra>/<catalog>/<crawl>/extract/<output id>/scores/<golden>/<class>/<score id>/{score.json, values.parquet}
     <xtra>/<catalog>/<crawl>/extract/<output id>/scores/<golden>-<golden|silver>/<class>/<property>/score.json
     <xtra>/scores/<class>/<property>/<catalog>.jsonl                       one line per score of the property
 
-`<output id>` is the output's report time (`2026-11-24T19-21-13Z`); `<golden>` the golden dataset it was scored
+`<output id>` is the extraction run's name, or an older output's report time (`2026-11-24T19-21-13Z`); `<golden>` the golden dataset it was scored
 against (`ruleset-v3`, `human-reviewed`, `rs-0012`), and `<golden>-golden` / `<golden>-silver` one of its two trees
 (the baselines xtra's scorer reads: approved items 25–28); `<property>` is xtra's own name for it
 (`ceterms_name`, `ceterms_creditValue__schema_minValue`: `common.keys.property_key`). The Studio's whole score (every
