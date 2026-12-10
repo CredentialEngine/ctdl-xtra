@@ -1,0 +1,54 @@
+{
+ "catalogs": {
+  "avc": {
+   "competencies": 791,
+   "frameworks_included": 243,
+   "pages": 1390,
+   "tiers": {
+    "claimed": 202,
+    "maybe": 54,
+    "no-signal": 1134
+   }
+  },
+  "ccsf": {
+   "competencies": 1379,
+   "frameworks_included": 331,
+   "pages": 516,
+   "tiers": {
+    "claimed": 340,
+    "maybe": 29,
+    "no-signal": 147
+   }
+  },
+  "marshall": {
+   "competencies": 114,
+   "frameworks_included": 20,
+   "pages": 907,
+   "tiers": {
+    "claimed": 26,
+    "maybe": 81,
+    "no-signal": 800
+   }
+  },
+  "ualr": {
+   "competencies": 20,
+   "frameworks_included": 3,
+   "pages": 3599,
+   "tiers": {
+    "claimed": 12,
+    "maybe": 114,
+    "no-signal": 3473
+   }
+  },
+  "wvu": {
+   "competencies": 2744,
+   "frameworks_included": 472,
+   "pages": 779,
+   "tiers": {
+    "claimed": 454,
+    "maybe": 37,
+    "no-signal": 288
+   }
+  }
+ }
+}

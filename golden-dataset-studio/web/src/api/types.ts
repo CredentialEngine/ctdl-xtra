@@ -1,7 +1,7 @@
 // The JSON the Studio server returns (src/golden_datasets/server/routes_*.py). This file is the contract between
 // the server and the tabs; change both sides together.
 
-type ClassSlug = "course" | "learningprogram" | "credential";
+type ClassSlug = "course" | "learningprogram" | "credential" | "competencyframework";
 export type RuleKind = "page" | "locator" | "property";
 export type RuleStatus = "approved" | "needs work" | "in review";
 export type Verdict = "correct" | "wrong" | "missing" | "question";

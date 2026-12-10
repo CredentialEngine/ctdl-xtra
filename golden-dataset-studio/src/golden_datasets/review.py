@@ -972,7 +972,8 @@ class Snapshot:
         return code or model.key_rule_for(locator, self.rules)[0]
 
     def _name_rule(self, locator: str) -> str | None:
-        return next((rid for rid, r in sorted(self.rules.items()) if _is_property_of(r, locator, "ceterms:name")), None)
+        return next((rid for rid, r in sorted(self.rules.items())
+                     if any(_is_property_of(r, locator, p) for p in ("ceterms:name", "ceasn:name"))), None)
 
     # -- rows ---------------------------------------------------------------------------------------------
     def _build_rows(self, rule_id: str, stems: set[str] | None = None) -> list[dict]:

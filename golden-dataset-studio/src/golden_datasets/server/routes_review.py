@@ -40,17 +40,20 @@ router = APIRouter(prefix="/api")
 
 PAGE_RULE_TITLES = {"course-page": "Course pages", "program-page": "Program pages",
                     "program-page-with-courses": "Program pages that list courses",
-                    "learningprogram-page": "Program pages", "credential-page": "Credential pages"}
+                    "learningprogram-page": "Program pages", "credential-page": "Credential pages",
+                    "competencyframework-page": "Competency framework pages"}
 PLAIN_SUBTITLES = {"course-page": "Which pages are a single course's own page",
                    "program-page": "Which pages describe a degree or certificate",
                    "program-page-with-courses": "Which program pages name courses in their requirements",
                    "learningprogram-page": "Pages with a program: degree, minor, certificate",
-                   "credential-page": "Pages that name a credential: degree, certificate, badge, license"}
+                   "credential-page": "Pages that name a credential: degree, certificate, badge, license",
+                   "competencyframework-page": "Pages with a list of learning outcomes for their own course, program or credential"}
 #: Record locators listed first, in this order (their titles come from their definitions: `locator_title`).
 KNOWN_LOCATORS = ("locator-course-page", "locator-program-requirement")
 #: What a class's records are called (the class menu's counts).
 RECORD_NOUN = {"course": ("course", "courses"), "learningprogram": ("program", "programs"),
-               "credential": ("credential", "credentials")}
+               "credential": ("credential", "credentials"),
+               "competencyframework": ("framework", "frameworks")}
 #: The rule list's groups after Page rules and Record locators: the class's three tiers (LearningProgram spec,
 #: approved item 13; Phase 2 starts shut), then rules on another record locator. `collapsed` ones start shut.
 PROPERTY_GROUPS = (("required", "Required", False), ("phase1", "Phase 1", False), ("phase2", "Phase 2", True),
@@ -1247,7 +1250,8 @@ def _page_rule_title(rule: dict, rules: dict[str, dict]) -> tuple[str, str]:
     repeats = any(r["kind"] == "locator" and r["definition"].get("repeat")
                   and rule["rule_id"] in (r["definition"].get("page_rules") or []) for r in rules.values())
     return (PAGE_RULE_TITLES.get(rule["rule_id"], rule["rule_id"]),
-            "Pages with courses" if repeats else PLAIN_SUBTITLES.get(rule["rule_id"]) or rule.get("what") or "")
+            "Pages with courses" if repeats and _class_of(rule) == "course"
+            else PLAIN_SUBTITLES.get(rule["rule_id"]) or rule.get("what") or "")
 
 
 def _property_title(rule: dict, rules: dict[str, dict] | None) -> str:

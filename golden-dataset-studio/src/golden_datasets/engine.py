@@ -549,6 +549,8 @@ def _transform(name: str, value: str) -> str:
         return value.rstrip(name[len("rstrip:"):])
     if name.startswith("generated_id:"):
         return generated_id(name[len("generated_id:"):], value)
+    if name.startswith("template:"):  # a sentence built from the value: "These are the competencies associated with {}"
+        return name[len("template:"):].replace("{}", value) if value else value
     return value
 
 
