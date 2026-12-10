@@ -1,6 +1,6 @@
 """The CTDL classes the Studio builds golden datasets for (LearningProgram spec, approved items 1–6).
 
-Course was the first and LearningProgram the second; more follow. Each class has:
+Course was the first, LearningProgram the second and Credential the third; more follow. Each class has:
 - a slug, used in paths, URLs and `--class` (`course`, `learningprogram`);
 - its display name, the CTDL class name with no space (`Course`, `LearningProgram`);
 - its rule id prefix (`course-`, `learningprogram-`);
@@ -8,7 +8,9 @@ Course was the first and LearningProgram the second; more follow. Each class has
   `properties/<slug>.csv`;
 - its xtra `entity_type`, and the CTDL type xtra's extraction files carry (`ceterms:Course`);
 - its required properties (the sheet has no Required column yet: asks-jared-jeanne.md, ask 9);
-- the prefix of a generated External Identifier, `{type}-{normalized name}` (issue #368; ask 3).
+- the prefix of a generated External Identifier, `{type}-{normalized name}` (issue #368; ask 3);
+- whether it has the Studio's constant Learning Type column (Course and LearningProgram do; a Credential isn't a
+  learning opportunity, and its subtype is the Credential Type property instead).
 
 Adding a class is adding an entry here and a tab to the sheet.
 """
@@ -37,12 +39,40 @@ class CtdlClass:
     ctdl_type: str       # ceterms:Course (xtra's extraction_report/ files)
     id_prefix: str       # course (a generated External Identifier: course-<normalized name>)
     required: tuple[str, ...] = REQUIRED
+    learning_type: bool = True
+    #: What counts as a record of this class, said to Claude whenever it writes or improves this class's rules.
+    scope: tuple[str, ...] = ()
+
+
+#: Credential's required properties: the Minimum Data Policy's Credential section, as far as the sheet has them
+#: (Owned By / Offered By and CTID aren't extracted), plus Credential Type, which picks the CTDL subclass.
+CREDENTIAL_REQUIRED = ("ceterms:identifier", "@type", "ceterms:name", "ceterms:description",
+                       "ceterms:subjectWebpage", "ceterms:lifeCycleStatusType", "ceterms:inLanguage")
+
+
+#: Settled in review on 2026-12-08: a credential is one this catalog's institution issues itself.
+CREDENTIAL_SCOPE = (
+    "A credential counts only if **this catalog's institution issues it**: its degrees, certificates, badges and "
+    "licenses. A course that prepares for, or administers the exam of, a credential someone else issues is a course, "
+    "not a credential: 'Radio Telephone License' (the FCC issues the license), 'Tutor Certification' (a tutoring "
+    "association certifies), 'Water Treatment I' (the State of California certifies operators), 'Welding "
+    "Certification Exam' (the American Welding Society certifies). A first aid class doesn't make the school a "
+    "first aid credential's issuer.",
+    "A word like Certification or License in a title is not evidence on its own: find who awards it. Claim a page "
+    "only when the catalog says the institution awards the credential (a program page, 'students receive a "
+    "certificate of completion from the college').",
+    "Minors, emphases, concentrations and endorsements are not credentials: in CTDL they belong to a degree.",
+    "Each class extracts on its own. A page that holds a course and a credential is claimed by the Course class's "
+    "page rule and by this class's page rule, each with its own record locator. Never name a rule after another class.",
+)
 
 
 CLASSES: dict[str, CtdlClass] = {c.slug: c for c in (
     CtdlClass("course", "Course", "course-", "Course Properties", "Course", "ceterms:Course", "course"),
     CtdlClass("learningprogram", "LearningProgram", "learningprogram-", "Learning Program Properties",
               "LearningProgram", "ceterms:LearningProgram", "program"),
+    CtdlClass("credential", "Credential", "credential-", "Credential Properties", "Credential", "ceterms:Credential",
+              "credential", CREDENTIAL_REQUIRED, learning_type=False, scope=CREDENTIAL_SCOPE),
 )}
 SLUGS = tuple(CLASSES)
 

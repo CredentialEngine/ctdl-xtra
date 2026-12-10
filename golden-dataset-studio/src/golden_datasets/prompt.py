@@ -138,7 +138,7 @@ def scope_rules(rv: Review, rule: str | None, needs_work: bool) -> list[str]:
 def _improve_lines(p: _Prompt) -> list[str]:
     lines = _title_lines(p) + ["", INTRO, ""] + (_run_header(p.run, p.ctx) if p.target == "k2" else [])
     lines += _setup(p.ctx, p.target, p.root_uri, p.targets[0] if p.targets else "<rule_id>", run=p.run)
-    lines += _context_lines(p) + _limits_lines(p) + _rules_table_lines(p)
+    lines += _context_lines(p) + _scope_lines(p.ctx.cls) + _limits_lines(p) + _rules_table_lines(p)
     for rid in p.targets:
         lines += _rule_lines(p, rid)
     lines += _ruleset_comment_lines(p) + _question_lines(p) + _how_to_work_lines(p)
@@ -167,6 +167,13 @@ def _context_lines(p: _Prompt) -> list[str]:
     ]) + [""]
     kinds = {p.snap.rules[t]["kind"] for t in p.targets}
     return lines + [FORMAT[kind] for kind in ("page", "locator", "property") if kind in kinds] + [""]
+
+
+def _scope_lines(cls: str) -> list[str]:
+    """What counts as a record of the class (classes.CtdlClass.scope), when the class says."""
+    from .classes import CLASSES
+    c = CLASSES[cls]
+    return [f"## What counts as a {c.name}", "", *(f"- {line}" for line in c.scope), ""] if c.scope else []
 
 
 def _limits_lines(p: _Prompt) -> list[str]:
@@ -481,7 +488,8 @@ def _first_rules_lines(p: _FirstPrompt) -> list[str]:
     lines += _run_header(p.run, p.ctx) if p.target == "k2" else []
     lines += _setup(p.ctx, p.target, p.root_uri, "", check='golden-datasets sql "SELECT count(*) AS pages FROM pages"',
                     run=p.run)
-    lines += _first_context_lines(p) + _page_shape_lines(p) + _template_lines(p) + FIRST_FORMATS
+    scope = _scope_lines(p.ctx.cls)
+    lines += _first_context_lines(p) + ([""] + scope[:-1] if scope else []) + _page_shape_lines(p) + _template_lines(p) + FIRST_FORMATS
     lines += _every_property_lines(p) + RULE_TYPE_LINES + FIRST_LIMITS + _first_how_to_work_lines(p)
     return lines + (_run_close(p.run) if p.target == "k2" else
                     [f"Report back, per property: the rule written, or why none; the final `rule try` table; and "

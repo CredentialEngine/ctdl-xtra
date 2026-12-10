@@ -48,8 +48,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (url === "/api/agent-runs/config") return respond(200, config);
     if (url.includes("/agent-runs/current")) return respond(200, clockNow ? { ...current, now: new Date().toISOString() } : current);
-    if (url.endsWith("/agent-runs?limit=50")) return respond(200, [ENDED, { ...RUN, run_id: "20261027T200000Z-0000", state: "timed_out",
-      outcome: null, ended_at: "2026-10-27T21:30:00Z" }]);
+    if (url.startsWith("/api/agent-runs/history")) return respond(200, [ENDED, { ...RUN, run_id: "20261027T200000Z-0000", state: "timed_out",
+      outcome: null, ended_at: "2026-10-27T21:30:00Z" }].map((r) => ({ ...r, class: "course", catalog_short: "avc", catalog_name: "AVC",
+      rule_names: { "course-description": "Description", "course-code": "Code" } })));
     if (url.endsWith(`/agent-runs/${DONE.run_id}`)) return respond(200, { run: DONE, summary: "Course description v3 → v4.\n", notes: [] });
     if (url.endsWith(`/agent-runs/${ENDED.run_id}`)) return respond(200, { run: ENDED, summary: "## Decisions for Eric\n\n1. Advisory text\n",
       notes: [{ at: "2026-10-28T03:13:00Z", kind: "note", text: "Drafted course-description v3", by: "golden-rules agent" }] });
@@ -315,10 +316,11 @@ describe("RunsPanel", () => {
   it("lists past runs and opens one with Claude's report, its notes and its prompt", async () => {
     await act(async () => root.render(<RunsPanel catalog="avc" initial={null} onClose={() => {}} />));
     await flush();
-    const items = [...host.querySelectorAll(".runs-item")];
-    expect(items.map((b) => b.querySelector(".runs-state")!.textContent)).toEqual(["Didn't finish", "Timed out"]);
-    expect(items[0].querySelector(".runs-what")!.textContent).toBe("Couldn't publish: BIOL110 needs an expected value");
-    expect(items[1].querySelector(".runs-what")!.textContent).toBe("improving 2 rules");
+    const items = [...host.querySelectorAll(".rt-row[data-run]")];
+    expect(items.map((b) => b.querySelector(".rt-result")!.textContent)).toEqual(["Didn't finish", "Timed out"]);
+    expect(items[0].getAttribute("title")).toBe("Couldn't publish: BIOL110 needs an expected value");  // the outcome, as its tooltip
+    expect([...items[1].querySelectorAll(".rt-prop")].map((x) => x.textContent)).toEqual(["Description", "Code"]);
+    expect(items[1].querySelector(".rt-cat")!.textContent).toBe("AVCCourse");
     await act(async () => (items[0] as HTMLButtonElement).click());
     await flush();
     const d = host.querySelector("[data-testid=run-detail]")!;
@@ -327,8 +329,8 @@ describe("RunsPanel", () => {
     await act(async () => byText("Show the prompt")!.click());
     await flush();
     expect(d.querySelector(".runs-prompt")!.textContent).toBe("# Improve 2 rules — AVC catalog");
-    expect(host.querySelector(".nav-bar #runs-h")!.textContent).toBe("AI run improving 2 rules");
+    expect(host.querySelector(".nav-bar #runs-h")!.textContent).toBe("AVC Course: Description, Code");
     await act(async () => host.querySelector<HTMLButtonElement>(".nav-up")!.click());
-    expect(host.querySelectorAll(".runs-item").length).toBe(2);
+    expect(host.querySelectorAll(".rt-row[data-run]").length).toBe(2);
   });
 });

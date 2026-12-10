@@ -101,7 +101,7 @@ describe("Run with Claude? (the rule picker)", () => {
   it("ticks the rules that need work, lists the rest unticked, and says where the run will stand", async () => {
     await dialog();
     expect(document.querySelector(".run-ask p")!.textContent).toBe(
-      "Tick the rules you want improved. Claude may also make small changes to other Course rules when that helps, and every check covers all 44 of them. LearningProgram rules stay as they are.");
+      "Tick the rules you want improved. Claude may also make small changes to other Course rules when that helps, and every check covers all 44 of them. LearningProgram and Credential rules stay as they are.");
     expect([...document.querySelectorAll(".run-pick-list .panel-title")].map((t) => t.textContent)).toEqual(["Need work", "Nothing open"]);
     expect(boxes().map((b) => [b.getAttribute("aria-label"), b.checked])).toEqual([
       ["Description", true], ["Credit Value", true], ["Subject Webpage", false], ["Coded Notation", false]]);
@@ -419,8 +419,9 @@ describe("runs with All classes", () => {
       if (url.includes("/agent-runs/current")) return respond(200, { ...current, runs: lp ? [LP_RUN] : [WORKING] });
       if (url.includes("/agent-runs/queue")) return respond(200, { ...QUEUE, waiting: [], working: [
         { ...QUEUE.working[0], run: "r-lp", catalog_name: "WVU", rule_names: ["Name"], class: "learningprogram" }] });
-      if (/\/agent-runs(\?|$)/.test(url)) return respond(200, lp ? [{ ...RUN, run_id: "r-lp", state: "finished", created_at: "2026-11-06T16:00:00Z",
-        scope: { kind: "rules", rules: ["learningprogram-name"] }, rule_names: { "learningprogram-name": "Name" } }] : [{ ...RUN, state: "finished" }]);
+      if (url.startsWith("/api/agent-runs/history")) return respond(200, [{ ...RUN, run_id: "r-lp", state: "finished", created_at: "2026-11-06T16:00:00Z",
+        scope: { kind: "rules", rules: ["learningprogram-name"] }, rule_names: { "learningprogram-name": "Name" }, class: "learningprogram",
+        catalog_short: "wvu", catalog_name: "WVU" }, { ...RUN, state: "finished", class: "course", catalog_short: "wvu", catalog_name: "WVU" }]);
       return respond(404, { detail: "no" });
     });
     await act(async () => root.render(<AgentProvider catalog="wvu" classes={["course", "learningprogram"]}>
@@ -430,8 +431,8 @@ describe("runs with All classes", () => {
       "Course: Claude is working on Credit Value for Jared Diener, about 2 min left. LearningProgram: Claude is working on Name for Jared Diener, about 2 min left.");
     expect([...host.querySelectorAll("[data-testid=queue-working] .runs-item")].map((i) => i.textContent)[0])
       .toContain("WVU LearningProgram: Name");
-    const past = [...host.querySelectorAll("[data-testid=runs-list] .runs-what")].map((x) => x.textContent).slice(1);  // after the queue
-    expect(past).toEqual(["LearningProgram: Improving Name", "Course: Improving Description"]);
+    const past = [...host.querySelectorAll(".rt-row[data-run]")].map((x) => `${x.querySelector(".rt-cat")!.textContent} ${x.querySelector(".rt-props")!.textContent}`);
+    expect(past).toEqual(["WVULearningProgram Name", "WVUCourse Description"]);  // every class's runs, each with its class
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>("[data-testid=run-bar] button")].find((b) => b.textContent === "Cancel")!.click());
     await flush();

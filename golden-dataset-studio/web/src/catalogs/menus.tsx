@@ -74,7 +74,7 @@ export function PropertiesMenu({ classes, options, picked, onChange }: {
   return (
     <Dropdown label="Properties" value={propertiesLabel(menu, classes)} testid="properties-menu" wide>{() => <>
       <input className="hm-find" placeholder="Find a property" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-      {classes.map((cls) => <PropertyGroup key={cls} cls={cls} menu={menu} words={words} expanded={more.has(cls)}
+      {classes.filter((cls) => options.some((o) => o.cls === cls)).map((cls) => <PropertyGroup key={cls} cls={cls} menu={menu} words={words} expanded={more.has(cls)}
         onMore={() => setMore((m) => new Set([...m, cls]))} />)}
     </>}</Dropdown>
   );
