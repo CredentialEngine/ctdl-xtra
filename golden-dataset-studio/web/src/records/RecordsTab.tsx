@@ -177,13 +177,20 @@ function ValueBox({ v, on }: { v: CardValue; on: boolean }) {
   );
 }
 
-/** A list of plain values (a framework's competencies): a ✓ and ✕ per item and "＋ Add a missing …", as on the Rules tab. */
+/** A list of plain values (a framework's competencies): a ✓, ✕ and comment per item, the item selected by a click, and
+ * "＋ Add a missing …", as on the Rules tab. */
 function RecordListItems({ page, v }: PageProps & { v: CardValue }) {
-  const { lists, selection: { itemAdd, setItemAdd } } = page;
-  const add = itemAdd?.key === valueKey(v) ? itemAdd : null;
-  return <ListItems row={v} noun={nounOf(v)} on add={add} onVerdict={(it, x) => void lists.saveItem(v, it, x)}
-    onStartAdd={() => { page.selection.select(valueKey(v)); lists.startAdd(v); }} onSaveAdd={() => void lists.saveAdd(v)}
-    onCancelAdd={() => setItemAdd(null)} onTakeBack={(m) => void lists.takeBack(v, m)} />;
+  const { lists, selection: s, cards } = page;
+  const key = valueKey(v);
+  const mine = <T extends { key: string }>(x: T | null) => (x?.key === key ? x : null);
+  return <ListItems row={v} noun={nounOf(v)} on add={mine(s.itemAdd)} comment={mine(s.itemComment)}
+    selected={cards.cur?.v === v ? s.item : null} onSelect={(it) => s.selectItem(key, it.value_index)}
+    onVerdict={(it, x) => { s.selectItem(key, it.value_index); void lists.saveItem(v, it, x); }}
+    onStartAdd={() => { s.select(key); lists.startAdd(v); }} onSaveAdd={() => void lists.saveAdd(v)}
+    onCancelAdd={() => s.setItemAdd(null)} onTakeBack={(m) => void lists.takeBack(v, m)}
+    onComment={(it) => { s.selectItem(key, it.value_index); lists.startComment(v, it); }}
+    onCommentChange={(d) => s.setItemComment((c) => (c ? { ...c, draft: d } : c))}
+    onCommentSave={() => void lists.saveComment(v)} onCommentCancel={() => s.setItemComment(null)} />;
 }
 
 function OpenInRules({ cat, v }: { cat: string; v: CardValue }) {

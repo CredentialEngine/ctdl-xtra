@@ -21,7 +21,9 @@ export function Controls(p: ControlsProps) {
 
 export function Expansion(p: ExpansionProps) {
   const note = useFocusedNote(p.draft);
-  if (p.draft.mode === "comment") return <CommentExpansion draft={p.draft} note={note} onChange={p.onChange} onSave={p.onSave} onCancel={p.onCancel} />;
+  if (p.draft.mode === "comment") {
+    return <CommentExpansion draft={p.draft} note={note} onChange={p.onChange} onSave={p.onSave} onCancel={p.onCancel} noQuestion={p.noQuestion} />;
+  }
   return <WrongExpansion {...p} note={note} />;
 }
 
@@ -69,6 +71,8 @@ interface ControlsProps {
 
 interface ExpansionProps {
   draft: Draft; propertyRule: boolean; emptyValue?: boolean; onChange: (d: Draft) => void; onSave: () => void; onCancel: () => void;
+  /** a comment on one item of a list: no "Question for the institution" (that is a verdict on a whole value) */
+  noQuestion?: boolean;
 }
 
 type HistoryLineProps = Parameters<typeof historyItems>[0] & {
@@ -126,19 +130,25 @@ function WrongExpansion({ draft, propertyRule, emptyValue, onChange, onSave, onC
   );
 }
 
-function CommentExpansion({ draft, note, onChange, onSave, onCancel }: {
-  draft: Draft; note: RefObject<HTMLInputElement>; onChange: (d: Draft) => void; onSave: () => void; onCancel: () => void;
+function CommentExpansion({ draft, note, onChange, onSave, onCancel, noQuestion }: {
+  draft: Draft; note: RefObject<HTMLInputElement>; onChange: (d: Draft) => void; onSave: () => void; onCancel: () => void; noQuestion?: boolean;
 }) {
   return (
     <div className="expand comment" onClick={stopEvent}>
       {draft.anchor && <blockquote className="sel-quote sel-anchor" data-testid="anchor">{clip(draft.anchor.text, 160)}</blockquote>}
       <NoteInput note={note} draft={draft} onChange={onChange} placeholder="Comment for whoever fixes the rule" />
-      <label className="chk-expert">
-        <input type="checkbox" checked={draft.question} onChange={(e) => onChange({ ...draft, question: e.target.checked })} />
-        <Ico name="inst" /><span><b>Question for the institution</b> · only the college can answer this (send it to them)</span>
-      </label>
+      {!noQuestion && <QuestionBox draft={draft} onChange={onChange} />}
       <SaveButtons label="Save comment" onSave={onSave} onCancel={onCancel} />
     </div>
+  );
+}
+
+function QuestionBox({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
+  return (
+    <label className="chk-expert">
+      <input type="checkbox" checked={draft.question} onChange={(e) => onChange({ ...draft, question: e.target.checked })} />
+      <Ico name="inst" /><span><b>Question for the institution</b> · only the college can answer this (send it to them)</span>
+    </label>
   );
 }
 

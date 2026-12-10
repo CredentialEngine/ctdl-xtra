@@ -429,6 +429,44 @@ export function itemEvent(author: string, ruleId: string, row: { occurrence_key:
            target: { kind: "match", rule_id: ruleId, occurrence_key: row.occurrence_key, item: true, value_index: valueIndex } };
 }
 
+/** A list rule that only generates an id per item of another list (`input: {from: rule}` with a `generated_id`
+ * transform): its ids show on that list's items, so its own items have nothing to review. */
+export function isGeneratedIdList(def: Record<string, unknown> | null | undefined): boolean {
+  const input = def?.input as { from?: string } | undefined;
+  return !!def?.multiple && input?.from === "rule" && ((def?.transforms as unknown[]) ?? []).some((t) => String(t).startsWith("generated_id"));
+}
+
+/** One item of a list property's row or card, by its `value_index`. */
+export const itemTarget = (ruleId: string, occurrenceKey: string | null, valueIndex: number): NewEvent["target"] =>
+  ({ kind: "match", rule_id: ruleId, occurrence_key: occurrenceKey, item: true, value_index: valueIndex });
+
+/** ✓ or ✕ pressed again takes the verdict back: a comment with no note that supersedes it (the log is append-only). */
+export const takeBackVerdictEvent = (author: string, target: NewEvent["target"], verdict: EventBrief): NewEvent =>
+  ({ type: "comment", author, target, note: null, supersedes: verdict.annotation_id });
+
+/** A comment on one item of a list. */
+export const itemCommentEvent = (author: string, target: NewEvent["target"], note: string): NewEvent =>
+  ({ type: "comment", author, target, note: note.trim() || null });
+
+/** A whole value's ✕ that says no more than "wrong" (no answer, no reason): pressing ✕ again takes it back. A ✕ with
+ * an answer opens it again to edit instead, so the answer isn't lost by a click. */
+export const isBareWrong = (v: EventBrief | null): v is EventBrief =>
+  !!v && v.verdict === "wrong" && !v.expected?.text && !v.expected?.segments?.length && !v.expected?.objects?.length && !v.reasons?.length;
+
+/** A row or a value with its verdict taken back (no refetch): not reviewed. */
+export const withoutVerdict = <R extends ReviewMarks & { state: RowStateName | null; verdict: EventBrief | null }>(r: R): R =>
+  ({ ...r, state: null, verdict: null, human_reviewed: false, engineer_checked: false, human: null });
+
+/** The row's items with one item's verdict taken back (no refetch). */
+export function withoutItemVerdict<R extends { items?: RowItem[] }>(row: R, valueIndex: number): R {
+  return { ...row, items: (row.items ?? []).map((it) => it.value_index !== valueIndex ? it : { ...it, state: null, verdict: null, human: false }) };
+}
+
+/** The row's items with a comment added to one (no refetch). */
+export function withItemComment<R extends { items?: RowItem[] }>(row: R, valueIndex: number, ev: EventBrief): R {
+  return { ...row, items: (row.items ?? []).map((it) => it.value_index !== valueIndex ? it : { ...it, comments: [...(it.comments ?? []), ev] }) };
+}
+
 /** An item the rule missed: a missing verdict on the row, with the text selected on the page as expected. Several
  * pieces (an item split across the page) are stored as a ✕'s answer is (`expectedOf`): `segments` in page order. */
 export function missingItemEvent(author: string, ruleId: string, occurrenceKey: string | null,

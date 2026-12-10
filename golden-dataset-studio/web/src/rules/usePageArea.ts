@@ -14,11 +14,11 @@ export function usePageArea(t: Loaded) {
   const tabs = usePaneTabs(t);
   const ov = useOverlay(t, tabs.active);
   const selection = useAnswerSelection({ ...t, ...tabs });
-  const { row, rows, detail, draft, missing, listRule, objAdd, objFix, onPage } = t;
+  const { row, rows, detail, draft, missing, listRule, objAdd, objFix, onPage, selItem } = t;
   const { active } = tabs;
   const { captures } = selection;
-  const marks = useMemo(() => pageHighlights({ row, rows, detail, active, ov, captures, draft, missing, listRule, objAdd, objFix, onPage }),
-    [row, rows, detail, active, ov, captures, draft, missing, listRule, objAdd, objFix, onPage]);
+  const marks = useMemo(() => pageHighlights({ row, rows, detail, active, ov, captures, draft, missing, listRule, objAdd, objFix, onPage, selItem }),
+    [row, rows, detail, active, ov, captures, draft, missing, listRule, objAdd, objFix, onPage, selItem]);
   return { ...tabs, ov, ...selection, ...marks };
 }
 

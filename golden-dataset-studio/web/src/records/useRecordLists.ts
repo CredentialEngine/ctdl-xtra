@@ -1,18 +1,22 @@
-// A list property on the Records tab (competencies spec §7): ✓ / ✕ on each item, an item the rule missed added by
-// selecting it on the page (one or more pieces), an added item taken back, and 1 / 2 on every item at once. The same
+// A list property on the Records tab (competencies spec §7): ✓ / ✕ on each item (pressed again: taken back), a comment
+// on an item, an item the rule missed added by selecting it on the page (one or more pieces), an added item taken back,
+// and 1 / 2 on every item at once. The same
 // annotation events as the Rules tab's list row (rules/useRowActions.ts), so both tabs show the same state.
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import { api } from "../api/client";
 import type { CourseDetail, CourseProperty, EventBrief, NewEvent, RowItem } from "../api/types";
 import { takeBackEvent } from "../rules/claims";
-import type { ItemAdd } from "../rules/ListItems";
-import { applyItem, applyMissingItem, briefOf, itemEvent, itemNoun, missingItemEvent } from "../rules/logic";
+import type { ItemAdd, ItemComment } from "../rules/ListItems";
+import { applyItem, applyMissingItem, briefOf, itemCommentEvent, itemEvent, itemNoun, itemTarget, missingItemEvent, newDraft,
+  takeBackVerdictEvent, withItemComment, withoutItemVerdict } from "../rules/logic";
 import type { Role } from "../shell/reviewer";
 import { toast } from "../shell/ui";
 import { valueKey, type CardValue } from "./logic";
 
 /** A missing item being added on the Records tab: the value (card) it is for, and its pieces so far. */
 export type RecordItemAdd = ItemAdd & { key: string };
+/** A comment being written on one item: the value (card) it is for, the item and the draft. */
+export type RecordItemComment = ItemComment & { key: string };
 type SetCourse = Dispatch<SetStateAction<CourseDetail | null>>;
 interface Ctx { cat: string; me: string; role: Role | null; setCourse: SetCourse }
 
@@ -20,27 +24,55 @@ interface Ctx { cat: string; me: string; role: Role | null; setCourse: SetCourse
 export const isPlainList = (v: CardValue): boolean => !!v.items && !v.items.some((it) => it.fields);
 export const nounOf = (v: CardValue): string => itemNoun(v.property_label);
 
-export function useItemAdd() {
-  return useState<RecordItemAdd | null>(null);
+/** The Records tab's list work: the item selected, a missing item being added, a comment being written on an item. */
+export function useItemWork() {
+  const [item, setItem] = useState<number | null>(null);
+  const [itemAdd, setItemAdd] = useState<RecordItemAdd | null>(null);
+  const [itemComment, setItemComment] = useState<RecordItemComment | null>(null);
+  return { item, setItem, itemAdd, setItemAdd, itemComment, setItemComment };
 }
 
-export function useRecordLists(c: Ctx, { itemAdd, setItemAdd }: { itemAdd: RecordItemAdd | null; setItemAdd: SetItemAdd }) {
+type Work = ReturnType<typeof useItemWork>;
+
+export function useRecordLists(c: Ctx, { itemAdd, setItemAdd, itemComment, setItemComment }: Work) {
   const post = usePost(c);
-  const startAdd = useCallback((v: CardValue) => setItemAdd({ key: valueKey(v), captures: [] }), [setItemAdd]);
+  const startAdd = useCallback((v: CardValue) => { setItemComment(null); setItemAdd({ key: valueKey(v), captures: [] }); },
+    [setItemAdd, setItemComment]);
+  const startComment = useCallback((v: CardValue, it: RowItem) => {
+    setItemAdd(null);
+    setItemComment({ key: valueKey(v), valueIndex: it.value_index, draft: newDraft("comment", null, null) });
+  }, [setItemAdd, setItemComment]);
   return { saveItem: useSaveItem(c, post), startAdd, saveAdd: useSaveAdd(c, post, itemAdd, setItemAdd), takeBack: useTakeBack(c, post),
-    markAll: useMarkAll(c, post) };
+    markAll: useMarkAll(c, post), startComment, saveComment: useSaveComment(c, post, itemComment, setItemComment) };
 }
 
-type SetItemAdd = Dispatch<SetStateAction<RecordItemAdd | null>>;
+type SetItemAdd = Work["setItemAdd"];
 
-/** ✓ or ✕ on one item; an item already ✓ isn't saved again. */
+/** ✓ or ✕ on one item; the one already lit, pressed again, takes the verdict back. */
 function useSaveItem(c: Ctx, post: Post) {
   return useCallback(async (v: CardValue, it: RowItem, verdict: "correct" | "wrong") => {
-    if (verdict === "correct" && it.state === "correct") { toast(`Already correct · ${it.value}`); return; }
+    const target = itemTarget(v.rule_id, v.occurrence_key, it.value_index);
+    if (it.state === verdict && it.verdict) {
+      const back = await post(v, takeBackVerdictEvent(c.me, target, it.verdict), (x) => withoutItemVerdict(x, it.value_index));
+      if (back) toast(`Taken back · ${nounOf(v)}`);
+      return;
+    }
     const ok = await post(v, itemEvent(c.me, v.rule_id, v, it.value_index, verdict, it.verdict?.annotation_id ?? null),
       (x, brief) => applyItem(x, it.value_index, brief, c.role));
     if (ok) toast(`${verdict === "correct" ? "Correct" : "Wrong"} · ${nounOf(v)}`);
   }, [c.me, c.role, post]);
+}
+
+function useSaveComment(c: Ctx, post: Post, itemComment: RecordItemComment | null, setItemComment: Work["setItemComment"]) {
+  return useCallback(async (v: CardValue) => {
+    if (!itemComment || itemComment.key !== valueKey(v) || !itemComment.draft.note.trim()) return;
+    const i = itemComment.valueIndex;
+    const ok = await post(v, itemCommentEvent(c.me, itemTarget(v.rule_id, v.occurrence_key, i), itemComment.draft.note),
+      (x, brief) => withItemComment(x, i, brief));
+    if (!ok) return;
+    setItemComment(null);
+    toast("Comment saved");
+  }, [c.me, post, itemComment, setItemComment]);
 }
 
 /** ✕ on an added item takes the add back. */

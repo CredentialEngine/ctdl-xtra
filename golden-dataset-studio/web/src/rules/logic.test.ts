@@ -3,6 +3,7 @@ import type { EventBrief, RuleSummary } from "../api/types";
 import {
   ago, fullTime, addCapture, addedItemText, itemNoun, applyEvent, applyItem, applyMissingItem, itemEvent, matchesRule, missingItemEvent, applyReview, approveBlocked, byLabel, canConfirm, comparedLine, defaultAnnotator, filterCountTip, shortWhen, clip, controlOn, expectedOf, historyItems, isSettled, keyAction, missingEvent, newDraft, paneTabs,
   parseMark, pushRecent, rowTarget, unitWord, verdictEvent, whereWord, moveIn, pageGroups, subjectOf, withoutOut,
+  isBareWrong, isGeneratedIdList,
 } from "./logic";
 
 const ev = (o: Partial<EventBrief>): EventBrief => ({
@@ -342,5 +343,22 @@ describe("a list's items (competencies spec §7)", () => {
     expect(addedItemText({ text: "Explain\nthe  legend", css_path: "p", char_start: 0, char_end: 7, segments: [
       { text: "Explain", css_path: "p", char_start: 0, char_end: 7 }, { text: "x", css_path: "p", char_start: 9, char_end: 10, polarity: "out" },
       { text: "the  legend", css_path: "q", char_start: 0, char_end: 11, polarity: "in" }] })).toBe("Explain the legend");
+  });
+});
+
+describe("competencies feedback: generated id lists and taking a ✕ back", () => {
+  it("a list rule reading another rule with generated_id is an id list", () => {
+    expect(isGeneratedIdList({ multiple: true, input: { from: "rule", rule: "competency-text" }, transforms: ["generated_id:competency"] })).toBe(true);
+    expect(isGeneratedIdList({ multiple: true, input: { from: "rule", rule: "competency-text" }, transforms: ["trim"] })).toBe(false);
+    expect(isGeneratedIdList({ multiple: true, transforms: ["generated_id:competency"] })).toBe(false);
+    expect(isGeneratedIdList(null)).toBe(false);
+  });
+
+  it("only a ✕ with no answer and no reason is taken back by pressing ✕ again", () => {
+    const wrong = { annotation_id: "a", type: "verdict", verdict: "wrong", author: "J", at: "t", note: null, expected: null } as EventBrief;
+    expect(isBareWrong(wrong)).toBe(true);
+    expect(isBareWrong({ ...wrong, expected: { text: "Yes" } } as EventBrief)).toBe(false);
+    expect(isBareWrong({ ...wrong, verdict: "correct" } as EventBrief)).toBe(false);
+    expect(isBareWrong(null)).toBe(false);
   });
 });

@@ -136,6 +136,10 @@ export interface RowItem {
   state: "correct" | "wrong" | "fixed" | null; verdict: EventBrief | null; human: boolean;
   /** a list of objects' item (sme-fixes §5): each field; `value` is the object as JSON */
   fields?: Record<string, ObjectField>;
+  /** comments on this item, oldest first */
+  comments?: EventBrief[];
+  /** the id another rule generates for this item (a list rule reading this one with `generated_id`), by position */
+  generated?: { label: string | null; value: string };
 }
 
 export interface Row extends ReviewMarks {

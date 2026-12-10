@@ -28,6 +28,7 @@ function saveByKey(t: RulesTabState, e: KeyboardEvent) {
   const { missed, itemAdd, objAdd, profile, objFix, draft, onPage, sel } = t;
   if (missed) { e.preventDefault(); void t.saveMissed(); }
   else if (itemAdd?.captures.length) { e.preventDefault(); void t.saveAddItem(); }
+  else if (t.itemComment) { e.preventDefault(); void t.saveItemComment(); }
   else if (objAdd && profile && objAdd.fields[profile.key]) { e.preventDefault(); void t.saveObject(objAdd); }
   else if (objFix && Object.keys(objFix.fields).length) { e.preventDefault(); void t.saveFix(); }
   else if (draft) { e.preventDefault(); void t.saveRow(sel, { draft }); }
@@ -38,11 +39,12 @@ function cancelByKey(t: RulesTabState, e: KeyboardEvent) {
   if (isField(e.target)) (e.target as HTMLElement).blur();
   // Esc on a course of a page, with nothing to cancel: back up to the page row (sme-fixes §3)
   if (t.perPage && t.level === "course" && !t.draft && !t.missed && !t.itemAdd) moveBy(t, "up");
-  t.setDraft(null); t.setMissed(null); t.setExtraTab(null); t.setItemAdd(null); t.setObjAdd(null); t.setObjFix(null);
+  t.setDraft(null); t.setMissed(null); t.setExtraTab(null); t.setItemAdd(null); t.setObjAdd(null); t.setObjFix(null); t.setItemComment(null);
 }
 
 function moveOrMark(t: RulesTabState, a: NonNullable<KeyAction>) {
   const { sel } = t;
+  if ((a === "next" || a === "prev") && stepItem(t, a === "next" ? 1 : -1)) return;
   if (t.perPage && (a === "next" || a === "prev")) moveBy(t, a);
   else if (t.onPage) markPageByKey(t, a);
   else if (a === "next") t.selectRow(sel + 1);
@@ -51,6 +53,16 @@ function moveOrMark(t: RulesTabState, a: NonNullable<KeyAction>) {
   else if (a === "correct") t.pick(sel, "correct");
   else if (a === "wrong" || a === "select") t.pick(sel, "wrong");
   else if (a === "comment") t.pick(sel, "comment");
+}
+
+/** Tab / Shift-Tab on a list row: through its items one by one (the page pane follows), then on to the next row. */
+function stepItem(t: RulesTabState, dir: 1 | -1): boolean {
+  if (!t.listRule || t.profile || (t.perPage && t.level !== "course")) return false;
+  const its = t.rows[t.sel]?.items ?? [];
+  const next = t.selItem == null ? (dir > 0 ? its[0] : undefined) : its[its.findIndex((x) => x.value_index === t.selItem) + dir];
+  if (!next) return false;
+  t.setSelItem(next.value_index);
+  return true;
 }
 
 function moveBy(t: RulesTabState, a: "next" | "prev" | "up") {

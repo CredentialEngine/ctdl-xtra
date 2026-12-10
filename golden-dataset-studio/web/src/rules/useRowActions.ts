@@ -8,7 +8,8 @@ import { fmt, toast } from "../shell/ui";
 import type { RowX } from "./api";
 import { fieldBarActions } from "./answerBar";
 import { addComplete, correctionEvent, emptyAdd, labelField, objectEvent, takeBackEvent, type ObjectAdd } from "./claims";
-import { applyEvent, applyItem, applyMissingItem, applyReview, briefOf, canConfirm, groupOf, itemEvent, missingEvent,
+import { applyEvent, applyItem, applyMissingItem, applyReview, briefOf, canConfirm, groupOf, isBareWrong, itemCommentEvent, itemEvent,
+  itemTarget, missingEvent, takeBackVerdictEvent, withItemComment, withoutItemVerdict, withoutVerdict,
   missingItemEvent, moveIn, newDraft, pinnedComment, rowTarget, shortTitle, subjectOf, verdictEvent, type Draft, type PageGroup } from "./logic";
 import type { Pick3 } from "./RowCard";
 import { followScore, replaceSummary, rowName, updateRow, versionName } from "./rulesData";
@@ -25,7 +26,7 @@ export function useRowActions(t: Paned) {
 
 type Post = (ev: NewEvent) => Promise<EventBrief | null>;
 type Send = (ev: NewEvent) => Promise<AnnotateResponse | null>;
-type RowAnswer = { verdict: "correct" } | { draft: Draft };
+type RowAnswer = { verdict: "correct" } | { draft: Draft } | { takeBack: true };
 
 // --- posting -----------------------------------------------------------------------------------------------------
 function usePosting({ cat, setBusy, setRules, setDetail }: Paned) {
@@ -86,8 +87,9 @@ type SaveRowContext = Pick<Paned, "rows" | "detail" | "me" | "role" | "advance" 
 async function saveRowVerdict(c: SaveRowContext, i: number, what: RowAnswer) {
   const r = c.rows[i];
   if (!r || !c.detail) return;
+  if ("takeBack" in what) { await takeBackRow(c, i); return; }
   const confirming = "verdict" in what && canConfirm(r, c.role);
-  if ("verdict" in what && r.state === "correct" && !confirming) { toast(`Already correct · ${rowName(r)}`); c.advance(i); return; }
+  if ("verdict" in what && r.state === "correct" && !confirming) { await takeBackRow(c, i); return; }
   const target = rowTarget(c.detail.kind, c.detail.rule_id, r);
   const ev = verdictEvent(c.me, target, r.verdict, what, r.value);
   if (!(await postWithPin(c, i, ev, "draft" in what ? pinnedComment(c.me, target, what.draft) : null))) return;
@@ -105,6 +107,16 @@ async function postWithPin(c: SaveRowContext, i: number, ev: NewEvent, pin: NewE
   const pinBrief = pin ? await c.post(pin) : null;
   if (pinBrief) c.setRows((rs) => updateRow(rs, i, (x) => applyEvent(x, pinBrief)));
   return true;
+}
+
+/** ✓ (or a bare ✕) pressed again: the row's verdict is taken back, the row back to not reviewed. */
+async function takeBackRow(c: SaveRowContext, i: number) {
+  const r = c.rows[i];
+  if (!r?.verdict || !c.detail) return;
+  if (!(await c.post(takeBackVerdictEvent(c.me, rowTarget(c.detail.kind, c.detail.rule_id, r), r.verdict)))) return;
+  c.setRows((rs) => updateRow(rs, i, withoutVerdict));
+  c.setSaved((n) => n + 1);
+  toast(`Taken back · ${rowName(r)}`);
 }
 
 function verdictWord(ev: NewEvent, confirming: boolean): string {
@@ -151,6 +163,7 @@ function usePick({ sel, onPage, rows, selectRow, setMissed, setDraft }: Paned, s
     const r = rows[i];
     if (!r) return;
     if (v === "correct") { void saveRow(i, { verdict: "correct" }); return; }
+    if (v === "wrong" && r.state === "wrong" && isBareWrong(r.verdict)) { void saveRow(i, { takeBack: true }); return; }  // ✕ again
     setMissed(null);
     setDraft(newDraft(v, r.verdict, r.state));
   }, [sel, onPage, rows, selectRow, saveRow, setMissed, setDraft]);
@@ -166,17 +179,44 @@ function useStartMissed({ detail, unclassified, cat, ext, setDraft, setMissed, s
 
 // --- a list's items (property-rules spec §4.4) -------------------------------------------------------------------
 function useListItemActions(t: Paned, post: Post) {
-  const { setDraft, setMissed, setItemAdd } = t;
-  const startAddItem = useCallback(() => { setDraft(null); setMissed(null); setItemAdd({ captures: [] }); }, [setDraft, setMissed, setItemAdd]);
-  return { saveItem: useSaveItem(t, post), startAddItem, saveAddItem: useSaveAddItem(t, post), markAll: useMarkAll(t, post) };
+  const { setDraft, setMissed, setItemAdd, setItemComment } = t;
+  const startAddItem = useCallback(() => { setDraft(null); setMissed(null); setItemComment(null); setItemAdd({ captures: [] }); },
+    [setDraft, setMissed, setItemAdd, setItemComment]);
+  return { saveItem: useSaveItem(t, post), startAddItem, saveAddItem: useSaveAddItem(t, post), markAll: useMarkAll(t, post),
+    selectItem: useSelectItem(t), startItemComment: useStartItemComment(t), saveItemComment: useSaveItemComment(t, post) };
 }
 
-/** A list's item: ✓ or ✕ on its line (the row stays where it is); an item already ✓ isn't saved again. */
+/** Clicking an item selects it (and its row): the page pane scrolls to it and outlines it. */
+function useSelectItem({ selectRow, setSelItem }: Paned) {
+  return useCallback((i: number, it: RowItem) => { selectRow(i, "course"); setSelItem(it.value_index); }, [selectRow, setSelItem]);
+}
+
+function useStartItemComment({ selectRow, setSelItem, setDraft, setItemAdd, setItemComment }: Paned) {
+  return useCallback((i: number, it: RowItem) => {
+    selectRow(i, "course"); setSelItem(it.value_index); setDraft(null); setItemAdd(null);
+    setItemComment({ valueIndex: it.value_index, draft: newDraft("comment", null, null) });
+  }, [selectRow, setSelItem, setDraft, setItemAdd, setItemComment]);
+}
+
+function useSaveItemComment({ itemComment, detail, rows, sel, me, setRows, setItemComment }: Paned, post: Post) {
+  return useCallback(async () => {
+    const r = rows[sel];
+    if (!itemComment || !detail || !r || !itemComment.draft.note.trim()) return;
+    const i = itemComment.valueIndex;
+    const brief = await post(itemCommentEvent(me, itemTarget(detail.rule_id, r.occurrence_key, i), itemComment.draft.note));
+    if (!brief) return;
+    setRows((rs) => updateRow(rs, sel, (x) => withItemComment(x, i, brief)));
+    setItemComment(null);
+    toast("Comment saved");
+  }, [itemComment, detail, rows, sel, me, post, setRows, setItemComment]);
+}
+
+/** A list's item: ✓ or ✕ on its line (the row stays where it is); the lit one pressed again takes the verdict back. */
 function useSaveItem({ rows, detail, me, role, setRows, setSaved }: Paned, post: Post) {
   return useCallback(async (i: number, it: RowItem, verdict: "correct" | "wrong") => {
     const r = rows[i];
     if (!r || !detail) return;
-    if (verdict === "correct" && it.state === "correct") { toast(`Already correct · ${r.record_external_identifier ?? ""}`); return; }
+    if (it.state === verdict && it.verdict) { await takeBackItem({ post, setRows, me }, detail.rule_id, i, r, it); return; }
     const brief = await post(itemEvent(me, detail.rule_id, r, it.value_index, verdict, it.verdict?.annotation_id ?? null));
     if (!brief) return;
     setRows((rs) => updateRow(rs, i, (x) => applyItem(x, it.value_index, brief, role)));
@@ -195,6 +235,12 @@ function useSaveAddItem({ itemAdd, detail, rows, sel, me, noun, setRows, setItem
     setItemAdd(null);
     toast(`Missing ${noun} saved · ${r.record_external_identifier ?? ""}`);
   }, [itemAdd, detail, rows, sel, me, noun, post, setRows, setItemAdd]);
+}
+
+async function takeBackItem(c: { post: Post; setRows: Paned["setRows"]; me: string }, ruleId: string, i: number, r: RowX, it: RowItem) {
+  if (!(await c.post(takeBackVerdictEvent(c.me, itemTarget(ruleId, r.occurrence_key, it.value_index), it.verdict!)))) return;
+  c.setRows((rs) => updateRow(rs, i, (x) => withoutItemVerdict(x, it.value_index)));
+  toast(`Taken back · ${r.record_external_identifier ?? ""}`);
 }
 
 /** 1 / 2 on a list's row: every item ✓ or ✕ (no answer), one event each; an item that already says so is skipped. */

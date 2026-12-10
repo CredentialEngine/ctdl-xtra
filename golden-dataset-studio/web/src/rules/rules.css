@@ -196,6 +196,16 @@
 .item.st-correct { border-color: #9fd9c2; }
 .item.st-wrong { border-color: #f3b9a4; }
 .item-n { font: 11px var(--mono); color: var(--faint); text-align: center; }
+/* clicked or tabbed to: the page pane scrolls to it and outlines it */
+.item.pickable { cursor: pointer; }
+.item.pickable:hover { border-color: var(--line-2); }
+.item.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* the id another rule generates for the item, small above its number; the whole id on hover */
+.items:has(.item-k.with-id) .item { grid-template-columns: 76px minmax(0, 1fr) auto; }
+.item-k { display: grid; justify-items: center; gap: 1px; min-width: 0; }
+.item-id { font: 9.5px/1.2 var(--mono); color: var(--faint); opacity: .8; overflow-wrap: anywhere; text-align: center; max-width: 100%; cursor: help; }
+.ibtn.talk.on { border-color: var(--line-2); color: var(--ink-2); }
+.item-hist { margin: -2px 0 2px 28px; }
 .item-v { min-width: 0; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
 .item-btns { display: inline-flex; gap: 4px; }
 .ibtn { display: inline-grid; place-items: center; height: 26px; min-width: 28px; padding: 0 6px; border-radius: 7px; cursor: pointer;

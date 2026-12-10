@@ -15,7 +15,7 @@ import { apiX, type Annotators, type RowsX, type RowX } from "./api";
 import { profileOf } from "./claims";
 import { BY_ANYONE, itemNoun, moveIn, newDraft, pageGroups, pushRecent, scrollWithin, type Draft, type Level,
   type TabRef } from "./logic";
-import type { ItemAdd } from "./ListItems";
+import type { ItemAdd, ItemComment } from "./ListItems";
 import type { MissedState } from "./MissedPanel";
 import type { Missing } from "./NotHere";
 import type { ObjectAdd, ObjectFix } from "./claims";
@@ -106,7 +106,10 @@ function useWork() {
   const [itemAdd, setItemAdd] = useState<ItemAdd | null>(null);  // a missing item of a list property being selected
   const [objAdd, setObjAdd] = useState<ObjectAdd | null>(null);  // an object of a list-of-objects rule being labelled (§5.3)
   const [objFix, setObjFix] = useState<ObjectFix | null>(null);  // a found object being corrected (phase1-followups §3)
-  return { draft, setDraft, missed, setMissed, itemAdd, setItemAdd, objAdd, setObjAdd, objFix, setObjFix };
+  const [selItem, setSelItem] = useState<number | null>(null);  // the selected item of a list row (its value_index)
+  const [itemComment, setItemComment] = useState<ItemComment | null>(null);  // a comment being written on an item
+  return { draft, setDraft, missed, setMissed, itemAdd, setItemAdd, objAdd, setObjAdd, objFix, setObjFix, selItem, setSelItem,
+    itemComment, setItemComment };
 }
 
 function useStatus() {
@@ -279,8 +282,10 @@ function useRowsLoad(t: Listed) {
 }
 
 /** Drop what was under way on the row: a draft, an add, a correction, an extra page tab. */
-export function clearWork(t: Pick<Base, "setDraft" | "setMissed" | "setItemAdd" | "setObjAdd" | "setObjFix" | "setExtraTab" | "setActiveStem">) {
+export function clearWork(t: Pick<Base, "setDraft" | "setMissed" | "setItemAdd" | "setObjAdd" | "setObjFix" | "setExtraTab" | "setActiveStem"
+  | "setSelItem" | "setItemComment">) {
   t.setDraft(null); t.setMissed(null); t.setItemAdd(null); t.setObjAdd(null); t.setObjFix(null); t.setExtraTab(null); t.setActiveStem(null);
+  t.setSelItem(null); t.setItemComment(null);
 }
 
 function showRows(t: Listed, d: RuleDetail, r: RowsX) {

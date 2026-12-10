@@ -7,7 +7,7 @@ import { href } from "../shell/router";
 import { fmt } from "../shell/ui";
 import type { RowX } from "./api";
 import { ListItems } from "./ListItems";
-import { canConfirm, groupOf, shortTitle, subjectOf, type Draft, type PageGroup } from "./logic";
+import { canConfirm, groupOf, isGeneratedIdList, shortTitle, subjectOf, type Draft, type PageGroup } from "./logic";
 import { Expansion } from "./parts";
 import { ProfileItems } from "./ProfileItems";
 import { RowCard } from "./RowCard";
@@ -82,16 +82,26 @@ function RecordsLink({ t, detail, r }: { t: RulesTabState; detail: RuleDetail; r
 
 /** A list property's items: plain items, or a list of objects. */
 function RowItems({ t, r, i, on }: { t: RulesTabState; r: RowX; i: number; on: boolean }) {
-  if (!t.profile) {
-    return <ListItems row={r} noun={t.noun} on={on} add={on ? t.itemAdd : null} onVerdict={(it, v) => void t.saveItem(i, it, v)}
-      onStartAdd={t.startAddItem} onSaveAdd={() => void t.saveAddItem()} onCancelAdd={() => t.setItemAdd(null)}
-      onTakeBack={on ? (m) => void t.takeBack(m) : undefined} />;
-  }
+  if (!t.profile) return <PlainItems t={t} r={r} i={i} on={on} />;
   return <ProfileItems row={r} on={on} fields={t.profile.fields} keyField={t.profile.key}
     noun={t.noun} add={on ? t.objAdd : null} fix={on ? t.objFix : null}
     onVerdict={(it, v) => void t.saveItem(i, it, v)} onStartAdd={t.startAddObject} onLabel={t.labelObject}
     onSaveAdd={() => t.objAdd && void t.saveObject(t.objAdd)} onCancelAdd={() => t.setObjAdd(null)}
     onSelectItem={t.selectObject} onSaveFix={() => void t.saveFix()} onCancelFix={() => t.setObjFix(null)} onTakeBack={(m) => void t.takeBack(m)} />;
+}
+
+/** A list of plain items: ✓, ✕ and a comment per item, clicked to select; a list of generated ids is shown read-only. */
+function PlainItems({ t, r, i, on }: { t: RulesTabState; r: RowX; i: number; on: boolean }) {
+  const none = () => {};
+  if (isGeneratedIdList(t.detail?.definition)) {
+    return <ListItems row={r} noun={t.noun} on={false} add={null} readOnly onVerdict={none} onStartAdd={none} onSaveAdd={none} onCancelAdd={none} />;
+  }
+  return <ListItems row={r} noun={t.noun} on={on} add={on ? t.itemAdd : null} onVerdict={(it, v) => void t.saveItem(i, it, v)}
+    selected={on ? t.selItem : null} onSelect={(it) => t.selectItem(i, it)}
+    onStartAdd={t.startAddItem} onSaveAdd={() => void t.saveAddItem()} onCancelAdd={() => t.setItemAdd(null)}
+    onTakeBack={on ? (m) => void t.takeBack(m) : undefined} comment={on ? t.itemComment : null}
+    onComment={(it) => t.startItemComment(i, it)} onCommentChange={(d) => t.setItemComment((c) => (c ? { ...c, draft: d } : c))}
+    onCommentSave={() => void t.saveItemComment()} onCommentCancel={() => t.setItemComment(null)} />;
 }
 
 function RowExpansion({ t, draft, r, i }: { t: RulesTabState; draft: Draft; r: RowX; i: number }) {
