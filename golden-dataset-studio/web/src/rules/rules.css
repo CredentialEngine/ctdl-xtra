@@ -211,8 +211,11 @@
 .add-item svg { width: 12px; height: 12px; }
 .add-item-q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; }
 .add-item-q .sel-quote { flex-basis: 100%; }
-.missing-items { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 6px; font-size: 12px; }
-.missing-items .mi { color: var(--amber); background: var(--amber-soft); border-radius: 5px; padding: 1px 7px; }
+/* an item a reviewer added (the rule missed it): dashed green border, who added it, ✕ takes it back */
+.item.added { border-style: dashed; border-color: var(--green); }
+.item.added .item-n { color: var(--green); font-weight: 700; }
+.item-by { font-size: 11px; align-self: center; margin-right: 2px; }
+.add-item-q .sel-quote { margin: 0; }
 .item-line { font-size: 13.5px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .rule-group .group-h .grp-car { transition: none; } }
 

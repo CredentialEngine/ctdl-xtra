@@ -628,14 +628,18 @@ def _row_value(snap: Snapshot, r: dict) -> dict:
 
 def _items(row: dict, st) -> dict:
     """A list row's items, each with its own verdict (property-rules spec §4.4), and items marked missing."""
-    if row.get("items") is None:
-        return {}
+    return {} if row.get("items") is None else _with_item_states(row["items"], st)
+
+
+def _with_item_states(items: list[dict], st) -> dict:
+    """List items with their own verdicts, and the items marked missing: the Rules tab's rows and the Records tab's
+    cards show the same per-item state. `st` is None on a record nobody reviewed."""
     out = []
-    for it in row["items"]:
-        x = st.items.get(norm(it["value"]))
+    for it in items:
+        x = st.items.get(norm(it["value"])) if st is not None else None
         out.append({**it, "state": x.state if x else None, "verdict": _event_brief(x.verdict) if x else None,
                     "human": bool(x and x.human)})
-    return {"items": out, "missing_items": [_event_brief(e) for e in st.missing_items]}
+    return {"items": out, "missing_items": [_event_brief(e) for e in st.missing_items] if st is not None else []}
 
 
 def _spread(rv: Review, rule_id: str) -> dict:
@@ -903,7 +907,7 @@ def _property_view(rv: Review, o: dict, rid: str, s) -> dict:
     return {"rule_id": rid, "property_label": r.get("property_label"), "ctdl_property": r.get("ctdl_property"),
             "value": profiles_rule.row_value(found) if is_list and found else m["value"], "status": m["status"],
             "css_path": m["full_css_path"], "char_start": m["char_start"], "char_end": m["char_end"],
-            **({"items": [list_item(x, o["css_path"]) for x in found]} if is_list else {}),
+            **(_with_item_states([list_item(x, o["css_path"]) for x in found], s) if is_list else {}),
             **_judgement(s), "annotators": (rv.annotation(s) if s else {"people": {}})["people"],
             "comments": _comments(s)}
 

@@ -57,7 +57,7 @@ type WithTabs = Loaded & ReturnType<typeof usePaneTabs>;
  * dismissed), and the bar only offers ✕ Not in answer. Only on the row's own page: the expected text is located there. */
 function useAnswerSelection(t: WithTabs) {
   const { draft, missed, itemAdd, objAdd, row, active, listRule, kind } = t;
-  const captures: Piece[] = draft?.captures.length ? draft.captures : missed?.capture ? [missed.capture] : itemAdd?.capture ? [itemAdd.capture] : [];
+  const captures: Piece[] = draft?.captures.length ? draft.captures : missed?.capture ? [missed.capture] : itemAdd?.captures ?? [];
   const onRowPage = !!row && active === row.page_stem;
   // a list's row answers only while a missing item is being selected (its items have their own ✓ and ✕)
   const selectAnswer = listRule ? onRowPage && (!!itemAdd || !!objAdd)
@@ -65,14 +65,14 @@ function useAnswerSelection(t: WithTabs) {
   const onAnswer = useOnAnswer(t);
   const captureFirst = kind === "property" && !listRule && draft?.mode === "wrong";
   const barActions = useAnswerBar({ ...t, onRowPage, onAnswer, captureFirst });
-  const removePiece = useRemovePiece(t.setDraft);
+  const removePiece = useRemovePiece(t.setDraft, t.setItemAdd);
   return { captures, onRowPage, selectAnswer, onAnswer, captureFirst, barActions, removePiece };
 }
 
 function useOnAnswer({ kind, draft, row, listRule, itemAdd, objAdd, setObjAdd, setItemAdd, setMissed, setDraft }: WithTabs) {
   return useCallback((c: Piece) => {
     if (listRule && objAdd) { setObjAdd((a) => (a ? { ...a, pending: c } : a)); return; }  // then: which field is it?
-    if (listRule && itemAdd) { setItemAdd({ capture: c }); return; }
+    if (listRule && itemAdd) { setItemAdd((a) => (a ? { captures: addCapture(a.captures, c) } : a)); return; }  // more drags: more pieces
     setMissed(null);
     setDraft((d) => withAnswerPiece(d, c, row));
   }, [kind, draft, row, listRule, itemAdd, objAdd]);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,11 +98,12 @@ function useAnswerBar(t: WithTabs & { onRowPage: boolean; onAnswer: (c: Piece) =
   }, [kind, listRule, onRowPage, missed, itemAdd, row, onAnswer, captureFirst]);  // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-function useRemovePiece(setDraft: Loaded["setDraft"]) {
+function useRemovePiece(setDraft: Loaded["setDraft"], setItemAdd: Loaded["setItemAdd"]) {
   return useCallback((id: string) => {
     const i = Number(id.replace(/^capture-/, ""));
     setDraft((d) => (d ? { ...d, captures: d.captures.filter((_, j) => j !== i) } : d));
-  }, [setDraft]);
+    setItemAdd((a) => (a ? { captures: a.captures.filter((_, j) => j !== i) } : a));
+  }, [setDraft, setItemAdd]);
 }
 
 const otherTabs = (extraTab: TabRef | null, row: RowX | null): TabRef[] =>

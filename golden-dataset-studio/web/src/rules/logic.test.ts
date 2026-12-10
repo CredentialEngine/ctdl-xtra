@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EventBrief, RuleSummary } from "../api/types";
 import {
-  ago, fullTime, addCapture, applyEvent, applyItem, applyMissingItem, itemEvent, matchesRule, missingItemEvent, applyReview, approveBlocked, byLabel, canConfirm, comparedLine, defaultAnnotator, filterCountTip, shortWhen, clip, controlOn, expectedOf, historyItems, isSettled, keyAction, missingEvent, newDraft, paneTabs,
+  ago, fullTime, addCapture, addedItemText, itemNoun, applyEvent, applyItem, applyMissingItem, itemEvent, matchesRule, missingItemEvent, applyReview, approveBlocked, byLabel, canConfirm, comparedLine, defaultAnnotator, filterCountTip, shortWhen, clip, controlOn, expectedOf, historyItems, isSettled, keyAction, missingEvent, newDraft, paneTabs,
   parseMark, pushRecent, rowTarget, unitWord, verdictEvent, whereWord, moveIn, pageGroups, subjectOf, withoutOut,
 } from "./logic";
 
@@ -329,5 +329,18 @@ describe("ago and fullTime (one-rule-runs pass 7: no bare clock times)", () => {
   });
   it("gives the full date and time with the time zone for the tooltip", () => {
     expect(fullTime(at(5, 18, 28))).toMatch(/^Nov 5, 2026, 6:28 PM (GMT|UTC|[A-Z]{2,5})/);
+  });
+});
+
+describe("a list's items (competencies spec §7)", () => {
+  it("names one item after its property", () => {
+    expect(["Competency Text", "Estimated Duration", "Subjects", "Learning Activities", "Address"].map(itemNoun))
+      .toEqual(["competency", "duration", "subject", "learning activity", "address"]);
+  });
+  it("an added item's text: its in pieces in page order, joined by a space", () => {
+    expect(addedItemText({ text: "One", css_path: "p", char_start: 0, char_end: 3 })).toBe("One");
+    expect(addedItemText({ text: "Explain\nthe  legend", css_path: "p", char_start: 0, char_end: 7, segments: [
+      { text: "Explain", css_path: "p", char_start: 0, char_end: 7 }, { text: "x", css_path: "p", char_start: 9, char_end: 10, polarity: "out" },
+      { text: "the  legend", css_path: "q", char_start: 0, char_end: 11, polarity: "in" }] })).toBe("Explain the legend");
   });
 });

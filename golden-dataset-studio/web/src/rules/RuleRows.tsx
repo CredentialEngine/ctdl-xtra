@@ -83,8 +83,9 @@ function RecordsLink({ t, detail, r }: { t: RulesTabState; detail: RuleDetail; r
 /** A list property's items: plain items, or a list of objects. */
 function RowItems({ t, r, i, on }: { t: RulesTabState; r: RowX; i: number; on: boolean }) {
   if (!t.profile) {
-    return <ListItems row={r} on={on} add={on ? t.itemAdd : null} onVerdict={(it, v) => void t.saveItem(i, it, v)}
-      onStartAdd={t.startAddItem} onSaveAdd={() => void t.saveAddItem()} onCancelAdd={() => t.setItemAdd(null)} />;
+    return <ListItems row={r} noun={t.noun} on={on} add={on ? t.itemAdd : null} onVerdict={(it, v) => void t.saveItem(i, it, v)}
+      onStartAdd={t.startAddItem} onSaveAdd={() => void t.saveAddItem()} onCancelAdd={() => t.setItemAdd(null)}
+      onTakeBack={on ? (m) => void t.takeBack(m) : undefined} />;
   }
   return <ProfileItems row={r} on={on} fields={t.profile.fields} keyField={t.profile.key}
     noun={t.noun} add={on ? t.objAdd : null} fix={on ? t.objFix : null}

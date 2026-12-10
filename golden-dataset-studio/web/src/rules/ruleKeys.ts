@@ -27,7 +27,7 @@ function handleRuleKey(t: RulesTabState, e: KeyboardEvent) {
 function saveByKey(t: RulesTabState, e: KeyboardEvent) {
   const { missed, itemAdd, objAdd, profile, objFix, draft, onPage, sel } = t;
   if (missed) { e.preventDefault(); void t.saveMissed(); }
-  else if (itemAdd?.capture) { e.preventDefault(); void t.saveAddItem(); }
+  else if (itemAdd?.captures.length) { e.preventDefault(); void t.saveAddItem(); }
   else if (objAdd && profile && objAdd.fields[profile.key]) { e.preventDefault(); void t.saveObject(objAdd); }
   else if (objFix && Object.keys(objFix.fields).length) { e.preventDefault(); void t.saveFix(); }
   else if (draft) { e.preventDefault(); void t.saveRow(sel, { draft }); }

@@ -183,7 +183,6 @@ export interface KeySource {
   text: string | null; page_rule: string | null; url_pattern: string | null;
 }
 /** A value of a list property on a course (the Records tab): its text and where it is on the page. */
-export interface CourseItem { value_index: number; value: string; css_path: string | null; char_start: number | null; char_end: number | null }
 export interface CourseProperty extends ReviewMarks {
   /** who marked or commented on it: their verdict (correct · wrong) and note, and when (the "Annotated by" filter) */
   annotators?: Record<string, { kinds: string[]; at: string; role?: "sme" | "engineer" }>;
@@ -191,7 +190,8 @@ export interface CourseProperty extends ReviewMarks {
   /** the value (a list's items joined by line breaks); null for a property with no rule yet (status "none") */
   value: string | null;
   status: string; css_path: string | null; char_start: number | null; char_end: number | null;
-  items?: CourseItem[];               // a list property: one line per item
+  /** a list property: one line per item, each with its own verdict (as a Rules tab row's), and the items reviewers added */
+  items?: RowItem[]; missing_items?: EventBrief[];
   state: RowStateName | null; verdict: EventBrief | null; comments: EventBrief[];
 }
 export interface CourseDetail {

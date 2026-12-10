@@ -571,7 +571,7 @@ describe("RulesTab", () => {
     expect(posted[posted.length - 1]).toMatchObject({ verdict: "wrong", supersedes: "an-i1", target: { item: true, value_index: 1 } });
   });
 
-  it("＋ Select a missing item on the page adds one the rule missed, listed under the row", async () => {
+  it("＋ Add a missing … adds one the rule missed, listed under the row", async () => {
     serve(detail({ list: true }), listRows());
     await render();
     expect(pane.props!.captureSelection).toBe(false);  // a list's row: a selection isn't a whole-value answer
@@ -584,7 +584,27 @@ describe("RulesTab", () => {
     expect(posted[posted.length - 1]).toMatchObject({ type: "verdict", verdict: "missing",
       expected: { text: "Lab - 52.5", css_path: "html > p:nth-of-type(2)", char_start: 0, char_end: 9 },
       target: { kind: "match", rule_id: "course-description", occurrence_key: "p1@html", item: true } });
-    expect(container.querySelector(".row.on .missing-items")!.textContent).toContain("Lab - 52.5");
+    expect(container.querySelector(".row.on [data-testid=added-item]")!.textContent).toContain("Lab - 52.5");
+  });
+
+  it("a missing item split across the page: each drag adds a piece; saved as one item, its pieces in page order", async () => {
+    serve(detail({ list: true }), listRows());
+    await render();
+    await act(async () => container.querySelector<HTMLButtonElement>(".row.on .add-item")!.click());
+    await act(async () => pane.props!.onSelection!({ text: "52.5", css_path: "html > p:nth-of-type(3)", char_start: 0, char_end: 4,
+      prefix: "", suffix: "", doc_start: 300, doc_end: 304 }));
+    await act(async () => pane.props!.onSelection!({ text: "Lab -", css_path: "html > p:nth-of-type(2)", char_start: 0, char_end: 5,
+      prefix: "", suffix: "", doc_start: 200, doc_end: 205 }));
+    expect([...container.querySelectorAll(".row.on [data-testid=add-piece]")].map((q) => q.textContent)).toEqual(["Lab -", "52.5"]);
+    expect(pane.props!.captureSelection).toBe(true);
+    await act(async () => pane.props!.onRemove!("capture-1"));
+    expect(container.querySelectorAll(".row.on [data-testid=add-piece]")).toHaveLength(1);
+    await act(async () => pane.props!.onSelection!({ text: "52.5", css_path: "html > p:nth-of-type(3)", char_start: 0, char_end: 4,
+      prefix: "", suffix: "", doc_start: 300, doc_end: 304 }));
+    await act(async () => container.querySelector<HTMLButtonElement>(".row.on .add-item-q .save")!.click());
+    expect(posted[posted.length - 1]).toMatchObject({ verdict: "missing", expected: { text: "Lab -\n52.5",
+      segments: [{ text: "Lab -", polarity: "in" }, { text: "52.5", polarity: "in" }] }, target: { item: true } });
+    expect(container.querySelector(".row.on [data-testid=added-item] .item-v")!.textContent).toBe("Lab - 52.5");
   });
 
   // --- sme-fixes §1: the highlight bar ---------------------------------------------------------------------------

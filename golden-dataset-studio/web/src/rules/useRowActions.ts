@@ -167,7 +167,7 @@ function useStartMissed({ detail, unclassified, cat, ext, setDraft, setMissed, s
 // --- a list's items (property-rules spec §4.4) -------------------------------------------------------------------
 function useListItemActions(t: Paned, post: Post) {
   const { setDraft, setMissed, setItemAdd } = t;
-  const startAddItem = useCallback(() => { setDraft(null); setMissed(null); setItemAdd({ capture: null }); }, [setDraft, setMissed, setItemAdd]);
+  const startAddItem = useCallback(() => { setDraft(null); setMissed(null); setItemAdd({ captures: [] }); }, [setDraft, setMissed, setItemAdd]);
   return { saveItem: useSaveItem(t, post), startAddItem, saveAddItem: useSaveAddItem(t, post), markAll: useMarkAll(t, post) };
 }
 
@@ -185,16 +185,16 @@ function useSaveItem({ rows, detail, me, role, setRows, setSaved }: Paned, post:
   }, [rows, detail, me, role, post, setRows, setSaved]);
 }
 
-function useSaveAddItem({ itemAdd, detail, rows, sel, me, setRows, setItemAdd }: Paned, post: Post) {
+function useSaveAddItem({ itemAdd, detail, rows, sel, me, noun, setRows, setItemAdd }: Paned, post: Post) {
   return useCallback(async () => {
     const r = rows[sel];
-    if (!itemAdd?.capture || !detail || !r) return;
-    const brief = await post(missingItemEvent(me, detail.rule_id, r.occurrence_key, itemAdd.capture));
+    if (!itemAdd?.captures.length || !detail || !r) return;
+    const brief = await post(missingItemEvent(me, detail.rule_id, r.occurrence_key, itemAdd.captures));
     if (!brief) return;
     setRows((rs) => updateRow(rs, sel, (x) => applyMissingItem(x, brief)));
     setItemAdd(null);
-    toast(`Missing item saved · ${r.record_external_identifier ?? ""}`);
-  }, [itemAdd, detail, rows, sel, me, post, setRows, setItemAdd]);
+    toast(`Missing ${noun} saved · ${r.record_external_identifier ?? ""}`);
+  }, [itemAdd, detail, rows, sel, me, noun, post, setRows, setItemAdd]);
 }
 
 /** 1 / 2 on a list's row: every item ✓ or ✕ (no answer), one event each; an item that already says so is skipped. */

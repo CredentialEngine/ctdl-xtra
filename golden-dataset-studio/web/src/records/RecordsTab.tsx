@@ -20,6 +20,9 @@ import { fmt, termUrl } from "../shell/ui";
 import { foldLine, recordHeading, valueKey, type Card, type CardValue } from "./logic";
 import { apiClass, NOUN } from "../shell/klass";
 import { useRecordsPage, type RecordsPage } from "./useRecordsPage";
+import { isPlainList, nounOf } from "./useRecordLists";
+import { ListItems } from "../rules/ListItems";
+import { itemAddLegend } from "../rules/paneNotes";
 import "./records.css";
 
 type PageProps = { page: RecordsPage };
@@ -143,7 +146,7 @@ function ValueRow({ page, v }: PageProps & { v: CardValue }) {
       onClick={() => { if (!on) select(valueKey(v)); }}>
       <ValueDetails page={page} v={v} on={on} />
       <Controls state={v.state} verdict={v.verdict} comments={v.comments} draft={on ? draft : null} onPick={(k) => actions.pick(v, k)}
-        confirm={canConfirm(v, role)} marked={v.human_reviewed || v.engineer_checked} />
+        confirm={canConfirm(v, role)} marked={v.human_reviewed || v.engineer_checked} commentOnly={isPlainList(v)} />
     </div>
   );
 }
@@ -152,7 +155,7 @@ function ValueDetails({ page, v, on }: PageProps & { v: CardValue; on: boolean }
   const { address, cards, selection: { draft, setDraft }, actions } = page;
   return (
     <div style={{ minWidth: 0 }}>
-      <ValueBox v={v} on={on} />
+      {isPlainList(v) ? <RecordListItems page={page} v={v} /> : <ValueBox v={v} on={on} />}
       {cards.pages > 1 && <div className="src"><span className="tag">{v.on_course_page ? `${address.noun[0]} page` : "other page"}</span><span>{shortTitle(v.page_title, 70)}</span></div>}
       {on && <OpenInRules cat={address.cat} v={v} />}
       <WhoReviewed v={v} by={address.by} />
@@ -174,6 +177,15 @@ function ValueBox({ v, on }: { v: CardValue; on: boolean }) {
   );
 }
 
+/** A list of plain values (a framework's competencies): a ✓ and ✕ per item and "＋ Add a missing …", as on the Rules tab. */
+function RecordListItems({ page, v }: PageProps & { v: CardValue }) {
+  const { lists, selection: { itemAdd, setItemAdd } } = page;
+  const add = itemAdd?.key === valueKey(v) ? itemAdd : null;
+  return <ListItems row={v} noun={nounOf(v)} on add={add} onVerdict={(it, x) => void lists.saveItem(v, it, x)}
+    onStartAdd={() => { page.selection.select(valueKey(v)); lists.startAdd(v); }} onSaveAdd={() => void lists.saveAdd(v)}
+    onCancelAdd={() => setItemAdd(null)} onTakeBack={(m) => void lists.takeBack(v, m)} />;
+}
+
 function OpenInRules({ cat, v }: { cat: string; v: CardValue }) {
   return (
     <div className="row-links">
@@ -190,24 +202,27 @@ function WhoReviewed({ v, by }: { v: CardValue; by: string | null }) {
 }
 
 function RecordPane({ page }: PageProps) {
-  const { address, pane, selection: { draft, setDraft, setActiveStem }, catalog } = page;
+  const { address, pane, selection: { draft, setDraft, setActiveStem, itemAdd, setItemAdd }, catalog } = page;
   return (
     <PagePane catalog={address.cat} tabs={pane.tabs} activeStem={pane.active} onActivate={setActiveStem} highlights={pane.highlights} focusId={pane.focusId}
       banner={bannerOf(page)} legend={legendOf(page)} ruleset={catalog.ruleset_version}
-      captureSelection={draft?.mode === "wrong"}
-      onSelection={(c) => setDraft((d) => (d && d.mode === "wrong" ? { ...d, captures: addCapture(d.captures, c) } : d))}
-      onRemove={(id) => setDraft((d) => (d ? { ...d, captures: d.captures.filter((_, j) => `capture-${j}` !== id) } : d))} />
+      captureSelection={draft?.mode === "wrong" || !!itemAdd}
+      onSelection={(c) => { setDraft((d) => (d && d.mode === "wrong" ? { ...d, captures: addCapture(d.captures, c) } : d));
+        setItemAdd((a) => (a ? { ...a, captures: addCapture(a.captures, c) } : a)); }}
+      onRemove={(id) => { setDraft((d) => (d ? { ...d, captures: d.captures.filter((_, j) => `capture-${j}` !== id) } : d));
+        setItemAdd((a) => (a ? { ...a, captures: a.captures.filter((_, j) => `capture-${j}` !== id) } : a)); }} />
   );
 }
 
 function bannerOf({ cards, pane, selection }: RecordsPage): ReactNode {
   const card = cards.cur?.card;
-  if (selection.draft?.mode === "wrong" || !card) return null;
+  if (selection.draft?.mode === "wrong" || selection.itemAdd || !card) return null;
   return <><span className="gds-num">{card.n}</span><span className="grow"><b>{card.property}</b> on {shortTitle(pane.tabs.find((t) => t.stem === pane.active)?.title, 50)} — numbers match the cards on the left.</span></>;
 }
 
 function legendOf({ cards, selection }: RecordsPage): ReactNode {
   const card = cards.cur?.card;
+  if (selection.itemAdd && cards.cur) return itemAddLegend(selection.itemAdd.captures.length, nounOf(cards.cur.v), <b>{card!.property}</b>);
   if (selection.draft?.mode !== "wrong" || !card) return null;
   return <><Ico name="highlight" /><span><b>Select the right text</b> on the page for {card.property}: drag across it.</span></>;
 }

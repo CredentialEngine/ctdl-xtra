@@ -13,7 +13,7 @@ import { classOfRule, inClass } from "../shell/klass";
 import { toast, useKeyHints } from "../shell/ui";
 import { apiX, type Annotators, type RowsX, type RowX } from "./api";
 import { profileOf } from "./claims";
-import { BY_ANYONE, moveIn, newDraft, pageGroups, pushRecent, scrollWithin, type Draft, type Level,
+import { BY_ANYONE, itemNoun, moveIn, newDraft, pageGroups, pushRecent, scrollWithin, type Draft, type Level,
   type TabRef } from "./logic";
 import type { ItemAdd } from "./ListItems";
 import type { MissedState } from "./MissedPanel";
@@ -314,7 +314,7 @@ function useRuleShape({ detail, ruleId, rows, sel, level }: Listed) {
   const kind = detail?.kind ?? null;
   const row = detail && detail.rule_id === ruleId ? rows[sel] ?? null : null;
   const listRule = !!detail?.list;  // a list property: its rows have items, each with its own verdict (§4.4)
-  const noun = (detail?.property_label ?? "item").replace(/^Estimated /, "").toLowerCase();  // "duration"
+  const noun = itemNoun(detail?.property_label);  // "duration", "competency"
   const profile = useMemo(() => profileOf(detail?.definition), [detail]);  // a list of objects (sme-fixes §5)
   // a record locator that finds several courses per page: one row per page, its courses inside (sme-fixes §3)
   const perPage = kind === "locator" && !!detail?.definition.repeat;

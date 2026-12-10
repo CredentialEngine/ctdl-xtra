@@ -429,11 +429,24 @@ export function itemEvent(author: string, ruleId: string, row: { occurrence_key:
            target: { kind: "match", rule_id: ruleId, occurrence_key: row.occurrence_key, item: true, value_index: valueIndex } };
 }
 
-/** An item the rule missed: a missing verdict on the row, with the text selected on the page as expected. */
-export function missingItemEvent(author: string, ruleId: string, occurrenceKey: string | null, capture: CapturedSelection,
-  note = ""): NewEvent {
+/** An item the rule missed: a missing verdict on the row, with the text selected on the page as expected. Several
+ * pieces (an item split across the page) are stored as a ✕'s answer is (`expectedOf`): `segments` in page order. */
+export function missingItemEvent(author: string, ruleId: string, occurrenceKey: string | null,
+  capture: CapturedSelection | CapturedSelection[], note = ""): NewEvent {
   return { type: "verdict", author, verdict: "missing", note: note.trim() || null, expected: expectedOf(capture),
            target: { kind: "match", rule_id: ruleId, occurrence_key: occurrenceKey, item: true } };
+}
+
+/** An added item as the golden data publishes it: its `in` pieces in page order joined by a space. */
+export function addedItemText(e: Expected | null): string {
+  const pieces = e?.segments?.length ? e.segments.filter((x) => x.polarity !== "out").map((x) => x.text) : [e?.text ?? ""];
+  return pieces.map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+}
+
+/** What one item of a list property is called: "Competency Text" → "competency", "Estimated Duration" → "duration". */
+export function itemNoun(label: string | null | undefined): string {
+  const w = (label ?? "item").replace(/^Estimated /, "").replace(/ Text$/, "").toLowerCase();
+  return w.endsWith("ies") ? `${w.slice(0, -3)}y` : /[^s]s$/.test(w) ? w.slice(0, -1) : w;
 }
 
 /** The row's items with one item's verdict applied (no refetch). A ✓ by an expert makes the item human-reviewed. */

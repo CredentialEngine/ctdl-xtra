@@ -81,12 +81,26 @@ def test_a_list_rule_has_one_row_per_course_and_a_verdict_per_item(studio, tmp_p
     assert [i["state"] for i in got["items"]] == ["wrong", "correct"] and got["items"][1]["human"]
     assert [m["expected"]["text"] for m in got["missing_items"]] == ["Calculus"]
     assert got["state"] is None  # item verdicts don't make a verdict on the whole row
+    # the Records tab's card shows the same per-item verdicts and missing items as the Rules tab's row
+    card = next(p for o in c.get(f"{B}/courses/C0").json()["occurrences"] for p in o["properties"]
+                if p["rule_id"] == "course-subject")
+    assert [i["state"] for i in card["items"]] == ["wrong", "correct"]
+    assert [m["expected"]["text"] for m in card["missing_items"]] == ["Calculus"]
 
+    # a piece split across the page: two drags make one added item (competencies §7)
+    two = {"text": "Linear\nAlgebra", "css_path": "h1", "char_start": 0, "char_end": 6,
+           "segments": [{"text": "Linear", "css_path": "h1", "char_start": 0, "char_end": 6, "polarity": "in"},
+                        {"text": "Algebra ", "css_path": "p", "char_start": 0, "char_end": 8, "polarity": "in"}]}
+    item("missing", expected=two)
+
+    # the golden data: the ✕'d item is left out, the added items are in, by the reviewer (competencies §7)
     rv = golden.LOADER.review(Ctx(ctx.root, CAT))
     plan = golden.plan(rv, {"Subjects"})
-    subject = [(r["value_index"], r["approval"]) for r in plan["lineage"]
+    subject = [(r["match_value_index"], r["approval"]) for r in plan["lineage"]
                if r["page_stem"] == "page-0" and r["property"] == "Subjects"]
-    assert subject == [(0, "rule"), (1, "human")]
+    assert subject == [(1, "human"), (None, "human"), (None, "human")]
+    values = [f["value"] for rec in plan["pages"]["page-0"] for f in rec["fields"] if f["property"] == "Subjects"]
+    assert values == ["0", "Calculus", "Linear Algebra"]
     assert main(["check", "--class", "course", "--root", ctx.root.uri, "-c", CAT]) == 0
 
 

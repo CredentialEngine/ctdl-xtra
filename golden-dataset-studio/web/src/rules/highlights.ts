@@ -42,8 +42,17 @@ function listMarks(x: HighlightInput, row: RowX): Highlight[] {
     ...Object.entries(x.objFix?.fields ?? {}).map(([f, c]) => expectedAt(`fix-${f}`, c)),
     ...Object.entries(x.objAdd?.fields ?? {}).map(([f, c]) => expectedAt(`obj-${f}`, c)),
     ...(x.objAdd?.pending ? [expectedAt("obj-pending", x.objAdd.pending)] : []),
-    ...(row.missing_items ?? []).flatMap((m, i) => (m.expected?.css_path ? [expectedAt(`missing-item-${i}`, m.expected as CapturedSelection)] : [])),
+    ...addedItemMarks(row.missing_items ?? []),
   ];
+}
+
+/** The items reviewers added, where they were selected: each piece of one split across the page. */
+export function addedItemMarks(missing: EventBrief[]): Highlight[] {
+  return missing.flatMap((m, i) => {
+    const e = m.expected;
+    const pieces = e?.segments?.length ? e.segments.filter((x) => x.polarity !== "out") : e?.css_path ? [e as CapturedSelection] : [];
+    return pieces.map((c, k) => expectedAt(`missing-item-${i}${k ? `-${k}` : ""}`, c));
+  });
 }
 
 /** An item where it is on the page; an object, each of its fields where it is (sme-fixes §5). */
