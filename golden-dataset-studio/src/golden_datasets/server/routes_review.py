@@ -29,6 +29,7 @@ from ..review import (
     Review,
     Snapshot,
     annotated_match,
+    generated_companions,
     human_reviewed_counts,
     list_item,
     norm,
@@ -585,6 +586,7 @@ class _RowView:
     page_questions: dict
     course_pages: dict
     per_page: Counter | None
+    ids_from: str | None = None   # the rule that generates an id per item of this list (shown on its items)
 
     @classmethod
     def of(cls, request: Request, rv: Review, rule_id: str, tag_dims: list, grouped: bool, elsewhere: dict,
@@ -592,7 +594,8 @@ class _RowView:
         kind = rv.snap.rules[rule_id]["kind"]
         return cls(rv.snap, rv.facet_dims(rule_id), tag_dims, rv.spread_groups(rule_id)[1] if grouped else None,
                    elsewhere if prior else {}, _page_questions(rv, rule_id) if kind == "page" else {},
-                   _course_pages(request, rv) if kind != "page" else {}, repeats(rv, rule_id))
+                   _course_pages(request, rv) if kind != "page" else {}, repeats(rv, rule_id),
+                   generated_companions(rv.snap.rules).get(rule_id))
 
     def row(self, r: dict, s) -> dict:
         return {**_row_value(self.snap, r), **_judgement(s), "reattached": s.reattached, "comments": _comments(s),
@@ -600,7 +603,8 @@ class _RowView:
                 "group": self.group.get(r["key"]) if self.group is not None else None,
                 "tags": self._tags(r["key"]),
                 "page_questions": [_event_brief(e) for e in self.page_questions.get(r["page_stem"], [])],
-                "other_pages": self._other_pages(r), **_items(r, s),
+                "other_pages": self._other_pages(r),
+                **_with_ids(self.snap, self.ids_from, r["occurrence_key"], _items(r, s)),
                 **({"page_courses": self.per_page[r["page_stem"]]} if self.per_page else {})}
 
     def _tags(self, key: str) -> list[dict]:
@@ -637,9 +641,23 @@ def _with_item_states(items: list[dict], st) -> dict:
     out = []
     for it in items:
         x = st.items.get(norm(it["value"])) if st is not None else None
-        out.append({**it, "state": x.state if x else None, "verdict": _event_brief(x.verdict) if x else None,
-                    "human": bool(x and x.human)})
+        out.append({**it, "state": x.state if x else None,
+                    "verdict": _event_brief(x.verdict) if x and x.verdict else None, "human": bool(x and x.human),
+                    "comments": [_event_brief(c) for c in x.comments] if x else []})
     return {"items": out, "missing_items": [_event_brief(e) for e in st.missing_items] if st is not None else []}
+
+
+def _with_ids(snap: Snapshot, ids_from: str | None, occurrence_key: str | None, view: dict) -> dict:
+    """A list's items with the id another rule generates for each (`generated_companions`), matched by position:
+    `generated: {label, value}`."""
+    if not ids_from or not view.get("items") or occurrence_key is None:
+        return view
+    found = snap.items_by_occ[occurrence_key].get(ids_from) or []
+    ids = {x["value_index"]: x["value"] for x in found if x["status"] == "found"}
+    label = snap.rules[ids_from].get("property_label")
+    items = [{**it, "generated": {"label": label, "value": ids[it["value_index"]]}} if it["value_index"] in ids else it
+             for it in view["items"]]
+    return {**view, "items": items}
 
 
 def _spread(rv: Review, rule_id: str) -> dict:
@@ -883,7 +901,10 @@ class _StatesOnPages:
 
 
 def _occurrence_view(rv: Review, o: dict, states: _StatesOnPages) -> dict:
-    props = [_property_view(rv, o, rid, states.of(rid, o["occurrence_key"])) for rid in _rule_ids_on(rv.snap, o)]
+    ids = generated_companions(rv.snap.rules)  # an id rule's values show on its source list's items, not as a card
+    key = o["occurrence_key"]
+    props = [_with_ids(rv.snap, ids.get(rid), key, _property_view(rv, o, rid, states.of(rid, key)))
+             for rid in _rule_ids_on(rv.snap, o) if rid not in ids.values()]
     p = rv.snap.page[o["page_stem"]]
     return {"occurrence_key": o["occurrence_key"], "page_stem": o["page_stem"], "url": p["url"],
             "page_title": p["title"], "locator_rule_id": o["locator_rule_id"],
