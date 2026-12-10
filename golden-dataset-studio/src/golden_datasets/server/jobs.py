@@ -166,7 +166,7 @@ def finish_in_process(ctx: Ctx, doc: dict, p) -> None:
     the score `failed`, saying so."""
     proc = multiprocessing.get_context("spawn").Process(
         target=_child, name=f"score-{ctx.catalog}-{doc['id']}",
-        args=(ctx.root.uri, ctx.catalog, ctx.crawl, ctx.cls, doc, p.golden, p.output, (p.records.root.uri, p.records.base),
+        args=(ctx.root.uri, ctx.catalog, ctx.crawl, ctx.cls, doc, p.golden, p.output, (p.records.root.uri, p.records.base, p.records.run),
               p.pair))
     proc.start()
     proc.join()
@@ -182,7 +182,7 @@ def _child(root_uri: str, catalog: str, crawl: str, cls: str, doc: dict, golden,
     from ..storage import open_root
 
     ctx = _Ctx(open_root(root_uri), catalog, crawl, cls=cls)
-    store = scores.RecordsStore(open_root(records[0]), records[1], catalog, crawl, cls)
+    store = scores.RecordsStore(open_root(records[0]), records[1], catalog, crawl, cls, records[2])
     scores.finish(ctx, doc, scores.Prepared(golden, output, store, pair))
 
 

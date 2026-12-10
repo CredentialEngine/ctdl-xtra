@@ -65,6 +65,37 @@ class _NeverDownloads:
         yield from sorted(self.present)
 
 
+def test_list_folders_names_the_folders_directly_under_a_path(
+    tmp_path,
+) -> None:
+    store = open_store(str(tmp_path / "cache"))
+    for key in (
+        f"{RUN}/p/2026-12-01T09-00-00Z/b.json",
+        f"{RUN}/p/2026-11-30T14-05-09Z/a.json",
+        f"{RUN}/p/2026-11-30T14-05-09Z/scoring/golden-exact.json",
+        f"{RUN}/p/loose.json",
+    ):
+        store.put_json(key, {})
+    assert store.list_folders(f"{RUN}/p") == [
+        "2026-11-30T14-05-09Z",
+        "2026-12-01T09-00-00Z",
+    ]
+    assert store.list_folders(f"{RUN}/missing") == []
+
+
+def test_list_folders_is_relative_to_the_stores_prefix() -> None:
+    class Folders:
+        prefix_path = "catalogs"
+
+        def iter_folders(self, *, under):
+            asked.append(under)
+            yield from ("b", "a")
+
+    asked: list[str] = []
+    assert store_with(provider=Folders()).list_folders("x/p/") == ["a", "b"]
+    assert asked == ["catalogs/x/p"]
+
+
 def test_exists_asks_the_provider_and_never_downloads() -> None:
     provider = _NeverDownloads({"catalogs/example/pages/a.html"})
     store = store_with(provider=provider)
@@ -123,7 +154,7 @@ def test_azure_listing_is_narrowed_by_the_container_client(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "azure.storage.blob.BlobServiceClient.from_connection_string",
-        lambda connection_string: FakeService(),
+        lambda connection_string, **kwargs: FakeService(),
     )
     provider = AzureBlobStorageProvider(
         container_name="xtra",
@@ -191,6 +222,47 @@ def test_get_many_names_what_it_could_not_read() -> None:
     store = store_with(provider=_Batches({"a": b"1"}))
     with pytest.raises(FileNotFoundError, match=r"1 of 2 .*first b \(b: "):
         store.get_many(["a", "b"])
+
+
+def test_get_found_has_none_for_what_it_could_not_read() -> None:
+    provider = _Batches({"a": b"1", "c": b"3"})
+    store = store_with(provider=provider)
+    assert store.get_found(["a", "b", "c"]) == [b"1", None, b"3"]
+    assert provider.batches == [["a", "b", "c"]]
+    assert store.get_found([]) == []
+
+
+def test_put_many_json_writes_each_object(tmp_path) -> None:
+    store = open_store(str(tmp_path / "cache"))
+    store.put_many_json({f"{RUN}/a.json": {"n": 1}, f"{RUN}/b.json": [2]})
+    assert store.get_json(f"{RUN}/a.json") == {"n": 1}
+    assert store.get_json(f"{RUN}/b.json") == [2]
+    store.put_many_json({})
+
+
+class _Uploads:
+    def __init__(self, refuse: str = "") -> None:
+        self.batches: list[list[str]] = []
+        self.refuse = refuse
+
+    def upload_batch(self, *, key_contents, content_type, errors):
+        self.batches.append(list(key_contents))
+        if self.refuse:
+            errors.append(f"{self.refuse}: denied")
+        return [key for key in key_contents if key != self.refuse]
+
+
+def test_put_many_json_hands_the_whole_batch_to_the_writer_at_once() -> None:
+    """One call per batch is what lets Azure upload it in parallel."""
+    writer = _Uploads()
+    store_with(writer=writer).put_many_json({"a": 1, "b": 2, "c": 3})
+    assert writer.batches == [["a", "b", "c"]]
+
+
+def test_put_many_json_names_what_it_could_not_write() -> None:
+    store = store_with(writer=_Uploads(refuse="b"))
+    with pytest.raises(RuntimeError, match=r"1 of 2 .*first b: denied"):
+        store.put_many_json({"a": 1, "b": 2})
 
 
 def test_delete_removes_objects_and_leaves_the_rest(tmp_path) -> None:
