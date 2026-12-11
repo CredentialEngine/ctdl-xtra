@@ -60,7 +60,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import golden_answers, layout, manifest, model, properties, telemetry
+from . import competencies, golden_answers, layout, manifest, model, properties, telemetry
 from .context import Ctx
 from .errors import UserError
 from .review import HUMAN_STATES, LOADER, Review, norm  # noqa: F401  (HUMAN_STATES: the row states a person confirmed)
@@ -406,14 +406,28 @@ def _rewrite_page(ctx: Ctx, n: int, doc: dict, stem: str) -> list[str]:
 
 
 def _rewrite_if_changed(ctx: Ctx, target, folder: str, stem: str, records: list[dict] | None) -> bool:
-    try:
-        old = target.read_text(f"{folder}/{stem}.json")
-    except FileNotFoundError:
-        old = None
-    if old == (page_json(records) if records else None):
+    files = _files_of(ctx, folder, records or [])
+    if all(_read_or_none(target, f"{f}/{stem}.json") == (page_json(recs) if recs else None) for f, recs in files):
         return False
     _write_page(ctx, target, folder, records or [])
     return True
+
+
+def _read_or_none(target, path: str) -> str | None:
+    try:
+        return target.read_text(path)
+    except FileNotFoundError:
+        return None
+
+
+def _files_of(ctx: Ctx, folder: str, records: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The page files one page's records make: one, or for a competency framework two (competencies.py: the
+    framework records in `folder`, its competencies' records in the `competency/` folder next to it)."""
+    if ctx.cls != competencies.FRAMEWORK:
+        return [(folder, records)]
+    frameworks, comps = competencies.split(records)
+    return [(folder, [_record(r["golden_record_id"], r["fields"]) for r in frameworks]),
+            (competencies.folder(folder), comps)]
 
 
 # -- after an approval ------------------------------------------------------------------------------------------
@@ -780,8 +794,13 @@ def _golden_row(ctx: Ctx, stem: str, gid: str, f: dict, value_index: int) -> dic
 
 
 def _write_page(ctx: Ctx, target, folder: str, records: list[dict]) -> None:
-    """One page's file in `folder` (`…/<stem>`), or none when it has no records. The page's HTML goes only to the
-    latest location; version trees are JSON only."""
+    """One page's file in `folder` (`…/<stem>`), or none when it has no records (a framework page: its competencies'
+    file too, `_files_of`). The page's HTML goes only to the latest location; version trees are JSON only."""
+    for f, recs in _files_of(ctx, folder, records):
+        _write_page_file(ctx, target, f, recs)
+
+
+def _write_page_file(ctx: Ctx, target, folder: str, records: list[dict]) -> None:
     stem = folder.rsplit("/", 1)[1]
     html = f"{folder}/{stem}.html" if folder.startswith(latest_prefix(ctx)) else None
     if records:
