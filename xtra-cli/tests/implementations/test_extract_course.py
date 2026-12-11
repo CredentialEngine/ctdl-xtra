@@ -70,6 +70,12 @@ def test_a_one_course_page_is_one_whole_page_occurrence(name: str) -> None:
     assert occurrence.is_whole_page
 
 
+@pytest.mark.parametrize("name", ["courseleaf-courseblocks", "elumen-course"])
+def test_every_occurrence_is_of_the_course_class(name: str) -> None:
+    occurrences = course_occurrences(fixture_page(name))
+    assert {o.term for o in occurrences} == {"ceterms:Course"}
+
+
 def test_the_site_heading_is_outside_the_course() -> None:
     """UALR prints "Catalogs" as an h1 in its banner, above the course."""
     page = fixture_page("acalog-course")

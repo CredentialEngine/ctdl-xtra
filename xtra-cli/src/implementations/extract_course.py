@@ -34,6 +34,8 @@ from implementations.extract_run import (
     printed_text,
 )
 
+COURSE_TERM = "ceterms:Course"
+
 # A block has to print a course code this close to its start. A course's
 # block opens with its heading; a description panel that happens to be
 # called "course-description" doesn't, and taking it as the course would
@@ -77,6 +79,7 @@ def course_occurrences(page: Page) -> list[Occurrence]:
                 element=root,
                 css_path=css_path(root),
                 is_whole_page=True,
+                term=COURSE_TERM,
             )
         ]
     return [
@@ -84,6 +87,7 @@ def course_occurrences(page: Page) -> list[Occurrence]:
             element=block,
             css_path=css_path(block),
             is_whole_page=False,
+            term=COURSE_TERM,
         )
         for block in blocks
     ]
@@ -230,7 +234,7 @@ def course_resource_id(
 
 
 COURSE = CtdlClass(
-    term="ceterms:Course",
+    term=COURSE_TERM,
     page_label=LABEL_COURSE,
     occurrences=course_occurrences,
     resource_id=course_resource_id,
