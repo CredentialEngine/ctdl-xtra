@@ -1,0 +1,130 @@
+[
+ {
+  "golden_record_id": "competencyframework-administration-of-justice-aa",
+  "approval": "rule",
+  "fields": [
+   {
+    "ctdl_property": "ceterms:identifier",
+    "property": "External Identifier",
+    "value": "competencyframework-administration-of-justice-aa",
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h2:nth-of-type(1)",
+     "char_start": 0,
+     "char_end": 28
+    },
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:name",
+    "property": "Name",
+    "value": "Administration of Justice AA",
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h2:nth-of-type(1)",
+     "char_start": 0,
+     "char_end": 28
+    },
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:hasTopChild",
+    "property": "Competency",
+    "value": {
+     "ceasn:competencyText": "Properly interpret industry standards related to an individual’s rights against illegal searches and seizures, self-incrimination, legal representation, and due process of the law.",
+     "ceterms:identifier": "competency-properly-interpret-industry-standards-related-to-an-individuals-rights-against-illegal-se"
+    },
+    "location": {
+     "ceasn:competencyText": {
+      "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(1) > th:nth-of-type(1) > h3:nth-of-type(1)",
+      "char_start": 3,
+      "char_end": 183
+     },
+     "ceterms:identifier": null
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:hasTopChild",
+    "property": "Competency",
+    "value": {
+     "ceasn:competencyText": "Analyze and evaluate crime scenes, identify unique criminal components, then properly collect, preserve, and document evidence.",
+     "ceterms:identifier": "competency-analyze-and-evaluate-crime-scenes-identify-unique-criminal-components-then-properly-colle"
+    },
+    "location": {
+     "ceasn:competencyText": {
+      "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(2) > th:nth-of-type(1) > h3:nth-of-type(1)",
+      "char_start": 3,
+      "char_end": 130
+     },
+     "ceterms:identifier": null
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:hasTopChild",
+    "property": "Competency",
+    "value": {
+     "ceasn:competencyText": "Identify and apply the individual components of the criminal justice system to a newly arrested offender.",
+     "ceterms:identifier": "competency-identify-and-apply-the-individual-components-of-the-criminal-justice-system-to-a-newly-ar"
+    },
+    "location": {
+     "ceasn:competencyText": {
+      "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(3) > th:nth-of-type(1) > h3:nth-of-type(1)",
+      "char_start": 3,
+      "char_end": 108
+     },
+     "ceterms:identifier": null
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:description",
+    "property": "Description",
+    "value": "These are the competencies associated with Administration of Justice AA",
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h2:nth-of-type(1)",
+     "char_start": 0,
+     "char_end": 28
+    },
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:inLanguage",
+    "property": "In Language",
+    "value": "English",
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "location": null,
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:publisher",
+    "property": "Publisher",
+    "value": "Antelope Valley College",
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "location": null,
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   }
+  ]
+ }
+]
