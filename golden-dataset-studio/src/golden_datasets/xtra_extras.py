@@ -8,8 +8,9 @@ xtra's report doesn't list:
 - **claims**: properties a record explicitly says are not on the page (a `null` in its `expected`), which explain a
   missing value ("claimed not on the page").
 
-Both are read here from the same records, paired the way xtra pairs them (its `_record_keys_by_stem`: a page's records
-in page order, golden record N with record N) and with xtra's own reading of a record (`extracted_values`). xtra's
+Both are read here from the same records, paired the way xtra pairs them (its `pairs_by_id`: by `golden_record_id`,
+else golden record N with record N of `_record_keys_by_stem`'s page order) and with xtra's own reading of a record
+(`extracted_values`). xtra's
 outcomes are taken as they are: an extracted value is an extra only when xtra's report shows no golden value used it.
 The Studio follows xtra; when xtra's scorer changes, this follows it.
 """
@@ -34,10 +35,21 @@ def extras_and_claims(records: object, pages: dict[str, list[dict]], catalog: st
     for page in exact["pages"]:
         if page["status"] == xm.STATUS_SCORED:
             recs = [records.get_json(k) for k in keys_by_stem.get(page["stem"], [])]
-            for i, ent in enumerate(pages.get(page["stem"]) or []):
-                if i < len(recs) and isinstance(recs[i], dict):
-                    _entity(page["stem"], i, ent, recs[i], outliers, extras, claims)
+            ents = pages.get(page["stem"]) or []
+            for i, ent, record in _paired(ents, recs, catalog):
+                _entity(page["stem"], i, ent, record, outliers, extras, claims)
     return extras, claims
+
+
+def _paired(ents: list[dict], recs: list, catalog: str) -> list[tuple[int, dict, dict]]:
+    """(place on the page, golden record, its record), paired as xtra's `match_page` pairs them (by id, else by
+    position); a golden record with none is left out."""
+    from implementations import score_extraction_match as xm
+
+    named = all(isinstance(r, dict) for r in recs)
+    by_id = xm.pairs_by_id([e.get("golden_record_id") for e in ents], recs, catalog) if ents and named else None
+    records = by_id if by_id is not None else [recs[i] if i < len(recs) else None for i in range(len(ents))]
+    return [(i, e, r) for i, (e, r) in enumerate(zip(ents, records, strict=True)) if isinstance(r, dict)]
 
 
 def _entity(stem: str, i: int, ent: dict, record: dict, outliers: dict, extras: list[dict], claims: set) -> None:
