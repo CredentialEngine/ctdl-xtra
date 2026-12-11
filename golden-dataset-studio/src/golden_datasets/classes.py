@@ -67,12 +67,39 @@ CREDENTIAL_SCOPE = (
 )
 
 
+#: Competency Framework (docs/qrspi/competencies): one record per outcomes list; its competencies are the list
+#: Competency Text (`ceasn:hasTopChild>ceasn:competencyText`), each with its own generated identifier
+#: (`ceasn:hasTopChild>ceterms:identifier`). CTIDs are minted at transformation, never labelled.
+COMPETENCY_FRAMEWORK_REQUIRED = ("ceterms:identifier", "ceasn:name", "ceasn:hasTopChild>ceasn:competencyText",
+                                 "ceasn:hasTopChild>ceterms:identifier")
+
+#: Settled with Eric on 2026-12-09 (docs/qrspi/competencies/answers-pass1.md, answers-pass2.md).
+COMPETENCY_SCOPE = (
+    "A competency framework is a list of what a learner will be able to do (learning outcomes, student learning "
+    "outcomes, program outcomes, course objectives) **printed on the page of the course, program or credential it "
+    "belongs to**: a heading or lead-in ('Program Outcomes', 'Upon completion, students will be able to:') and the "
+    "statements under it.",
+    "One competency is one point under that heading: each bullet, or each line when there are no bullets. Top-level "
+    "points only: sub-points stay inside their parent's text. The lead-in and any numbering ('1.') are not part of "
+    "the text.",
+    "Not competencies: a mission statement, 'the program's objectives are to provide…', admission or technical "
+    "standards, ABET program educational objectives, the word 'competencies' used in a description, a college's "
+    "Institutional Learning Outcomes or General Education outcomes page, a department page's outcomes for several "
+    "programs.",
+    "The framework's Name is the name of the course, program or credential it belongs to, read from that record's "
+    "heading by this class's own rule. Each class extracts on its own. Never name a rule after another class.",
+)
+
+
 CLASSES: dict[str, CtdlClass] = {c.slug: c for c in (
     CtdlClass("course", "Course", "course-", "Course Properties", "Course", "ceterms:Course", "course"),
     CtdlClass("learningprogram", "LearningProgram", "learningprogram-", "Learning Program Properties",
               "LearningProgram", "ceterms:LearningProgram", "program"),
     CtdlClass("credential", "Credential", "credential-", "Credential Properties", "Credential", "ceterms:Credential",
               "credential", CREDENTIAL_REQUIRED, learning_type=False, scope=CREDENTIAL_SCOPE),
+    CtdlClass("competencyframework", "CompetencyFramework", "competencyframework-", "Competency Framework",
+              "CompetencyFramework", "ceasn:CompetencyFramework", "competencyframework", COMPETENCY_FRAMEWORK_REQUIRED,
+              learning_type=False, scope=COMPETENCY_SCOPE),
 )}
 SLUGS = tuple(CLASSES)
 

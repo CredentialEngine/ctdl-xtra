@@ -9,6 +9,8 @@ import type { Draft, Piece } from "./logic";
 export interface HighlightInput {
   row: RowX | null; rows: RowX[]; detail: RuleDetail | null; active: string | null; ov: Overlay | null; captures: Piece[];
   draft: Draft | null; missing: EventBrief[]; listRule: boolean; objAdd: ObjectAdd | null; objFix: ObjectFix | null; onPage: boolean;
+  /** the selected item of a list row: outlined as a whole (stronger) and scrolled to */
+  selItem?: number | null;
 }
 
 export function pageHighlights(x: HighlightInput): { highlights: Highlight[]; focusId: string | null } {
@@ -23,7 +25,8 @@ type Marks = { hs: Highlight[]; fid: string | null };
 
 function propertyMarks(x: HighlightInput, row: RowX): Marks {
   const here = x.active === row.page_stem;
-  const value = here && !!row.css_path && row.status !== "absent";
+  const picked = x.listRule && here && x.selItem != null && !!row.items?.some((it) => it.value_index === x.selItem);
+  const value = here && !!row.css_path && row.status !== "absent" && !picked;  // a picked item is outlined instead
   const looked = row.status === "absent" && !!row.css_path && here;  // where the rule looked (§6)
   const hs: Highlight[] = [
     ...(value ? [{ id: "value", kind: "value" as const, cssPath: row.css_path!, charStart: row.char_start, charEnd: row.char_end, text: row.value, badge: 1 }] : []),
@@ -33,26 +36,38 @@ function propertyMarks(x: HighlightInput, row: RowX): Marks {
     ...(here ? savedAnswerMarks(x, row) : []),
     ...(here ? pinnedCommentMarks(x, row) : []),
   ];
-  return { hs, fid: looked ? "looked" : value ? "value" : null };
+  return { hs, fid: looked ? "looked" : picked ? `item-${x.selItem}` : value ? "value" : null };
 }
 
 function listMarks(x: HighlightInput, row: RowX): Highlight[] {
   return [
-    ...(row.items ?? []).flatMap(itemMarks),
+    ...(row.items ?? []).flatMap((it) => itemMarks(it, it.value_index === x.selItem)),
     ...Object.entries(x.objFix?.fields ?? {}).map(([f, c]) => expectedAt(`fix-${f}`, c)),
     ...Object.entries(x.objAdd?.fields ?? {}).map(([f, c]) => expectedAt(`obj-${f}`, c)),
     ...(x.objAdd?.pending ? [expectedAt("obj-pending", x.objAdd.pending)] : []),
-    ...(row.missing_items ?? []).flatMap((m, i) => (m.expected?.css_path ? [expectedAt(`missing-item-${i}`, m.expected as CapturedSelection)] : [])),
+    ...addedItemMarks(row.missing_items ?? []),
   ];
 }
 
+/** The items reviewers added, where they were selected: each piece of one split across the page. */
+export function addedItemMarks(missing: EventBrief[]): Highlight[] {
+  return missing.flatMap((m, i) => {
+    const e = m.expected;
+    const pieces = e?.segments?.length ? e.segments.filter((x) => x.polarity !== "out") : e?.css_path ? [e as CapturedSelection] : [];
+    return pieces.map((c, k) => expectedAt(`missing-item-${i}${k ? `-${k}` : ""}`, c));
+  });
+}
+
 /** An item where it is on the page; an object, each of its fields where it is (sme-fixes §5). */
-function itemMarks(it: NonNullable<RowX["items"]>[number]): Highlight[] {
+function itemMarks(it: NonNullable<RowX["items"]>[number], picked: boolean): Highlight[] {
   if (it.fields) {
     return Object.entries(it.fields).filter(([, f]) => f.css_path).map(([f, c]) => ({ id: `item-${it.value_index}-${f}`, kind: "value" as const,
       cssPath: c.css_path!, charStart: c.char_start, charEnd: c.char_end, text: c.text }));
   }
-  return it.css_path ? [{ id: `item-${it.value_index}`, kind: "value", cssPath: it.css_path, charStart: it.char_start, charEnd: it.char_end, text: it.value }] : [];
+  if (!it.css_path) return [];
+  // the selected item: its whole element, outlined more strongly than the others' text
+  return [picked ? { id: `item-${it.value_index}`, kind: "value", cssPath: it.css_path, badge: 1 }
+    : { id: `item-${it.value_index}`, kind: "value", cssPath: it.css_path, charStart: it.char_start, charEnd: it.char_end, text: it.value }];
 }
 
 /** The saved answer: pieces in it outlined green, pieces marked not in it red dashed. */

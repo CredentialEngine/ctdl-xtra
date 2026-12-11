@@ -542,11 +542,19 @@ class Review:
 
     def _item_states(self, row: dict, events: list[dict], st: RowState) -> None:
         present = {norm(i["value"]) for i in row.get("items") or []}
-        for e in events:
+        verdicts = [e for e in events if e["type"] == "verdict"]
+        for e in verdicts:
             if e["verdict"] != "missing":
                 self._mark_item(st, e, present)
-        st.missing_items = _missing_items(events, present)
-        st.items = {k: v for k, v in st.items.items() if v.state is not None}
+        for e in events:
+            if e["type"] == "comment" and not self.takes_back(e):
+                st.items.setdefault(norm(e["target"].get("value_seen")), ItemState()).comments.append(e)
+        st.missing_items = _missing_items(verdicts, present)
+        st.items = {k: v for k, v in st.items.items() if v.state is not None or v.comments}
+
+    def takes_back(self, e: dict) -> bool:
+        """A comment that supersedes a verdict takes that verdict back (✓ or ✕ pressed again): no verdict, no talk."""
+        return e["type"] == "comment" and (self.by_id.get(e.get("supersedes") or "") or {}).get("type") == "verdict"
 
     def _mark_item(self, st: RowState, e: dict, present: set[str]) -> None:
         value = norm(e["target"].get("value_seen"))
@@ -573,7 +581,7 @@ class Review:
                 latest[k] = e
                 if self.role(e) == "sme":
                     expert[k] = e
-            else:
+            elif not self.takes_back(e):
                 comments[k].append(e)
             every[k].append(e)
         return {"latest": latest, "expert": expert, "comments": comments, "all": every,
@@ -594,11 +602,12 @@ class Review:
         return before
 
     def item_events(self, rule_id: str) -> dict[tuple, list[dict]]:
-        """Verdicts on a list rule's items, oldest first, per (record_external_identifier or occurrence, page)."""
+        """Verdicts and comments on a list rule's items, oldest first, per (record_external_identifier or occurrence,
+        page)."""
         out: dict[tuple, list[dict]] = defaultdict(list)
         for e in sorted(self.live, key=lambda x: x["at"]):
             t = e["target"]
-            if e["type"] == "verdict" and t.get("item") and t.get("rule_id") == rule_id:
+            if e["type"] in ("verdict", "comment") and t.get("item") and t.get("rule_id") == rule_id:
                 out[(t.get("record_external_identifier") or t.get("occurrence_key"), t.get("page_stem"))].append(e)
         return out
 
@@ -972,7 +981,8 @@ class Snapshot:
         return code or model.key_rule_for(locator, self.rules)[0]
 
     def _name_rule(self, locator: str) -> str | None:
-        return next((rid for rid, r in sorted(self.rules.items()) if _is_property_of(r, locator, "ceterms:name")), None)
+        return next((rid for rid, r in sorted(self.rules.items())
+                     if any(_is_property_of(r, locator, p) for p in ("ceterms:name", "ceasn:name"))), None)
 
     # -- rows ---------------------------------------------------------------------------------------------
     def _build_rows(self, rule_id: str, stems: set[str] | None = None) -> list[dict]:
@@ -1087,6 +1097,7 @@ class ItemState:
     state: str | None = None     # correct | wrong | fixed (marked wrong, now gone from the list)
     verdict: dict | None = None
     human: dict | None = None    # the expert's ✓ that makes the item human-reviewed
+    comments: list = field(default_factory=list)  # comments on this item, oldest first
 
 
 class _RowAnnotations:
@@ -1327,6 +1338,20 @@ def _is_list_rule(rule: dict) -> bool:
 def _is_property_of(rule: dict, locator: str, ctdl_property: str) -> bool:
     return rule["kind"] == "property" and rule["definition"].get("locator") == locator \
         and rule.get("ctdl_property") == ctdl_property
+
+
+def generated_companions(rules: dict[str, dict]) -> dict[str, str]:
+    """List rules that only generate an id per item of another list rule (`input: {from: rule, rule: X}` with a
+    `generated_id` transform), by that rule X: rule X → the id rule. Their ids are shown on X's items, matched by
+    position, instead of as a list of their own to review."""
+    out = {}
+    for rid, r in sorted(rules.items()):
+        d = r.get("definition") or {}
+        src = d.get("input") or {}
+        if r.get("kind") == "property" and d.get("multiple") and src.get("from") == "rule" and src.get("rule") \
+                and any(str(t).startswith("generated_id") for t in d.get("transforms") or []):
+            out[src["rule"]] = rid
+    return out
 
 
 def list_item(match: dict, occurrence_css_path: str) -> dict:

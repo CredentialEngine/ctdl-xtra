@@ -190,7 +190,7 @@ function PickerLead({ sel, total }: { sel: ClassSel; total: number }) {
                 class when that helps, and every check covers the whole class. Classes with nothing ticked stay as they are.</p>;
   }
   const name = CLASS_NAME[sel];
-  const others = CLASS_SLUGS.filter((c) => c !== sel).map((c) => CLASS_NAME[c]).join(" and ");
+  const others = CLASS_SLUGS.filter((c) => c !== sel).map((c) => CLASS_NAME[c]).join(", ").replace(/, ([^,]*)$/, " and $1");
   return <p>Tick the rules you want improved. Claude may also make small changes to other {name} rules when that helps,
                 and every check covers all {fmt(total)} of them.{others ? ` ${others} rules stay as they are.` : ""}</p>;
 }

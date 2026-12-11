@@ -36,10 +36,16 @@ function listLegend({ objFix, objAdd, itemAdd, noun }: RulesTabState, what: Reac
     Enter saves the correction.</span></>;
   if (objAdd) return <><Ico name="highlight" /><span><b>{objAdd.pending ? "Which field is it?" : "Select a piece of the missing one"}</b> on the page for {what}
     {objAdd.pending ? ": pick its field under the row." : ", then label it."}</span></>;
-  if (!itemAdd) return undefined;
-  return itemAdd.capture
-    ? <><Ico name="highlight" /><span><b>Your missing item is outlined.</b> Save it under the row, or Esc to cancel.</span></>
-    : <><Ico name="highlight" /><span><b>Select the missing item</b> on the page for {what}: drag across it.</span></>;
+  return itemAdd ? itemAddLegend(itemAdd.captures.length, noun, what) : undefined;
+}
+
+/** Adding a missing item of a list (the Rules tab's row, the Records tab's card): where to select it, and its pieces. */
+export function itemAddLegend(n: number, noun: string, what: ReactNode): ReactNode {
+  return n
+    ? <><Ico name="highlight" /><span><b>Your missing {noun} is outlined{n > 1 ? ` (${n} pieces)` : ""}.</b> Drag across more text to add a
+      piece, × to remove one; Enter saves it, Esc cancels.</span></>
+    : <><Ico name="highlight" /><span><b>Select the missing {noun}</b> on the page for {what}: drag across it. Split across the page?
+      Drag across each piece.</span></>;
 }
 
 /** After ✗: where to select the answer, and what the pieces selected so far are. */

@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-from . import layout, manifest, model
+from . import competencies, layout, manifest, model
 from .catalogs import resolve
 from .context import Ctx
 from .errors import UserError
@@ -417,7 +417,8 @@ class _PublicationCheck:
 
         self.ctx, self.doc, self.known_paths = ctx, doc, known_paths
         self.name = doc["publication"]
-        self.columns = set(doc.get("properties") or model.FIRST_EIGHT_ORDER)  # an old publication: the eight
+        self.columns = set(doc.get("properties") or model.FIRST_EIGHT_ORDER) - \
+            competencies.not_in_files(ctx.cls)  # an old publication: the eight
         self.groot = open_root(doc["to"]) if doc.get("to") else ctx.root
         self.versioned = bool(VERSION.match(self.name))
         self.lineage = _lineage_ids(con, self.name, self.columns, self.versioned)
