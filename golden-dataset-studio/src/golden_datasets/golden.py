@@ -426,7 +426,8 @@ def _files_of(ctx: Ctx, folder: str, records: list[dict]) -> list[tuple[str, lis
     if ctx.cls != competencies.FRAMEWORK:
         return [(folder, records)]
     frameworks, comps = competencies.split(records)
-    return [(folder, [_record(r["golden_record_id"], r["fields"]) for r in frameworks]),
+    # a framework whose tree has only its competencies' values (human-reviewed) has no record of its own there
+    return [(folder, [_record(r["golden_record_id"], r["fields"]) for r in frameworks if r["fields"]]),
             (competencies.folder(folder), comps)]
 
 

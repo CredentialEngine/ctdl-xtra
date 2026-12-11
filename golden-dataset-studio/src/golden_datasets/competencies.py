@@ -5,7 +5,7 @@ rule's generated ids, matched by position). The golden files store each competen
 
 - `competency/<catalog>/<crawl>/<stem>/<stem>.json`: one record per competency, keyed `<framework id>--<competency id>`,
   with its External Identifier, Competency Text and Is Part Of (the framework's id);
-- the framework's record keeps one `ceasn:hasTopChild` value per competency: that record's key.
+- the framework's record holds only its own fields; the link is each competency's `ceasn:isPartOf`.
 """
 from __future__ import annotations
 
@@ -15,19 +15,11 @@ FRAMEWORK = "competencyframework"
 TEXT = "ceasn:hasTopChild>ceasn:competencyText"
 ID = "ceasn:hasTopChild>ceterms:identifier"
 _APPROVAL = ("source_url", "approval", "approved_by", "approved_at")
-POINTER = "ceasn:hasTopChild"
-
-
-def stands_for(field: dict) -> list[str]:
-    """The properties a framework file's value is a value of in the lineage (a `hasTopChild` pointer: one item of
-    Competency Text)."""
-    return ["Competency Text"] if field.get("ctdl_property") == POINTER else [field["property"]]
 
 
 def not_in_files(cls: str) -> set[str]:
-    """Columns whose values no page file holds one by one: a framework's competency ids live in the competency
-    records' keys, made from the reviewed texts (an added competency has no id rule value; a rejected one keeps its)."""
-    return {"Competency External Identifier"} if cls == FRAMEWORK else set()
+    """Columns no framework file holds: the competencies' texts and ids live in the competency records."""
+    return {"Competency Text", "Competency External Identifier"} if cls == FRAMEWORK else set()
 
 
 def folder(framework_folder: str) -> str:
@@ -36,7 +28,7 @@ def folder(framework_folder: str) -> str:
 
 
 def split(records: list[dict]) -> tuple[list[dict], list[dict]]:
-    """A framework page's records → (the framework records, pointing at their competencies; the competency records)."""
+    """A framework page's records → (the framework records, own fields only; the competency records)."""
     frameworks, competencies, used = [], [], set()
     for rec in records:
         fw, comps = _split_record(rec, used)
@@ -52,14 +44,7 @@ def _split_record(rec: dict, used: set[str]) -> tuple[dict, list[dict]]:
     # position, so a rejected or added competency would shift it)
     comps = [_competency(_unique(f"{fw_id}--{generated_id('competency', str(t['value']))}", used), fw_id, t)
              for t in texts]
-    fields, pointed = [], False
-    for f in rec["fields"]:
-        if f.get("ctdl_property") not in (TEXT, ID):
-            fields.append(f)
-        elif not pointed:  # where the lists were: one hasTopChild per competency
-            fields.extend(_points_at(c, t) for c, t in zip(comps, texts))
-            pointed = True
-    return rec | {"fields": fields}, comps
+    return rec | {"fields": [f for f in rec["fields"] if f.get("ctdl_property") not in (TEXT, ID)]}, comps
 
 
 def _unique(key: str, used: set[str]) -> str:
@@ -82,9 +67,3 @@ def _competency(key: str, fw_id: str, text: dict) -> dict:
          "location": text.get("location"), **keep},
         {"ctdl_property": "ceasn:isPartOf", "property": "Is Part Of", "value": fw_id, "location": None, **keep},
     ]}
-
-
-def _points_at(comp: dict, text: dict) -> dict:
-    keep = {k: text[k] for k in _APPROVAL if k in text}
-    return {"ctdl_property": POINTER, "property": "Competency", "value": comp["golden_record_id"],
-            "location": text.get("location"), **keep}

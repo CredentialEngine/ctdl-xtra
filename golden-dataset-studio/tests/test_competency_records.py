@@ -23,7 +23,7 @@ FRAMEWORK = {"golden_record_id": "competencyframework-nursing-adn", "approval": 
 ]}
 
 
-def test_each_competency_is_its_own_record_pointing_at_its_framework():
+def test_each_competency_is_its_own_record_and_points_at_its_framework():
     (fw,), comps = competencies.split([FRAMEWORK])
     keys = ["competencyframework-nursing-adn--competency-apply-the-nursing-process.",
             "competencyframework-nursing-adn--competency-communicate-with-patients."]
@@ -32,9 +32,9 @@ def test_each_competency_is_its_own_record_pointing_at_its_framework():
     assert first == {"ceterms:identifier": keys[0], "ceasn:competencyText": "Apply the nursing process.",
                      "ceasn:isPartOf": "competencyframework-nursing-adn"}
     assert comps[0]["fields"][1]["location"] == LOC and comps[0]["approval"] == "human"
-    assert [(f["ctdl_property"], f["value"]) for f in fw["fields"]] == [
+    assert [(f["ctdl_property"], f["value"]) for f in fw["fields"]] == [  # its own fields only: no list of competencies
         ("ceterms:identifier", "competencyframework-nursing-adn"), ("ceasn:name", "Nursing ADN"),
-        ("ceasn:hasTopChild", keys[0]), ("ceasn:hasTopChild", keys[1]), ("ceasn:inLanguage", "English")]
+        ("ceasn:inLanguage", "English")]
 
 
 def test_keys_come_from_the_texts_so_a_rejected_competency_shifts_nothing():
@@ -77,3 +77,11 @@ def test_a_page_keeps_its_competency_keys_unique():
     twice = FRAMEWORK | {"fields": FRAMEWORK["fields"][:3] + FRAMEWORK["fields"][2:3]}
     _, comps = competencies.split([twice])
     assert [c["golden_record_id"][-6:] for c in comps] == ["ocess.", "ess.-2"]
+
+
+def test_a_framework_with_only_competency_values_writes_only_competencies():
+    ctx = SimpleNamespace(cls="competencyframework", catalog="avc", crawl="c1")
+    target = _Target()
+    only = FRAMEWORK | {"fields": [f for f in FRAMEWORK["fields"] if f["ctdl_property"] == competencies.TEXT]}
+    golden._write_page(ctx, target, "competencyframework/avc/c1/p1", [only])
+    assert list(target.files) == ["competency/avc/c1/p1/p1.json"]

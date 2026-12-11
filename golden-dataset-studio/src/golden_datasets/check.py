@@ -398,8 +398,7 @@ def golden_file_checks(ctx: Ctx, con) -> list[tuple]:
     from . import properties
     from .golden import VERSION
 
-    known_paths = {r["path"] for r in properties.load(ctx.cls)} | {t for _, t in model.FIRST_EIGHT if t} | \
-        ({competencies.POINTER} if ctx.cls == competencies.FRAMEWORK else set())
+    known_paths = {r["path"] for r in properties.load(ctx.cls)} | {t for _, t in model.FIRST_EIGHT if t}
     docs = [ctx.read_json(f"{g['path']}/publication.json", immutable=False)
             for g in ctx.crawl_class().get("golden", [])]
     newest = max((d["ruleset_version"] for d in docs if VERSION.match(d["publication"])), default=None)
@@ -520,11 +519,10 @@ class _TreeTally:
             self.leaked += sum(k in DOMAIN_LEAKS for k in rec)
 
     def count_field(self, stem: str, gid, fld: dict, counts: Counter) -> None:
-        for prop in competencies.stands_for(fld):
-            key = (gid, prop)
-            if prop in self.columns:
-                self.ids.add((gid, stem, prop, counts[key]))
-            counts[key] += 1
+        key = (gid, fld["property"])
+        if fld["property"] in self.columns:
+            self.ids.add((gid, stem, fld["property"], counts[key]))
+        counts[key] += 1
         self.leaked += sum(k in DOMAIN_LEAKS for k in fld)
         self.values += 1
         if fld.get("ctdl_property") and fld["ctdl_property"] not in self.known_paths:
