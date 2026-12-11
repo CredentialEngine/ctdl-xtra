@@ -51,7 +51,7 @@ inside each framework envelope, so it says Salem owns 5,708 "frameworks". Filter
 competencies (Salem: 5,590). All counts below use `@type`. A filter on `ceasn:publisher=` returned 0 even for Salem,
 so it does not work; ownership (`owned_by`) is the reliable filter.
 
-Raw files are in [`registry-raw/`](registry-raw/); the scripts are in [`scripts/`](scripts/).
+The raw Registry files are not kept in the repo (about 9.5 MB); the scripts in [`scripts/`](scripts/) fetch them again into `registry-raw/`.
 
 | File | Content |
 |---|---|
