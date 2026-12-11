@@ -21,9 +21,10 @@ approval, approved_by, approved_at}]}]. `<page_stem>.html` (the page as crawled,
 location: xtra's scorer reads only the JSON, so the version trees hold JSON only.
 
 The files hold what `xtra score` accepts (`tree_pages`): values with no CTDL term (Learning Type) are left out (the
-Studio keeps them in its lineage and golden.parquet); the scorer pairs a page's records with the extract's by
-position and rejects a record with no values, so trailing empty records are dropped and a page whose empty record
-comes before a non-empty one is left out.
+Studio keeps them in its lineage and golden.parquet); the scorer rejects a record with no values and pairs a page's
+records with the extract's by `golden_record_id`, so a record with no values in a tree is dropped from it. (A page
+with a record that has no id is paired by position: trailing empty records are dropped and a page whose empty record
+comes before a non-empty one is left out.)
 
 Every value says who approved it: `approval` is `human` when a subject matter expert confirmed that value (marked it
 correct and it hasn't changed since, or marked it wrong and selected the text it now is), else `rule` (its rule's
@@ -716,12 +717,15 @@ def trees(pages: dict[str, list[dict]]) -> dict[str, dict[str, list[dict]]]:
 
 def tree_pages(pages: dict[str, list[dict]], tree: str) -> tuple[dict[str, list[dict]], list[dict]]:
     """The pages as one tree holds them (`rule-matched`: every value with a CTDL term; `human-reviewed`: only the
-    `approval: human` ones), and the pages left out (with why). The scorer pairs a page's records with the extract's
-    by position and rejects a record with no values: trailing empty records are dropped, and a page whose empty record
-    comes before a non-empty one is left out."""
+    `approval: human` ones), and the pages left out (with why). The scorer rejects a record with no values, and pairs a
+    page's records with the extract's by `golden_record_id` when every record has one: a record with no values is then
+    dropped. Otherwise it pairs by position: trailing empty records are dropped, and a page whose empty record comes
+    before a non-empty one is left out."""
     out, left_out = {}, []
     for stem, records in pages.items():
         recs = _tree_records(records, tree)
+        if recs and all(r["golden_record_id"] for r in recs):
+            recs = [r for r in recs if r["fields"]]
         if not recs:
             continue
         if any(not r["fields"] for r in recs):

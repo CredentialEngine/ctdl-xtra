@@ -80,6 +80,34 @@ def test_todays_extraction_run_is_read_one_property_at_a_time_and_scored(tmp_pat
     assert reports["exact"]["pages_scored"] == 2 and reports["studio"]["extras"] == []
 
 
+def test_a_golden_page_that_leaves_out_its_first_course_pairs_by_id(tmp_path):
+    """#554: the page's first course has no golden values, so its golden file holds only the second. Paired by
+    `golden_record_id`, Payroll is scored against Payroll, not against Bookkeeping, and nothing is an extra."""
+    new_output(tmp_path / "out")
+    store = scores.RecordsStore(LocalRoot(tmp_path / "out"), "", CAT, CRAWL, "course", RUN)
+    golden = {page_stem(TWO): [{"golden_record_id": "ACCT 102", "fields": [
+        {"ctdl_property": "ceterms:name", "value": "Payroll", "source_url": TWO, "property": "ceterms:name"}]}]}
+    reports = scores.run_scorer(store, golden, CAT, CRAWL, "test")
+    assert reports["exact"]["outcomes"] == {"match": 1, "mismatch": 0, "missing": 0}
+    assert reports["studio"]["extras"] == []
+
+
+def test_a_nested_property_is_scored_though_the_run_spaces_its_steps(tmp_path):
+    """The run's folder names it `ceterms:creditValue > schema:value`, the golden data `…>schema:value`."""
+    new_output(tmp_path / "out")
+    prop = "ceterms:creditValue>schema:value"
+    d = tmp_path / "out" / "extractions" / RUN / "ceterms_Course" / "ceterms_creditValue__schema_value"
+    d.mkdir()
+    (d / f"{CAT}_acct199.json").write_text(json.dumps(_value(prop, f"{CAT}_acct199", ONE, 3)))
+    (d / "_summary.json").write_text(json.dumps({"only_golden_sample": False, "limit": None}))
+    store = scores.RecordsStore(LocalRoot(tmp_path / "out"), "", CAT, CRAWL, "course", RUN)
+    assert "ceterms:creditValue > schema:value" in store.properties()
+    golden = {page_stem(ONE): [{"fields": [{"ctdl_property": prop, "value": "3.0", "source_url": ONE,
+                                            "property": prop}]}]}
+    reports = scores.run_scorer(store, golden, CAT, CRAWL, "test")
+    assert reports["exact"]["outcomes"] == {"match": 1, "mismatch": 0, "missing": 0}
+
+
 def test_a_run_is_registered_once_and_read_where_xtra_wrote_it(studio, tmp_path, monkeypatch):  # noqa: F811
     """Approved item 21: xtra-cli owns its outputs; the Studio registers each run and reads it in place."""
     _, ctx, _ = studio

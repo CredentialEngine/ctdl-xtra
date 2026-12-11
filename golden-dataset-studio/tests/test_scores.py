@@ -125,6 +125,22 @@ def test_a_tree_keeps_the_scorers_positional_pairing():
     assert "p2" not in human and left[0]["stem"] == "p2"
 
 
+def test_a_tree_drops_a_course_with_no_values_when_its_page_names_every_course():
+    """#554: the scorer pairs by `golden_record_id`, so a course without a human-reviewed value is dropped from the
+    tree, not its page. A page with a course that has no id still leaves the page out."""
+    def f(v, approval="rule"):
+        return {"ctdl_property": "ceterms:name", "value": v, "approval": approval}
+
+    rule = {"named": [{"golden_record_id": "BMR 601", "fields": [f("Biochemistry")]},
+                      {"golden_record_id": "BMR 650", "fields": [f("Cell Biology", "human")]},
+                      {"golden_record_id": "BMR 785", "fields": [f("Research", "human")]}],
+            "unnamed": [{"golden_record_id": None, "fields": [f("A")]},
+                        {"golden_record_id": "B 1", "fields": [f("B", "human")]}]}
+    human, left = golden.tree_pages(rule, golden.HUMAN_REVIEWED)
+    assert [r["golden_record_id"] for r in human["named"]] == ["BMR 650", "BMR 785"]
+    assert "unnamed" not in human and [x["stem"] for x in left] == ["unnamed"]
+
+
 def _wait(c, sid: str) -> dict:
     for _ in range(100):
         doc = c.get(f"{B}/scores/{sid}").json()

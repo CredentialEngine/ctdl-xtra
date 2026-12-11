@@ -15,7 +15,8 @@ draft `rs-NNNN` (an unpublished extraction, planned in memory into the same two 
 twice**, exact and partial each time: on the `human-reviewed/` tree and on the `rule-matched/` tree, exactly as
 `xtra score --baseline-uri …/ruleset-vN/<tree>` would. Both results are kept.
 
-The trees hold only what the scorer accepts (`golden.tree_pages`: no values without a CTDL term, no empty records). A
+The trees hold only what the scorer accepts (`golden.tree_pages`: no values without a CTDL term, no empty records,
+which the scorer can leave out since it pairs records by `golden_record_id`). A
 value with `location: null` is implied (inferred, not printed on the page). It is scored like any other value.
 
 **An extract output** is what `xtra catalog extract` wrote for the crawl (`$GOLDEN_DATASETS_XTRA_SOURCE`, else the
@@ -1010,10 +1011,14 @@ class RecordsStore:
 
     def scoring_sets(self, props: set[str]) -> list[tuple[str | None, object, bool]]:
         """(property, its records, whether the run read every page) to score, as `xtra score extraction match` reads
-        an extraction run: one per property the run has; an older `records/` output: one for every property."""
+        an extraction run: one per property the run has, however a nested property spaces its steps (xtra's
+        `property_path`); an older `records/` output: one for every property."""
+        from implementations.score_extraction_match import property_path
+
         if self.run is None:
             return [(None, self, False)]
-        return [(p, self.for_property(p), self.whole(p)) for p in sorted(props & set(self.properties()))]
+        run = {property_path(p) for p in self.properties()}
+        return [(p, self.for_property(p), self.whole(p)) for p in sorted(props) if property_path(p) in run]
 
     @functools.cached_property
     def _xtra(self) -> _Raw:
