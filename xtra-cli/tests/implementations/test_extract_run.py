@@ -506,6 +506,43 @@ def test_each_class_reads_its_own_pages(tmp_path: Path) -> None:
     assert program_file["type"] == "ceterms:LearningProgram"
 
 
+def _every_page_class() -> CtdlClass:
+    return CtdlClass(
+        "ceterms:LearningProgram",
+        None,
+        lambda page: [Occurrence(page.soup, "body", True)],
+        lambda occurrence, page, catalog_id: (
+            f"{catalog_id}_{page.stem.upper()}"
+        ),
+    )
+
+
+def test_a_class_with_no_label_reads_every_page(tmp_path: Path) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"]), _profile("b", [])])
+    report = _run(store, Extractor(PROP, (_every_page_class(),), _read_title))
+    assert report["pages_read"] == 2
+
+
+def test_a_class_with_no_label_has_no_sample_and_reads_every_page(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile("a", ["Course"]), _profile("b", [])], sample=["a"])
+    report = _run(
+        store,
+        Extractor(PROP, (_every_page_class(),), _read_title),
+        only_golden_sample=True,
+    )
+    assert report["pages_read"] == 2
+    assert "no golden sample" in caplog.text
+
+
+def test_an_occurrence_has_no_term_unless_given() -> None:
+    soup = BeautifulSoup("<p></p>", "html.parser")
+    assert Occurrence(soup, "body", True).term == ""
+
+
 def test_each_class_folder_gets_its_own_index_and_the_summary(
     tmp_path: Path,
 ) -> None:

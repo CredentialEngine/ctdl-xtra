@@ -1,4 +1,5 @@
-"""ceterms:description, read from a course, against pages from real catalogs.
+"""ceterms:description, read from a course or a program, against pages from
+real catalogs.
 
 The expected values follow what the Golden Dataset Studio's reviewers
 accepted: the description as the page shows it, without the requisite
@@ -8,17 +9,22 @@ statements that open it.
 from __future__ import annotations
 
 import pytest
-from extract_doubles import fixture_page
+from extract_doubles import fixture_page, program_page
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_description import (
     CLASS,
     PROPERTY,
+    REASON_REQUIREMENTS_ONLY,
+    STRATEGY_DESCRIPTION_ELEMENT,
+    STRATEGY_DESCRIPTION_LABEL,
+    STRATEGY_FIRST_PROSE,
     drop_lead_statements,
     read,
     shown_text,
 )
 from implementations.extract_course import course_occurrences as occurrences
+from implementations.extract_learning_program import program_occurrences
 from implementations.extract_run import Page
 
 
@@ -26,8 +32,8 @@ def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:description"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_it_is_read_from_courses_and_programs() -> None:
+    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
 
 
 # --- shown_text --------------------------------------------------------------
@@ -416,3 +422,288 @@ def test_a_description_element_without_headings_or_lists_is_read_whole() -> (
         "<p>Basic drawing techniques.</p><p>Charcoal and ink.</p></div></main>"
     )
     assert reading.value == "Basic drawing techniques.\n\nCharcoal and ink."
+
+
+# --- read from a program -------------------------------------------------------
+
+
+def _program(page: Page):
+    (occurrence,) = program_occurrences(page)
+    return read(occurrence, page)
+
+
+def test_a_course_occurrence_is_still_read_as_a_course() -> None:
+    page = fixture_page("elumen-course")
+    (occurrence,) = occurrences(page)
+    assert read(occurrence, page).strategy != STRATEGY_DESCRIPTION_ELEMENT
+
+
+def test_an_element_naming_the_program_summary_is_read_under_its_label() -> (
+    None
+):
+    """The summary's heading in a wrapper, the text after it, and the
+    learning outcomes after that. The value is the reviewers', non-breaking
+    spaces and all."""
+    reading = _program(program_page("curriqunet-program-summary"))
+    assert reading.strategy == STRATEGY_DESCRIPTION_LABEL
+    assert reading.value == (
+        "The Dance Program has been an integral part of City College of San "
+        "Francisco’s Physical Education Department since its inception over "
+        "70 years ago. Due to the integrity, diversity, and excellence in "
+        "teaching, this program has steadily grown.\xa0\n\n"
+        "The Associate of Arts Degree in Dance-Performance Art allows "
+        "students to develop skills to pursue careers in choreography, dance "
+        "performance, dance education and criticism, as well as fulfills "
+        "most of the lower division requirements for many four-year "
+        "institutions. Faculty are dedicated to creating a discipline that "
+        "carries over to all aspects of life-long health, nurturing the "
+        "“whole” dancer in mind, body, and spirit. The curriculum provides a "
+        "comprehensive study of dance history, theory, choreography, "
+        "technique, conditioning, and performance. Additional classes such "
+        "as anatomy and nutrition are included to support the student’s "
+        "development.\n\n"
+        "The program highlights dance technique (ballet, modern, hip hop, "
+        "contemporary, tap and\xa0jazz) and performance, while providing the "
+        "student with all the tools necessary to become a healthy and "
+        "well-rounded dancer. The student will also have ample performance, "
+        "choreography, and production opportunities, in addition to "
+        "exploring the sciences and history as part of our diverse program. "
+        "Special focus is given to prepare the dancer for transfer to upper "
+        "division courses at a four-year college or university."
+    )
+
+
+def test_a_prerequisite_list_opening_the_description_is_dropped() -> None:
+    reading = _program(program_page("acalog-program-prerequisites"))
+    assert reading.strategy == STRATEGY_DESCRIPTION_ELEMENT
+    assert reading.value == (
+        "This certificate program introduces students to health informatics "
+        "terminology, structures, and applications. Students will also be "
+        "exposed to\xa0project management, ethics, data analytics, and data "
+        "quality skills needed in health\xa0services organizations.\n\n"
+        "This career-oriented program will provide students with the "
+        "knowledge to succeed as a clinical/operational analyst in a health "
+        "care organization."
+    )
+
+
+def test_an_overview_heading_is_passed_and_the_lists_under_it_kept() -> None:
+    value = _program(program_page("acalog-program-overview")).value
+    assert value.startswith("From corporate leadership and fundraising")
+    assert "Overview" not in value
+    assert "\n\nWhat do we want to create in our communication?\n\n" in value
+    assert value.endswith(
+        "Articulate how to spread innovations to facilitate change"
+    )
+
+
+def test_an_element_read_whole_keeps_its_text() -> None:
+    reading = _program(program_page("elumen-program-introtext"))
+    assert reading.strategy == STRATEGY_DESCRIPTION_ELEMENT
+    assert reading.value.startswith(
+        "The requirements for an associate degree in Administration of Justice"
+    )
+
+
+def test_a_tab_is_read_up_to_its_first_section() -> None:
+    reading = _program(program_page("courseleaf-program-tab"))
+    assert reading.strategy == STRATEGY_DESCRIPTION_ELEMENT
+    assert reading.value == (
+        "The Master’s program in Applied Music Performance at Marshall "
+        "University offers advanced training on your instrument for honing "
+        "your technical and artistic skills. Graduates of the program are "
+        "prepared to enter the profession as performers and educators, to "
+        "teach at the collegiate level, or to enter a doctoral-level "
+        "performance program."
+    )
+
+
+def test_the_nature_of_the_program_is_a_label() -> None:
+    reading = _program(program_page("courseleaf-nature-of-the-program"))
+    assert reading.strategy == STRATEGY_DESCRIPTION_LABEL
+    assert reading.value.startswith("Exercise physiology is the comprehensive")
+    assert reading.value.endswith(
+        "diverse opportunities for career development."
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "opening"),
+    [
+        (
+            "courseleaf-program-prose",
+            "Preparing leaders in the environmental field",
+        ),
+        (
+            "acalog-minor-empty-description",
+            "The minor in information assurance",
+        ),
+        (
+            "elumen-general-education",
+            "The California General Education Transfer Curriculum (Cal-GETC) is",
+        ),
+    ],
+)
+def test_without_an_element_or_label_the_first_prose_is_read(
+    name: str, opening: str
+) -> None:
+    reading = _program(program_page(name))
+    assert reading.strategy == STRATEGY_FIRST_PROSE
+    assert reading.value.startswith(opening)
+
+
+@pytest.mark.parametrize(
+    "name", ["acalog-requirements-only", "courseleaf-minor-requirements-only"]
+)
+def test_text_that_only_states_requirements_is_no_description(
+    name: str,
+) -> None:
+    reading = _program(program_page(name))
+    assert reading.value is None
+    assert reading.reason == REASON_REQUIREMENTS_ONLY
+
+
+def _summary(*paragraphs: str) -> Page:
+    text = "".join(f"<p>{p}</p>" for p in paragraphs)
+    return Page(
+        stem="page",
+        url="https://catalog.example.edu/programs/history",
+        soup=parse(
+            "<html><head><title>History, B.A.</title></head><body><main>"
+            f"<h1>History, B.A.</h1><h2>Program Description</h2>{text}"
+            "</main></body></html>"
+        ),
+        platform="",
+        profile={},
+    )
+
+
+DESCRIPTION = "Students study the history of the region over four terms."
+
+
+@pytest.mark.parametrize(
+    "stop",
+    [
+        "Learning Outcomes:",
+        "Program Learning Outcomes",
+        "Admission Requirements",
+        "Admissions Criteria",
+        "Information Regarding Admission.",
+        "Eligibility for Admission",
+        "Enrollment Procedure:",
+        "Requirements: A minimum grade of C in each course.",
+        "Degree Requirements",
+        "Courses Applicable to the Major",
+        "Required Courses",
+    ],
+)
+def test_the_description_stops_at_what_follows_it(stop: str) -> None:
+    reading = _program(_summary(DESCRIPTION, stop, "Anything after it."))
+    assert reading.value == DESCRIPTION
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        "Overview:",
+        "Department website: https://example.edu/history",
+        "Jane Doe, Chair, jdoe@example.edu",
+        "History, B.A.",
+    ],
+)
+def test_a_line_that_opens_the_text_and_is_no_description_is_dropped(
+    lead: str,
+) -> None:
+    assert _program(_summary(lead, DESCRIPTION)).value == DESCRIPTION
+
+
+def test_a_note_inside_the_description_is_kept() -> None:
+    note = "NOTE: Students may enter in any term of the year."
+    assert _program(_summary(DESCRIPTION, note)).value == (
+        f"{DESCRIPTION}\n\n{note}"
+    )
+
+
+def test_a_requirement_statement_alone_is_no_description() -> None:
+    reading = _program(
+        _summary("Requires 18 hours of history, 9 of them upper level.")
+    )
+    assert reading.value is None
+    assert reading.reason == REASON_REQUIREMENTS_ONLY
+
+
+def test_shown_text_can_keep_non_breaking_spaces() -> None:
+    soup = parse("<body><p>One\xa0two  three\xa0</p></body>")
+    assert shown_text(soup.body.p) == "One two three"
+    assert shown_text(soup.body.p, keep_nbsp=True) == "One\xa0two three\xa0"
+
+
+def _prose_page(blocks: str) -> Page:
+    return Page(
+        stem="page",
+        url="https://catalog.example.edu/programs/history",
+        soup=parse(
+            "<html><head><title>History, B.A.</title></head><body><main>"
+            f"<h1>History, B.A.</h1>{blocks}</main></body></html>"
+        ),
+        platform="",
+        profile={},
+    )
+
+
+COURSE_TABLE = (
+    "<table><tr><th>Code</th><th>Title</th></tr>"
+    "<tr><td>HIST 101</td><td>World History</td></tr></table>"
+)
+
+
+def test_the_first_prose_ends_with_the_sentence_that_leads_into_a_list() -> (
+    None
+):
+    reading = _program(
+        _prose_page(
+            f"<p>{DESCRIPTION} Students will be able to:</p>"
+            "<ul><li>Read sources</li></ul>"
+        )
+    )
+    assert reading.strategy == STRATEGY_FIRST_PROSE
+    assert reading.value == DESCRIPTION
+
+
+def test_a_lead_in_alone_is_no_description() -> None:
+    page = _prose_page(
+        "<p>Upon completion of the certificate students should be able to:</p>"
+        "<ul><li>Read sources</li></ul>"
+    )
+    assert _program(page).value is None
+
+
+def test_text_after_a_course_table_is_its_notes() -> None:
+    page = _prose_page(
+        f"<h2>Course Requirements</h2>{COURSE_TABLE}<p>{DESCRIPTION}</p>"
+    )
+    assert _program(page).value is None
+
+
+def test_text_under_a_course_list_key_is_its_notes() -> None:
+    page = _prose_page(
+        "<h2>Course Requirements</h2>"
+        "<p>- Milestone course: a key success marker for your major.</p>"
+        f"<p>{DESCRIPTION}</p>{COURSE_TABLE}"
+    )
+    assert _program(page).value is None
+
+
+def test_a_table_that_lays_out_the_page_is_read_through() -> None:
+    page = _prose_page(f"<table><tr><td><p>{DESCRIPTION}</p></td></tr></table>")
+    assert _program(page).value == DESCRIPTION
+
+
+def test_a_degree_abbreviation_does_not_end_a_requirement_sentence() -> None:
+    page = _prose_page(
+        "<p>A candidate for the Ph.D. degree in History must meet all "
+        "University, College and Program requirements.</p>"
+    )
+    reading = _program(page)
+    assert reading.value is None
+    assert reading.reason == REASON_REQUIREMENTS_ONLY
