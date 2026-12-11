@@ -12,6 +12,7 @@ from implementations.score_extraction_match import (
     PARTIAL_THRESHOLD,
     ExtractionMatchError,
     baseline_entities,
+    baseline_ids,
     extracted_values,
     format_table,
     is_exact,
@@ -19,6 +20,7 @@ from implementations.score_extraction_match import (
     match_extraction_run,
     match_page,
     normalize,
+    property_path,
     similarity,
 )
 
@@ -450,6 +452,159 @@ def test_baseline_entities_pair_with_records_in_order() -> None:
     assert page["entities"][1]["record_id"] == f"{STEM}--competencyframework"
 
 
+def course(code: str, name: str) -> dict:
+    """A record extract named: `<catalog>_<code>`."""
+    return record_of(prop("ceterms:name", name), record_id=f"{FOLDER}_{code}")
+
+
+def name_entity(name: str) -> list[dict]:
+    return [baseline_field("ceterms:name", name)]
+
+
+def paired_names(page: dict) -> list[str | None]:
+    return [
+        e["fields"][0]["extracted_value"] if e["fields"] else None
+        for e in page["entities"]
+    ]
+
+
+def test_entities_with_ids_pair_with_the_records_named_the_same() -> None:
+    """The baseline leaves out the page's first course, which has no values:
+    its second entity still pairs with its own course, not the next one."""
+    records = [
+        course("BMR601", "Advanced Biochemistry"),
+        course("BMR650", "Cell Biology"),
+        course("BMR785", "Research"),
+    ]
+
+    page = match_page(
+        [name_entity("Cell Biology"), name_entity("Research")],
+        records,
+        MODE_EXACT,
+        entity_ids=["BMR 650", "BMR 785"],
+        catalog_id=FOLDER,
+    )
+
+    assert paired_names(page) == ["Cell Biology", "Research"]
+    assert [e["record_id"] for e in page["entities"]] == [
+        f"{FOLDER}_BMR650",
+        f"{FOLDER}_BMR785",
+    ]
+
+
+def test_ids_pair_whatever_their_case_and_spacing() -> None:
+    page = match_page(
+        [name_entity("Accounting")],
+        [course("ACCT199", "Work"), course("A&S500", "Accounting")],
+        MODE_EXACT,
+        entity_ids=["a&s 500"],
+        catalog_id=FOLDER,
+    )
+
+    assert paired_names(page) == ["Accounting"]
+
+
+def test_a_repeat_pairs_on_the_id_without_its_marker() -> None:
+    """Extract numbers a repeat across the catalog ("-2"), the golden data
+    marks one code naming two courses ("~2"): on the page, the first entity
+    with the id pairs with the first record with it, and so on."""
+    records = [
+        course("SEP615-2", "Sport Psychology"),
+        course("SEP615-3", "Sport Psychology II"),
+    ]
+
+    page = match_page(
+        [name_entity("Sport Psychology"), name_entity("Sport Psychology II")],
+        records,
+        MODE_EXACT,
+        entity_ids=["SEP 615", "SEP 615~2"],
+        catalog_id=FOLDER,
+    )
+
+    assert paired_names(page) == ["Sport Psychology", "Sport Psychology II"]
+
+
+def test_an_equal_id_pairs_before_one_without_its_marker() -> None:
+    """A code that prints a hyphen and a number keeps its own course."""
+    records = [course("MUS101-1", "Choir"), course("MUS101-2", "Band")]
+
+    page = match_page(
+        [name_entity("Band")],
+        records,
+        MODE_EXACT,
+        entity_ids=["MUS 101-2"],
+        catalog_id=FOLDER,
+    )
+
+    assert paired_names(page) == ["Band"]
+
+
+def test_an_entity_whose_course_extract_did_not_name_is_missing() -> None:
+    page = match_page(
+        [name_entity("Research")],
+        [course("BMR650", "Cell Biology")],
+        MODE_EXACT,
+        entity_ids=["BMR 785"],
+        catalog_id=FOLDER,
+    )
+
+    assert page["entities"][0]["fields"][0]["outcome"] == "missing"
+    assert page["entities"][0]["record_id"] is None
+
+
+@pytest.mark.parametrize(
+    ("entity_ids", "catalog_id"),
+    [
+        ((), FOLDER),  # a baseline without ids
+        (["ACCT199", None], FOLDER),  # one entity without an id
+        (["ACCT199", "ACCT200"], ""),  # no catalog to read records' ids by
+    ],
+)
+def test_without_ids_on_both_sides_entities_pair_by_position(
+    entity_ids: list, catalog_id: str
+) -> None:
+    records = [course("ACCT200", "Second"), course("ACCT199", "First")]
+
+    page = match_page(
+        [name_entity("First"), name_entity("Second")],
+        records,
+        MODE_EXACT,
+        entity_ids=entity_ids,
+        catalog_id=catalog_id,
+    )
+
+    assert paired_names(page) == ["Second", "First"]
+
+
+def test_records_extract_did_not_name_pair_by_position() -> None:
+    """Records of the old layout carry the page stem as their id."""
+    main = record_of(prop("ceterms:name", "Main"), record_id=STEM)
+    extra = record_of(
+        prop("ceterms:name", "Second"), record_id=f"{STEM}--resource-002"
+    )
+
+    page = match_page(
+        [name_entity("Main"), name_entity("Second")],
+        [main, extra],
+        MODE_EXACT,
+        entity_ids=["ACCT199", "ACCT200"],
+        catalog_id=FOLDER,
+    )
+
+    assert paired_names(page) == ["Main", "Second"]
+
+
+def test_baseline_ids_reads_each_entitys_golden_record_id() -> None:
+    assert baseline_ids(
+        [
+            {"golden_record_id": "BMR 650", "fields": []},
+            {"golden_record_id": "  ", "fields": []},
+            {"fields": []},
+        ]
+    ) == ["BMR 650", None, None]
+    assert baseline_ids({"golden_record_id": "X1", "fields": []}) == ["X1"]
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -552,6 +707,68 @@ def test_a_page_of_a_thousand_courses_pairs_them_in_page_order(
     report = stores.match()
 
     assert report["by_property"]["ceterms:name"]["match"] == 1000
+
+
+def test_a_baseline_that_leaves_out_a_course_still_pairs_by_id(
+    stores: Stores,
+) -> None:
+    """Extract's records are kept under their place on the page and carry
+    the id extract gave them; the baseline names its courses."""
+    stores.put_baseline(
+        STEM,
+        [
+            {
+                "golden_record_id": "BMR 650",
+                "fields": name_entity("Cell Biology"),
+            },
+            {"golden_record_id": "BMR 785", "fields": name_entity("Research")},
+        ],
+    )
+    for index, (code, name) in enumerate(
+        [
+            ("BMR601", "Biochemistry"),
+            ("BMR650", "Cell Biology"),
+            ("BMR785", "Research"),
+        ],
+        start=1,
+    ):
+        key = STEM if index == 1 else f"{STEM}--resource-{index:03d}"
+        stores.records.put_json(
+            record_key(FOLDER, RUN, key), course(code, name)
+        )
+
+    report = stores.match()
+
+    assert report["outcomes"] == {"match": 2, "mismatch": 0, "missing": 0}
+
+
+def test_a_nested_property_is_scored_however_its_steps_are_spaced(
+    stores: Stores,
+) -> None:
+    """The extraction folder names it with spaces, the baseline and the
+    extractor without: the baseline's credits are still scored."""
+    max_value = "ceterms:creditValue>schema:maxValue"
+    stores.put_baseline(STEM, [{"fields": [baseline_field(max_value, "4.0")]}])
+    stores.put_record(record_of(prop(max_value, 4)))
+
+    report = match_extraction_run(
+        stores.records,
+        stores.baseline,
+        FOLDER,
+        RUN,
+        MODE_EXACT,
+        ctdl_properties=["ceterms:creditValue > schema:maxValue"],
+    )
+
+    assert report["outcomes"] == {"match": 1, "mismatch": 0, "missing": 0}
+
+
+def test_property_path_drops_the_spaces_between_steps() -> None:
+    assert (
+        property_path(" ceterms:creditValue >  schema:value ")
+        == "ceterms:creditValue>schema:value"
+    )
+    assert property_path("ceterms:name") == "ceterms:name"
 
 
 def test_implied_fields_are_scored_and_counted(
