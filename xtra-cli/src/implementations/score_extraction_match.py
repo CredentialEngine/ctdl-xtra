@@ -29,6 +29,10 @@ and is a mismatch when something was.
 
 A property the extractor never emitted counts as missing, and a property the
 baseline does not have is listed as an extra and never costs anything.
+
+A baseline entity with a `golden_record_id` pairs with the record extract
+named the same (`<catalog>_<id>`), so a page's baseline can leave out a
+resource it has no values for. A baseline without ids pairs by position.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from collections import defaultdict, deque
 from collections.abc import Sequence
 from typing import Any
 
@@ -154,6 +159,16 @@ def normalize(value: Any) -> str:
     text = unicodedata.normalize("NFKC", str(value)).casefold()
     text = _SPACE_RE.sub(" ", text).strip()
     return text.rstrip(_TRAILING_PUNCTUATION)
+
+
+_PATH_STEP_RE = re.compile(r"\s*>\s*")
+
+
+def property_path(prop: str) -> str:
+    """A nested property without spaces between its steps. An extraction
+    folder names it "ceterms:creditValue > schema:value", its extractor and
+    the baseline "ceterms:creditValue>schema:value"."""
+    return _PATH_STEP_RE.sub(">", prop.strip())
 
 
 def is_implied(field: dict) -> bool:
@@ -356,21 +371,116 @@ def baseline_entities(payload: object) -> list[list[dict]]:
     return out
 
 
+def baseline_ids(payload: object) -> list[str | None]:
+    """Each entity's `golden_record_id`, or None where it has none."""
+    entities = [payload] if isinstance(payload, dict) else payload
+    if not isinstance(entities, list):
+        return []
+    return [
+        entity.get("golden_record_id")
+        if isinstance(entity, dict)
+        and isinstance(entity.get("golden_record_id"), str)
+        and entity["golden_record_id"].strip()
+        else None
+        for entity in entities
+    ]
+
+
+# A repeat of one id: extract's "-2", "-3" (in the order it reads pages, across
+# the catalog) and the golden data's "~2" (one code naming two courses).
+_REPEAT_RE = re.compile(r"(?:-|~)\d+$")
+
+
+def join_key(record_id: str, catalog_id: str = "") -> str:
+    """The id a baseline entity and a record are paired on: without
+    extract's `<catalog_id>_` prefix and whitespace, upper-cased.
+    "BMR 785" and "catalog-example-edu_BMR785" are both BMR785."""
+    prefix = f"{catalog_id}_"
+    if catalog_id and record_id.startswith(prefix):
+        record_id = record_id[len(prefix) :]
+    return _SPACE_RE.sub("", record_id).upper()
+
+
+def base_key(key: str) -> str:
+    """A join key with its repeat marker set aside: BMR785-2 is BMR785."""
+    return _REPEAT_RE.sub("", key)
+
+
+def pairs_by_id(
+    entity_ids: Sequence[str | None],
+    records: list[dict],
+    catalog_id: str,
+) -> list[dict | None] | None:
+    """Each baseline entity's record, paired by id, or None when the page
+    can't be paired that way.
+
+    Ids pair when every entity has one and every record is one extract
+    named (`<catalog_id>_<id>`). Equal keys pair first. What is left pairs on
+    the key without its repeat marker, n-th entity with n-th record in page
+    order, since a repeat's number says when extract read it, not which
+    course it is. An entity left over has no record.
+    """
+    prefix = f"{catalog_id}_"
+    if (
+        not catalog_id
+        or not entity_ids
+        or any(i is None for i in entity_ids)
+        or not all(
+            str(r.get("record_id") or "").startswith(prefix) for r in records
+        )
+    ):
+        return None
+
+    keys = [join_key(str(i)) for i in entity_ids]
+    record_keys = [join_key(r["record_id"], catalog_id) for r in records]
+    paired: list[dict | None] = [None] * len(keys)
+    taken: set[int] = set()
+
+    for key_of in (lambda key: key, base_key):
+        # Each key's records, in page order.
+        by_key: dict[str, deque[int]] = defaultdict(deque)
+        for j, record_key in enumerate(record_keys):
+            if j not in taken:
+                by_key[key_of(record_key)].append(j)
+        for i, key in enumerate(keys):
+            waiting = by_key.get(key_of(key))
+            if paired[i] is None and waiting:
+                j = waiting.popleft()
+                taken.add(j)
+                paired[i] = records[j]
+    return paired
+
+
 def match_page(
-    entities: list[list[dict]], records: list[dict], mode: str
+    entities: list[list[dict]],
+    records: list[dict],
+    mode: str,
+    *,
+    entity_ids: Sequence[str | None] = (),
+    catalog_id: str = "",
 ) -> dict:
     """Pair baseline entities with the page's records and match each pair.
 
-    The first baseline entity belongs to the page's own record and the rest to
-    the extra-entity records, in record id order. An entity with no record
-    left to pair with matches as all-missing.
+    Entities that name their records (`entity_ids`) pair with them by id
+    (`pairs_by_id`). Otherwise by position: the first baseline entity belongs
+    to the page's own record and the rest to the extra-entity records, in
+    record id order. An entity with no record to pair with matches as
+    all-missing.
     """
+    paired = (
+        pairs_by_id(entity_ids, records, catalog_id)
+        if len(entity_ids) == len(entities)
+        else None
+    )
+    if paired is None:
+        paired = [
+            records[index] if index < len(records) else None
+            for index in range(len(entities))
+        ]
     return {
         "entities": [
-            match_entity(
-                fields, records[index] if index < len(records) else None, mode
-            )
-            for index, fields in enumerate(entities)
+            match_entity(fields, record, mode)
+            for fields, record in zip(entities, paired, strict=True)
         ]
     }
 
@@ -507,8 +617,10 @@ def match_extraction_run(
     --only-golden-sample or --limit, and is listed and not counted.
 
     With `ctdl_properties`, only the baseline fields of those properties are
-    matched. Entities keep their places, so pairing with records is unchanged.
+    matched, however a nested property spaces its steps (`property_path`).
+    Entities keep their places, so pairing with records is unchanged.
     """
+    wanted = {property_path(p) for p in ctdl_properties}
     baseline_stems = _baseline_stems(baseline_store, catalog_folder, run_id)
     if not baseline_stems:
         raise ExtractionMatchError(
@@ -524,13 +636,18 @@ def match_extraction_run(
     malformed: list[dict] = []
     for stem, baseline_key in sorted(baseline_stems.items()):
         try:
-            entities = baseline_entities(baseline_store.get_json(baseline_key))
+            payload = baseline_store.get_json(baseline_key)
+            entities = baseline_entities(payload)
         except (FileNotFoundError, ValueError) as exc:
             malformed.append({"stem": stem, "detail": str(exc)})
             continue
-        if ctdl_properties:
+        if wanted:
             entities = [
-                [f for f in fields if f["ctdl_property"] in ctdl_properties]
+                [
+                    f
+                    for f in fields
+                    if property_path(f["ctdl_property"]) in wanted
+                ]
                 for fields in entities
             ]
 
@@ -551,7 +668,13 @@ def match_extraction_run(
             {
                 "stem": stem,
                 "status": status,
-                **match_page(entities, records, mode),
+                **match_page(
+                    entities,
+                    records,
+                    mode,
+                    entity_ids=baseline_ids(payload),
+                    catalog_id=catalog_folder,
+                ),
             }
         )
 
