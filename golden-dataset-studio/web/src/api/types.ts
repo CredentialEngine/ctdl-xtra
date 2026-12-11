@@ -1,7 +1,7 @@
 // The JSON the Studio server returns (src/golden_datasets/server/routes_*.py). This file is the contract between
 // the server and the tabs; change both sides together.
 
-type ClassSlug = "course" | "learningprogram" | "credential";
+type ClassSlug = "course" | "learningprogram" | "credential" | "competencyframework";
 export type RuleKind = "page" | "locator" | "property";
 export type RuleStatus = "approved" | "needs work" | "in review";
 export type Verdict = "correct" | "wrong" | "missing" | "question";
@@ -136,6 +136,10 @@ export interface RowItem {
   state: "correct" | "wrong" | "fixed" | null; verdict: EventBrief | null; human: boolean;
   /** a list of objects' item (sme-fixes §5): each field; `value` is the object as JSON */
   fields?: Record<string, ObjectField>;
+  /** comments on this item, oldest first */
+  comments?: EventBrief[];
+  /** the id another rule generates for this item (a list rule reading this one with `generated_id`), by position */
+  generated?: { label: string | null; value: string };
 }
 
 export interface Row extends ReviewMarks {
@@ -183,7 +187,6 @@ export interface KeySource {
   text: string | null; page_rule: string | null; url_pattern: string | null;
 }
 /** A value of a list property on a course (the Records tab): its text and where it is on the page. */
-export interface CourseItem { value_index: number; value: string; css_path: string | null; char_start: number | null; char_end: number | null }
 export interface CourseProperty extends ReviewMarks {
   /** who marked or commented on it: their verdict (correct · wrong) and note, and when (the "Annotated by" filter) */
   annotators?: Record<string, { kinds: string[]; at: string; role?: "sme" | "engineer" }>;
@@ -191,7 +194,8 @@ export interface CourseProperty extends ReviewMarks {
   /** the value (a list's items joined by line breaks); null for a property with no rule yet (status "none") */
   value: string | null;
   status: string; css_path: string | null; char_start: number | null; char_end: number | null;
-  items?: CourseItem[];               // a list property: one line per item
+  /** a list property: one line per item, each with its own verdict (as a Rules tab row's), and the items reviewers added */
+  items?: RowItem[]; missing_items?: EventBrief[];
   state: RowStateName | null; verdict: EventBrief | null; comments: EventBrief[];
 }
 export interface CourseDetail {

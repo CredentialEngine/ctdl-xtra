@@ -46,7 +46,7 @@ export function foundOn(d: CourseDetail): string {
 /** A record's heading: a course's code and name; another class's record by its name (approved item 16). */
 export function recordHeading(cards: Card[], recordKey: string, cls: string = "course"): string {
   if (cls === "course") return courseHeading(cards, recordKey);
-  return cards.find((c) => c.ctdl_property === "ceterms:name")?.values.find((v) => v.value)?.value ?? recordKey;
+  return cards.find((c) => c.ctdl_property === "ceterms:name" || c.ctdl_property === "ceasn:name")?.values.find((v) => v.value)?.value ?? recordKey;
 }
 
 export function courseHeading(cards: Card[], recordKey: string): string {

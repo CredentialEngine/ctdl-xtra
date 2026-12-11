@@ -13,7 +13,9 @@ Per row, in this order:
 3. Otherwise **the rule's values**, as before. A list of objects (§5.4) publishes one field per object, `value` the
    object (`{"ceterms:description": "…", "ceterms:timeRequired": "…"}`, page words) and `location` one location per
    object field; objects a reviewer ✕'d are left out, and objects a reviewer added (`expected.objects[]` on a `missing`
-   item verdict the rule still doesn't give) are added, `approval: human`.
+   item verdict the rule still doesn't give) are added, `approval: human`. A list of plain values (competencies §7)
+   works the same way: items a reviewer ✕'d are left out, and items a reviewer added (a `missing` item verdict the rule
+   still doesn't give) are added, their text the `in` pieces in page order joined by a space.
 """
 
 from __future__ import annotations
@@ -44,13 +46,15 @@ def fields(rule: dict, matches: list[dict], st: RowState | None, occ_css_path: s
         yield {"value": None, "absent": True, "location": None, **_by(st.verdict), "match_value_index": None}
         return
     yield from rule_values(rule, matches, st, occ_css_path, human, rule_ok, column)
-    if profiles_rule.is_profile(rule["definition"]) and st is not None:
-        yield from added_objects(st)
+    if st is not None:
+        yield from added_to_list(rule, st)
 
 
 def wants_row(st: RowState | None) -> bool:
     """A row whose rule found nothing that still publishes something: a reviewer's ✕ with an answer or a reason, or a
     ✓ on "nothing found"."""
+    if st is not None and st.missing_items:
+        return True  # a list the rule found nothing in, with items a reviewer added
     v = st.verdict if st is not None else None
     if v is None or v.get("type") != "verdict":
         return False
@@ -154,8 +158,9 @@ def confirmed_nothing(st: RowState | None) -> bool:
 def rule_values(rule: dict, matches: list[dict], st: RowState | None, occ_css_path: str, human: dict, rule_ok: dict,
                 column: bool) -> Iterator[dict]:
     profile = profiles_rule.is_profile(rule["definition"])
+    is_list = profile or bool(rule["definition"].get("multiple"))
     for m in matches:
-        if m["status"] != "found" or rejected_object(m, st, profile):
+        if m["status"] != "found" or rejected_item(m, st, is_list):
             continue
         x = human.get(m["value_index"])
         if x is None and not column:
@@ -163,9 +168,9 @@ def rule_values(rule: dict, matches: list[dict], st: RowState | None, occ_css_pa
         yield match_field(m, profile, occ_css_path, _by(x) if x is not None else rule_ok)
 
 
-def rejected_object(m: dict, st: RowState | None, profile: bool) -> bool:
-    """A reviewer said this object isn't part of the answer."""
-    if not profile or st is None:
+def rejected_item(m: dict, st: RowState | None, is_list: bool) -> bool:
+    """A reviewer ✕'d this item of a list (an object, or a plain value): it isn't part of the answer."""
+    if not is_list or st is None:
         return False
     item = st.items.get(norm(m["value"]))
     return item is not None and item.state == "wrong"
@@ -177,6 +182,30 @@ def match_field(m: dict, profile: bool, occ_css_path: str, ok: dict) -> dict:
         return {"value": m["value"], "location": _loc(m), **ok, "match_value_index": m["value_index"]}
     locs = profiles_rule.item_fields(m, occ_css_path) or {}
     return {"value": obj, "location": field_locations(locs) or _loc(m), **ok, "match_value_index": m["value_index"]}
+
+
+def added_to_list(rule: dict, st: RowState) -> Iterator[dict]:
+    """What reviewers added to a list the rule still doesn't give: objects, or plain items."""
+    if profiles_rule.is_profile(rule["definition"]):
+        yield from added_objects(st)
+    elif rule["definition"].get("multiple"):
+        yield from added_items(st)
+
+
+def added_items(st: RowState) -> Iterator[dict]:
+    """Plain items a reviewer added (`missing` item verdicts): the text selected on the page, its pieces in page order
+    joined by a space."""
+    for e in st.missing_items:
+        expected = e.get("expected") or {}
+        text = item_text(expected) if e.get("verdict") == "missing" and not expected.get("objects") else None
+        if text:
+            yield {"value": text, "location": _location(expected), **_by(e), "match_value_index": None}
+
+
+def item_text(expected: dict) -> str | None:
+    """An added list item's text: the `in` pieces joined by a space, white space collapsed."""
+    text = answer_text(expected)
+    return norm(text) if text else None
 
 
 def added_objects(st: RowState) -> Iterator[dict]:

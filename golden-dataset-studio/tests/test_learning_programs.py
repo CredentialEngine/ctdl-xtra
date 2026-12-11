@@ -97,7 +97,7 @@ def test_the_catalog_lists_its_classes_with_their_rules_and_records(lp):
     d = c.get(f"/api/catalogs/{programs.WVU}", params=LP).json()
     assert d["cls"] == "learningprogram"
     got = {x["slug"]: x for x in d["classes"]}
-    assert list(got) == ["course", "learningprogram", "credential"]
+    assert list(got) == ["course", "learningprogram", "credential", "competencyframework"]
     assert got["course"]["ruleset_version"] is None and got["course"]["rules_total"] == 0
     p = got["learningprogram"]
     assert (p["name"], p["noun"], p["ruleset_version"], p["records"], p["rules_approved"]) == (

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { EventBrief, RuleSummary } from "../api/types";
 import {
-  ago, fullTime, addCapture, applyEvent, applyItem, applyMissingItem, itemEvent, matchesRule, missingItemEvent, applyReview, approveBlocked, byLabel, canConfirm, comparedLine, defaultAnnotator, filterCountTip, shortWhen, clip, controlOn, expectedOf, historyItems, isSettled, keyAction, missingEvent, newDraft, paneTabs,
+  ago, fullTime, addCapture, addedItemText, itemNoun, applyEvent, applyItem, applyMissingItem, itemEvent, matchesRule, missingItemEvent, applyReview, approveBlocked, byLabel, canConfirm, comparedLine, defaultAnnotator, filterCountTip, shortWhen, clip, controlOn, expectedOf, historyItems, isSettled, keyAction, missingEvent, newDraft, paneTabs,
   parseMark, pushRecent, rowTarget, unitWord, verdictEvent, whereWord, moveIn, pageGroups, subjectOf, withoutOut,
+  isBareWrong, isGeneratedIdList,
 } from "./logic";
 
 const ev = (o: Partial<EventBrief>): EventBrief => ({
@@ -329,5 +330,35 @@ describe("ago and fullTime (one-rule-runs pass 7: no bare clock times)", () => {
   });
   it("gives the full date and time with the time zone for the tooltip", () => {
     expect(fullTime(at(5, 18, 28))).toMatch(/^Nov 5, 2026, 6:28 PM (GMT|UTC|[A-Z]{2,5})/);
+  });
+});
+
+describe("a list's items (competencies spec §7)", () => {
+  it("names one item after its property", () => {
+    expect(["Competency Text", "Estimated Duration", "Subjects", "Learning Activities", "Address"].map(itemNoun))
+      .toEqual(["competency", "duration", "subject", "learning activity", "address"]);
+  });
+  it("an added item's text: its in pieces in page order, joined by a space", () => {
+    expect(addedItemText({ text: "One", css_path: "p", char_start: 0, char_end: 3 })).toBe("One");
+    expect(addedItemText({ text: "Explain\nthe  legend", css_path: "p", char_start: 0, char_end: 7, segments: [
+      { text: "Explain", css_path: "p", char_start: 0, char_end: 7 }, { text: "x", css_path: "p", char_start: 9, char_end: 10, polarity: "out" },
+      { text: "the  legend", css_path: "q", char_start: 0, char_end: 11, polarity: "in" }] })).toBe("Explain the legend");
+  });
+});
+
+describe("competencies feedback: generated id lists and taking a ✕ back", () => {
+  it("a list rule reading another rule with generated_id is an id list", () => {
+    expect(isGeneratedIdList({ multiple: true, input: { from: "rule", rule: "competency-text" }, transforms: ["generated_id:competency"] })).toBe(true);
+    expect(isGeneratedIdList({ multiple: true, input: { from: "rule", rule: "competency-text" }, transforms: ["trim"] })).toBe(false);
+    expect(isGeneratedIdList({ multiple: true, transforms: ["generated_id:competency"] })).toBe(false);
+    expect(isGeneratedIdList(null)).toBe(false);
+  });
+
+  it("only a ✕ with no answer and no reason is taken back by pressing ✕ again", () => {
+    const wrong = { annotation_id: "a", type: "verdict", verdict: "wrong", author: "J", at: "t", note: null, expected: null } as EventBrief;
+    expect(isBareWrong(wrong)).toBe(true);
+    expect(isBareWrong({ ...wrong, expected: { text: "Yes" } } as EventBrief)).toBe(false);
+    expect(isBareWrong({ ...wrong, verdict: "correct" } as EventBrief)).toBe(false);
+    expect(isBareWrong(null)).toBe(false);
   });
 });

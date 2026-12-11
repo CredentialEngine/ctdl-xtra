@@ -1,0 +1,146 @@
+[
+ {
+  "golden_record_id": "competencyframework-administration-of-justice-aa--competency-properly-interpret-industry-standards-related-to-an-individuals-rights-against-illegal-se",
+  "approval": "rule",
+  "fields": [
+   {
+    "ctdl_property": "ceterms:identifier",
+    "property": "External Identifier",
+    "value": "competencyframework-administration-of-justice-aa--competency-properly-interpret-industry-standards-related-to-an-individuals-rights-against-illegal-se",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(1) > th:nth-of-type(1) > h3:nth-of-type(1)",
+     "char_start": 3,
+     "char_end": 183
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:competencyText",
+    "property": "Competency Text",
+    "value": "Properly interpret industry standards related to an individual’s rights against illegal searches and seizures, self-incrimination, legal representation, and due process of the law.",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(1) > th:nth-of-type(1) > h3:nth-of-type(1)",
+     "char_start": 3,
+     "char_end": 183
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:isPartOf",
+    "property": "Is Part Of",
+    "value": "competencyframework-administration-of-justice-aa",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h2:nth-of-type(1)",
+     "char_start": 0,
+     "char_end": 28
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   }
+  ]
+ },
+ {
+  "golden_record_id": "competencyframework-administration-of-justice-aa--competency-analyze-and-evaluate-crime-scenes-identify-unique-criminal-components-then-properly-colle",
+  "approval": "rule",
+  "fields": [
+   {
+    "ctdl_property": "ceterms:identifier",
+    "property": "External Identifier",
+    "value": "competencyframework-administration-of-justice-aa--competency-analyze-and-evaluate-crime-scenes-identify-unique-criminal-components-then-properly-colle",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(2) > th:nth-of-type(1) > h3:nth-of-type(1)",
+     "char_start": 3,
+     "char_end": 130
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:competencyText",
+    "property": "Competency Text",
+    "value": "Analyze and evaluate crime scenes, identify unique criminal components, then properly collect, preserve, and document evidence.",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(2) > th:nth-of-type(1) > h3:nth-of-type(1)",
+     "char_start": 3,
+     "char_end": 130
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:isPartOf",
+    "property": "Is Part Of",
+    "value": "competencyframework-administration-of-justice-aa",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h2:nth-of-type(1)",
+     "char_start": 0,
+     "char_end": 28
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   }
+  ]
+ },
+ {
+  "golden_record_id": "competencyframework-administration-of-justice-aa--competency-identify-and-apply-the-individual-components-of-the-criminal-justice-system-to-a-newly-ar",
+  "approval": "rule",
+  "fields": [
+   {
+    "ctdl_property": "ceterms:identifier",
+    "property": "External Identifier",
+    "value": "competencyframework-administration-of-justice-aa--competency-identify-and-apply-the-individual-components-of-the-criminal-justice-system-to-a-newly-ar",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(3) > th:nth-of-type(1) > h3:nth-of-type(1)",
+     "char_start": 3,
+     "char_end": 108
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:competencyText",
+    "property": "Competency Text",
+    "value": "Identify and apply the individual components of the criminal justice system to a newly arrested offender.",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > table:nth-of-type(1) > tbody:nth-of-type(1) > tr:nth-of-type(3) > th:nth-of-type(1) > h3:nth-of-type(1)",
+     "char_start": 3,
+     "char_end": 108
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   },
+   {
+    "ctdl_property": "ceasn:isPartOf",
+    "property": "Is Part Of",
+    "value": "competencyframework-administration-of-justice-aa",
+    "location": {
+     "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h2:nth-of-type(1)",
+     "char_start": 0,
+     "char_end": 28
+    },
+    "source_url": "https://avc.elumenapp.com/catalog/2026-27/program/administration-of-justice-aa-fall-2026",
+    "approval": "rule",
+    "approved_by": null,
+    "approved_at": null
+   }
+  ]
+ }
+]

@@ -1,0 +1,250 @@
+[
+  {
+    "golden_record_id": "WELD265",
+    "approval": "mixed",
+    "fields": [
+      {
+        "ctdl_property": "ceterms:identifier",
+        "property": "External Identifier",
+        "value": "WELD265",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h3:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 9
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T17:16:18Z"
+      },
+      {
+        "ctdl_property": "ceterms:name",
+        "property": "Learning Opportunity Name",
+        "value": "Structural Flux Cored Arc Welding",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h2:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 33
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T17:20:10Z"
+      },
+      {
+        "ctdl_property": "ceterms:description",
+        "property": "Description",
+        "value": "Designed for students who seek employment in the welding industry as an L.A. City certified structural steel welder. Provides preparation for the Semi-automatic portion of the Welder Certification Test administered by the L.A. City Department of Building and Safety. The student’s welding skills are tested in the same manner as when they take the welding performance test for the L.A. City certification. (AVC)",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(1)",
+          "char_start": 47,
+          "char_end": 458
+        },
+        "approval": "rule",
+        "approved_by": null,
+        "approved_at": null
+      },
+      {
+        "ctdl_property": "ceterms:lifeCycleStatusType",
+        "property": "Life Cycle Status Type",
+        "value": "Active",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": null,
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-09T16:10:00Z"
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4)",
+          "char_start": 0,
+          "char_end": 0
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-23T20:43:51Z"
+      },
+      {
+        "ctdl_property": "ceterms:codedNotation",
+        "property": "Coded Notation",
+        "value": "WELD 265",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > h3:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 9
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T17:15:20Z"
+      },
+      {
+        "ctdl_property": "ceterms:inCatalog",
+        "property": "In Catalog",
+        "value": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": null,
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T22:44:57Z"
+      },
+      {
+        "ctdl_property": "ceterms:creditValue>schema:value",
+        "property": "Credit Unit Value",
+        "value": "4.0",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+          "char_start": 263,
+          "char_end": 266
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-25T17:29:43Z"
+      },
+      {
+        "ctdl_property": "ceterms:creditValue>ceterms:creditUnitType",
+        "property": "Credit Unit Type",
+        "value": "Units",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > header:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 4,
+          "char_end": 9
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T22:41:15Z"
+      },
+      {
+        "ctdl_property": "ceterms:prerequisite>ceterms:description",
+        "property": "Prerequisite: Description",
+        "value": "Completion of WELD 130.",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(1)",
+          "char_start": 23,
+          "char_end": 46
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-09T17:37:02Z"
+      },
+      {
+        "ctdl_property": "ceterms:prerequisite>ceterms:targetLearningOpportunity",
+        "property": "Prerequisite: Target Learning Opportunity",
+        "value": "WELD 130",
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(1)",
+          "char_start": 37,
+          "char_end": 45
+        },
+        "approval": "human",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-09T17:45:28Z"
+      },
+      {
+        "ctdl_property": "ceterms:estimatedDuration",
+        "property": "Estimated Duration",
+        "value": {
+          "ceterms:description": "Total Course In-Class (Contact) Hours",
+          "ceterms:timeRequired": "144.0"
+        },
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "ceterms:description": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 715,
+            "char_end": 752
+          },
+          "ceterms:timeRequired": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 875,
+            "char_end": 880
+          }
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T22:36:23Z"
+      },
+      {
+        "ctdl_property": "ceterms:estimatedDuration",
+        "property": "Estimated Duration",
+        "value": {
+          "ceterms:description": "Total Course Out-of-Class Hours",
+          "ceterms:timeRequired": "72.0"
+        },
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "ceterms:description": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 1061,
+            "char_end": 1092
+          },
+          "ceterms:timeRequired": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 1215,
+            "char_end": 1219
+          }
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T22:36:23Z"
+      },
+      {
+        "ctdl_property": "ceterms:estimatedDuration",
+        "property": "Estimated Duration",
+        "value": {
+          "ceterms:description": "Total Course Lecture Hours",
+          "ceterms:timeRequired": "36.0"
+        },
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "ceterms:description": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 1488,
+            "char_end": 1514
+          },
+          "ceterms:timeRequired": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 1592,
+            "char_end": 1596
+          }
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T22:36:23Z"
+      },
+      {
+        "ctdl_property": "ceterms:estimatedDuration",
+        "property": "Estimated Duration",
+        "value": {
+          "ceterms:description": "Total Course Lab Hours",
+          "ceterms:timeRequired": "108.0"
+        },
+        "source_url": "https://avc.elumenapp.com/catalog/2026-27/course/weld265",
+        "location": {
+          "ceterms:description": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 1736,
+            "char_end": 1758
+          },
+          "ceterms:timeRequired": {
+            "css_path": "html > body:nth-of-type(1) > app-root:nth-of-type(1) > app-public:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > main:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1)",
+            "char_start": 1836,
+            "char_end": 1841
+          }
+        },
+        "approval": "rule",
+        "approved_by": "Jared Diener",
+        "approved_at": "2026-11-08T22:36:23Z"
+      }
+    ]
+  }
+]
