@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -36,12 +37,19 @@ class LocalStorageProvider:
             if self.single_file_name.startswith(prefix):
                 yield self.single_file_name
             return
-        for path in self.root_path.rglob("*"):
-            if not path.is_file():
-                continue
-            key = str(path.relative_to(self.root_path)).replace("\\", "/")
-            if key.startswith(prefix):
-                yield key
+        # Walk only the prefix's folder, not the whole root: a root such as
+        # Downloads can hold far more files than the prefix names.
+        folder = prefix.rpartition("/")[0]
+        start = self.root_path / folder if folder else self.root_path
+        if not start.is_dir():
+            return
+        for dirpath, _, filenames in os.walk(start):
+            rel = os.path.relpath(dirpath, self.root_path).replace("\\", "/")
+            base = "" if rel == "." else rel + "/"
+            for filename in filenames:
+                key = base + filename
+                if key.startswith(prefix):
+                    yield key
 
     def iter_folders(self, *, under: str) -> Iterator[str]:
         if self.single_file_name is not None:
