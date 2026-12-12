@@ -8,15 +8,14 @@ from common.keys import (
     catalog_folder_name,
     crawl_key,
     dedupe_key,
-    expected_key,
     extract_property_prefix,
     extract_resource_key,
+    extraction_class_prefix,
     extraction_index_key,
     extraction_run_prefix,
     extraction_score_key,
     extraction_summary_key,
     failed_meta_key,
-    jsonld_key,
     manifest_key,
     navigation_key,
     page_html_key,
@@ -28,6 +27,9 @@ from common.keys import (
     record_key,
     run_prefix,
     skipped_meta_key,
+    transform_class_prefix,
+    transform_csv_name,
+    transform_run_prefix,
 )
 
 CATALOG = "catalog-example-edu"
@@ -108,8 +110,6 @@ def test_run_object_keys() -> None:
     assert page_html_key(CATALOG, RUN, "stem").endswith("/pages/stem.html")
     assert page_meta_key(CATALOG, RUN, "stem").endswith("/pages/stem.meta.json")
     assert record_key(CATALOG, RUN, "id").endswith("/records/id.json")
-    assert jsonld_key(CATALOG, RUN, "id").endswith("/jsonld/id.json")
-    assert expected_key(CATALOG, RUN, "id").endswith("/expected/id.json")
     assert "pack" not in crawl_key(CATALOG, RUN)
     assert ".zip" not in crawl_key(CATALOG, RUN)
 
@@ -236,3 +236,24 @@ def test_a_score_is_in_the_scoring_run_under_its_property(
 )
 def test_a_property_key_reads_back_as_its_property(prop: str) -> None:
     assert property_from_key(property_key(prop)) == prop
+
+
+def test_an_extraction_class_is_a_folder_of_its_extraction_run() -> None:
+    run = extraction_run_prefix(CATALOG, RUN, EXTRACTION_RUN)
+    assert extraction_class_prefix(CATALOG, RUN, EXTRACTION_RUN, COURSE) == (
+        f"{run}/ceterms_Course"
+    )
+
+
+def test_a_transform_run_sits_beside_the_extractions_of_its_crawl() -> None:
+    prefix = transform_run_prefix(CATALOG, RUN, SCORING_RUN)
+    assert prefix == (
+        f"{run_prefix(CATALOG, RUN)}/transformations/{SCORING_RUN_PATH}"
+    )
+    assert transform_class_prefix(CATALOG, RUN, SCORING_RUN, COURSE) == (
+        f"{prefix}/ceterms_Course"
+    )
+
+
+def test_a_transform_writes_a_csv_per_class() -> None:
+    assert transform_csv_name(COURSE) == "ceterms_Course.csv"

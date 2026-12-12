@@ -153,7 +153,9 @@ xtra catalog crawl summary -> src/xtra/catalog/crawl_summary.py
 xtra catalog discover   -> src/xtra/catalog/discover.py
 xtra catalog extract PROPERTY -> src/xtra/catalog/extract.py
   ceterms:name          -> src/implementations/extract/ceterms/ceterms_name.py
-xtra catalog transform  -> src/xtra/catalog/transform.py
+xtra catalog transform CLASS -> src/xtra/catalog/transform.py
+  reads, groups, writes     -> src/implementations/transform_run.py
+  ceterms:Course            -> src/implementations/transform_course.py
 xtra score extraction match -> src/xtra/score/extraction/match.py
   exact, then partial       -> src/implementations/score_extraction_match.py
   reads an extraction run   -> src/implementations/score_extraction_transform.py
@@ -993,15 +995,52 @@ or URL appears in the extraction code, and a test checks that.
 ### Transform
 
 ```bash
-xtra catalog transform --with-ctdl \
+xtra catalog transform ceterms:Course \
   --source-uri "$TARGET" --target-uri "$TARGET" \
-  --catalog-id catalog-brookdalecc-edu --run-id 2026-09-17T14:20:01Z
+  --catalog-id catalog-ualr-edu --run-id 2026-10-18T21:05:00Z \
+  [--owned-by ce-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx]
 ```
 
-`--with-ctdl` maps the records under `records/` to CTDL JSON-LD and never
-writes a CTID. `--with-ai-agent` is reserved. Nothing writes `records/` any
-more: `xtra catalog extract` writes `extractions/`, and transform has
-not caught up with it yet.
+It reads one class of an extraction run, the newest unless
+`--extraction-run-id` names one, and writes the Credential Engine
+Publisher's Bulk Upload CSV: a course goes in the Learning Opportunity
+template's columns with Learning Type "Course". The CSV is where xtra
+hands off. The options are the same for every class; nothing on the
+command line is particular to courses.
+
+Phase 1 properties only: External Identifier, name, description, subject
+webpage, life cycle status, language, coded notation, in catalog,
+non-credit, and the credit value with its unit. Any other property in the
+run is counted under `ignored_properties` and left out.
+
+- **Values go in as extracted.** Each value goes in its template column as
+  the catalog prints it: "credit hours" in Credit Unit Type, "English" in
+  Language. The transform does not check or correct values. Only the form
+  is the CSV's: several values joined with `|`, a whole number without
+  `.0`, true as `TRUE`.
+- **No CTID column.** xtra makes no CTIDs.
+- **A course read from several pages** (a listing page and its own page) is
+  several rows with one External Identifier, the most complete first.
+- **Owner and offerer.** `--owned-by` is optional. Without it the Owned By
+  and Offered By columns are blank. `--offered-by`, which can be repeated,
+  defaults to `same as owner`.
+
+The output goes beside the crawl run's extractions, under
+`transformations/<transform run id>/`. A run that already exists is never
+overwritten.
+
+```text
+<catalog>/<crawl run>/transformations/<transform run>/
+  _manifest.json                     the extraction run read; each course: identifier, resource ids
+  ceterms_Course/ceterms_Course.csv  one row a resource, in the template's columns
+  ceterms_Course/_summary.json       the counts the command prints, and more
+```
+
+`--run-id` names the crawl run that is read; `--transform-run-id` names
+this transform run and its folder, and defaults to now. The CSV is
+uploaded to the Publisher as a Bulk Upload project, in the Publisher UI or
+with ce-cli. `--dry-run` reads and maps but writes nothing. Unlike `crawl`, `transform` takes no `--with-<strategy>`: there is
+one way to write the CSV.
 
 ### Scoring extraction against a baseline
 
@@ -1171,9 +1210,10 @@ is listed in the report under `malformed` and skipped.
   extractions/{extraction-run-id}/ceterms_Course/ceterms_name/_summary.json
   extractions/{extraction-run-id}/ceterms_Course/ceterms_name/{resource-id}.json
   extractions/{extraction-run-id}/scoring/{scoring-run-id}/ceterms/ceterms_name/{golden|silver}-score.json
+  transformations/{transform-run-id}/_manifest.json
+  transformations/{transform-run-id}/ceterms_Course/ceterms_Course.csv
+  transformations/{transform-run-id}/ceterms_Course/_summary.json
   records/{record-id}.json
-  jsonld/{record-id}.json
-  expected/{record-id}.json
 ```
 
 The catalog folder is `--url` with every run of non-alphanumeric characters

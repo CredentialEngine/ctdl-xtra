@@ -206,6 +206,46 @@ EXTRACTION_SUMMARY_FILE = "_summary.json"
 # prefix_Term, so the two can't meet.
 EXTRACTION_SCORING_DIR = "scoring"
 
+# Beside extractions/ in a crawl run.
+TRANSFORMATIONS_DIR = "transformations"
+TRANSFORM_SUMMARY_FILE = "_summary.json"
+TRANSFORM_MANIFEST_FILE = "_manifest.json"
+
+
+def extraction_class_prefix(
+    catalog_folder: str, run_id: str, extraction_run_id: str, term: str
+) -> str:
+    """One class of one extraction run: ceterms_Course/."""
+    run = extraction_run_prefix(catalog_folder, run_id, extraction_run_id)
+    return f"{run}/{property_key(term)}"
+
+
+def transformations_root(catalog_folder: str, run_id: str) -> str:
+    """Where every transform run of one crawl run lives, beside its
+    extraction runs."""
+    return f"{run_prefix(catalog_folder, run_id)}/{TRANSFORMATIONS_DIR}"
+
+
+def transform_run_prefix(
+    catalog_folder: str, run_id: str, transform_run_id: str
+) -> str:
+    """One transform run. Its manifest names the extraction run it read."""
+    root = transformations_root(catalog_folder, run_id)
+    return f"{root}/{run_id_for_path(transform_run_id)}"
+
+
+def transform_class_prefix(
+    catalog_folder: str, run_id: str, transform_run_id: str, term: str
+) -> str:
+    """One class of one transform run: ceterms_Course/."""
+    run = transform_run_prefix(catalog_folder, run_id, transform_run_id)
+    return f"{run}/{property_key(term)}"
+
+
+def transform_csv_name(term: str) -> str:
+    """The Bulk Upload CSV of a class: ceterms_Course.csv."""
+    return f"{property_key(term)}.csv"
+
 
 def extraction_index_key(
     catalog_folder: str,
@@ -269,8 +309,7 @@ def extraction_score_key(
 def extract_report_key(catalog_folder: str, run_id: str) -> str:
     """Skipped pages live beside records/, never inside it.
 
-    transform reads every JSON file under records/, so a report stored there
-    would be transformed as if it were a course.
+    A report stored under records/ would be read as if it were a record.
     """
     return f"{run_prefix(catalog_folder, run_id)}/extract-report.json"
 
@@ -281,14 +320,6 @@ def records_prefix(catalog_folder: str, run_id: str) -> str:
 
 def record_key(catalog_folder: str, run_id: str, record_id: str) -> str:
     return f"{records_prefix(catalog_folder, run_id)}/{record_id}.json"
-
-
-def jsonld_key(catalog_folder: str, run_id: str, record_id: str) -> str:
-    return f"{run_prefix(catalog_folder, run_id)}/jsonld/{record_id}.json"
-
-
-def expected_key(catalog_folder: str, run_id: str, record_id: str) -> str:
-    return f"{run_prefix(catalog_folder, run_id)}/expected/{record_id}.json"
 
 
 def baseline_run_prefix(catalog_folder: str, run_id: str) -> str:

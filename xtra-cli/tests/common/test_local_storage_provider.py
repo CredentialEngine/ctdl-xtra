@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from common.local_storage_provider import LocalStorageProvider
 
 
@@ -62,6 +64,31 @@ def test_iter_keys_can_be_narrowed_to_one_prefix(tmp_path) -> None:
         "a/run/one.json",
         "a/run/two.json",
     ]
+
+
+def test_iter_keys_walks_only_the_prefix_folder(tmp_path, monkeypatch) -> None:
+    root = tmp_path / "cache"
+    for rel in ("a/run/one.json", "a/runs/two.json", "b/run/three.json"):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+    provider = LocalStorageProvider(
+        root_path=str(root), batch_size=10, read_concurrency=1
+    )
+    walked: list[str] = []
+    real_walk = os.walk
+
+    def walk(top, *args, **kwargs):
+        walked.append(str(top))
+        return real_walk(top, *args, **kwargs)
+
+    monkeypatch.setattr(os, "walk", walk)
+    assert sorted(provider.iter_keys(name_starts_with="a/run")) == [
+        "a/run/one.json",
+        "a/runs/two.json",
+    ]
+    assert walked == [str(root / "a")]
+    assert list(provider.iter_keys(name_starts_with="c/run")) == []
 
 
 def test_exists_is_true_only_for_a_stored_file(tmp_path) -> None:
