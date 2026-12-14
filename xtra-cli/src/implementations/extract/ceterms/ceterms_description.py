@@ -1,4 +1,5 @@
-"""ceterms:description, read from a ceterms:Course: what the course is about.
+"""ceterms:description, read from a ceterms:Course or a
+ceterms:LearningProgram: what the course or the program is about.
 
 https://credreg.net/ctdl/terms/description, "Statement, characterization or
 account of the entity."
@@ -20,6 +21,26 @@ The description is looked for in this order, first one accepted wins:
 3. `description_label`: the text after a "Description" heading or label.
 4. `first_prose`: after the course's title, the first paragraph that reads
    as prose, as Acalog prints it.
+
+A program's description is the text that introduces the program, read
+from its page:
+
+1. `description_element`: an element whose class or id says it is an
+   introduction, a description or an overview. It is read whole, unless
+   it holds headings or tables, as a whole tab does; then only its
+   opening narrative is read.
+2. `description_label`: the text after a heading or label that names one
+   ("Program Summary", "Overview", "Nature of the Program", "Goals of …"),
+   up to the next heading of the same or higher rank.
+3. `first_prose`: after the program's name, the first paragraphs that
+   read as prose, up to a heading, a table or a list.
+
+An element or label that gives nothing moves on to the next. The text
+stops at what belongs to another property or isn't description: learning
+outcomes, admission and enrollment, requirements. A prerequisite list, a
+label, a contact line or a website pointer that opens it is dropped. Text
+that only states requirements ("Requires …", "A minor in … requires …")
+is no description.
 """
 
 from __future__ import annotations
@@ -40,6 +61,10 @@ from implementations.discover_rules import (
     collapse,
 )
 from implementations.extract_course import code_at_start
+from implementations.extract_learning_program import (
+    LEARNING_PROGRAM_TERM,
+    program_name,
+)
 from implementations.extract_platform import DESCRIPTION_SELECTORS
 from implementations.extract_run import (
     HEADINGS,
@@ -55,15 +80,17 @@ from implementations.extract_run import (
 
 PROPERTY = "ceterms:description"
 # The classes it is read from, each a CTDL class the command knows.
-CLASS = ("ceterms:Course",)
+CLASS = ("ceterms:Course", "ceterms:LearningProgram")
 
 STRATEGY_PROFILE_DESCRIPTION = "profile_description"
 STRATEGY_DESCRIPTION_CLASS = "description_class"
+STRATEGY_DESCRIPTION_ELEMENT = "description_element"
 STRATEGY_DESCRIPTION_LABEL = "description_label"
 STRATEGY_FIRST_PROSE = "first_prose"
 
 REASON_EMPTY_DESCRIPTION = "empty_description"
 REASON_REQUISITES_ONLY = "requisites_only"
+REASON_REQUIREMENTS_ONLY = "requirements_only"
 
 # A class or id naming a description: courseblockdesc, long_desc,
 # course-descr, course-catalog-description, detail-description. Not
@@ -87,6 +114,10 @@ BLOCK_TAGS = frozenset(
     }
 )  # fmt: skip
 _PARAGRAPH = "\x00"
+# Whitespace a browser collapses, apart from a non-breaking space; and the
+# spaces that trim a line, without it.
+SPACE_NOT_NBSP_RE = re.compile(r"[^\S\xa0]+")
+ASCII_SPACE = " \t\n\r\f\v"
 
 # The labels of the statements that open a description and belong to
 # another property: prerequisites, corequisites, concurrent enrollment,
@@ -157,23 +188,31 @@ class _Candidate:
     is_description_element: bool
 
 
-def shown_text(tag: Tag, nodes: list[PageElement] | None = None) -> str:
+def shown_text(
+    tag: Tag,
+    nodes: list[PageElement] | None = None,
+    *,
+    keep_nbsp: bool = False,
+) -> str:
     """The element's text the way a browser shows it.
 
     Whitespace collapses to one space, except where a `white-space` style
     keeps lines (eLumen's `pre-wrap`), which keeps it as written. A <br>
     is a line break. Block elements are paragraphs, joined by a blank
     line. Site furniture and anything hidden is left out. With `nodes`,
-    only those children of the element are read.
+    only those children of the element are read. With `keep_nbsp`, a
+    non-breaking space is kept as the character printed.
     """
     pieces: list[tuple[str, bool]] = []
     _walk_nodes(
         tag.children if nodes is None else nodes,
         pieces,
         keeps_lines=_keeps_lines(tag, inherited=_inherits(tag)),
+        keep_nbsp=keep_nbsp,
     )
+    trim = ASCII_SPACE if keep_nbsp else None
     paragraphs = "".join(text for text, _ in pieces).split(_PARAGRAPH)
-    return "\n\n".join(p.strip() for p in paragraphs if p.strip())
+    return "\n\n".join(p.strip(trim) for p in paragraphs if p.strip())
 
 
 def _inherits(tag: Tag) -> bool:
@@ -192,19 +231,29 @@ def _keeps_lines(tag: Tag, *, inherited: bool) -> bool:
 
 
 def _walk(
-    node: Tag, pieces: list[tuple[str, bool]], *, keeps_lines: bool
+    node: Tag,
+    pieces: list[tuple[str, bool]],
+    *,
+    keeps_lines: bool,
+    keep_nbsp: bool = False,
 ) -> None:
-    _walk_nodes(node.children, pieces, keeps_lines=keeps_lines)
+    _walk_nodes(
+        node.children, pieces, keeps_lines=keeps_lines, keep_nbsp=keep_nbsp
+    )
 
 
 def _walk_nodes(
-    nodes, pieces: list[tuple[str, bool]], *, keeps_lines: bool
+    nodes,
+    pieces: list[tuple[str, bool]],
+    *,
+    keeps_lines: bool,
+    keep_nbsp: bool = False,
 ) -> None:
     for child in nodes:
         if isinstance(child, Comment):
             continue
         if isinstance(child, NavigableString):
-            _add_text(pieces, str(child), keeps_lines)
+            _add_text(pieces, str(child), keeps_lines, keep_nbsp=keep_nbsp)
             continue
         if not isinstance(child, Tag) or child.name in UNPRINTED:
             continue
@@ -220,15 +269,24 @@ def _walk_nodes(
             child,
             pieces,
             keeps_lines=_keeps_lines(child, inherited=keeps_lines),
+            keep_nbsp=keep_nbsp,
         )
         if block:
             pieces.append((_PARAGRAPH, False))
 
 
-def _add_text(pieces: list[tuple[str, bool]], text: str, keeps: bool) -> None:
+def _add_text(
+    pieces: list[tuple[str, bool]],
+    text: str,
+    keeps: bool,
+    *,
+    keep_nbsp: bool = False,
+) -> None:
     text = text.replace("\r", "")
     if not keeps:
-        text = WHITESPACE_RE.sub(" ", text)
+        text = (SPACE_NOT_NBSP_RE if keep_nbsp else WHITESPACE_RE).sub(
+            " ", text
+        )
         # A space at the start of a line doesn't show.
         if not pieces or pieces[-1][0].endswith(("\n", " ", _PARAGRAPH)):
             text = text.lstrip(" ")
@@ -304,7 +362,16 @@ def _without_label(text: str) -> str:
 
 
 def read(occurrence: Occurrence, page: Page) -> Reading:
-    """The course's description, read from inside one occurrence."""
+    """The course's or the program's description, read from inside one
+    occurrence. The occurrence's class says which: a program's page is
+    laid out unlike a course's, so each has its own reader."""
+    if occurrence.term == LEARNING_PROGRAM_TERM:
+        return read_program(occurrence, page)
+    return read_course(occurrence, page)
+
+
+def read_course(occurrence: Occurrence, page: Page) -> Reading:
+    """The course's description, read from inside its occurrence."""
     for find in (
         _profile_description,
         _description_class,
@@ -628,3 +695,343 @@ def _is_prose(line: str) -> bool:
     if words >= PROSE_WORDS:
         return True
     return words >= 2 and SENTENCE_END_RE.search(line) is not None
+
+
+# --- a program's description -------------------------------------------------
+
+# A class or id naming the program's introduction: introtext,
+# program_description, program-overview, overviewtextcontainer.
+INTRO_CLASS_RE = re.compile(
+    r"intro(?:text|duction)?(?![a-z])|overview|desc(?:r|ription)?(?![a-z])",
+    re.IGNORECASE,
+)
+# A class or id naming a heading or a title, not the text under it: a
+# summary-header holds only the label "Program Summary".
+HEADER_CLASS_RE = re.compile(r"head(?:er|ing)?|title", re.IGNORECASE)
+# Where a description element's narrative ends: the next section, or a
+# course table, as in an element that holds a whole tab.
+SECTION_TAGS = frozenset(HEADINGS) | {"table"}
+
+# A heading or label naming the program's description.
+PROGRAM_LABEL_RE = re.compile(
+    r"^(?:(?:program\s+)?(?:summary|description|overview)"
+    r"|nature\s+of\s+the\s+program|about\s+the\s+program|introduction"
+    r"|goals\s+of\b[^:]*)\s*:?$",
+    re.IGNORECASE,
+)
+PROGRAM_LABEL_TAGS = tuple(dict.fromkeys((*HEADINGS, *LABEL_TAGS)))
+
+# Where a program's description ends: what follows it belongs to another
+# property or to the program's requirements. Matched at the start of a
+# line: "Learning Outcomes:", "Information Regarding Admission.",
+# "Eligibility for Admission", "Requirements: A minimum …", "Courses
+# Applicable to …".
+PROGRAM_STOP_RE = re.compile(
+    r"^(?:(?:student\s+|program\s+)?learning\s+outcomes|program\s+outcomes"
+    r"|admissions?\s+(?:requirements|criteria|information)"
+    r"|information\s+regarding\s+admissions?|eligibility\s+for\s+admissions?"
+    r"|enrollment\s+procedures?"
+    r"|(?:program|degree|major|minor)\s+requirements|requirements\s*:"
+    r"|courses\s+applicable\s+to|required\s+courses)(?![a-z])",
+    re.IGNORECASE,
+)
+
+# Lines that open the text and aren't description.
+PREREQUISITE_LABEL_RE = re.compile(r"^pre-?requisites?\s*:?$", re.IGNORECASE)
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+CONTACT_WORDS = 20
+WEBSITE_LINE_RE = re.compile(
+    r"^(?:(?:department|program)\s+)?web\s?site\b|^please\s+use\s+this\s+link\b"
+    r"|^https?://\S+$",
+    re.IGNORECASE,
+)
+
+# Text that only states requirements: "Requires …", "Required of …", "A
+# minor in … requires …", "The program consists of …", "A candidate for
+# the degree must meet …". A pointer to where the rules are, "(See … for
+# details)", states nothing of its own.
+REQUIREMENT_SENTENCE_RE = re.compile(
+    r"^requir(?:es|ed\s+(?:of|for))\b"
+    r"|^(?:an?|the)\s+(?:[\w.,&'’-]+\s+){0,10}?"
+    r"(?:minor|major|program|degree|certificate|concentration)\b"
+    r".*?\b(?:requires|consists\s+of|must\s+(?:meet|complete|satisfy))\b",
+    re.IGNORECASE,
+)
+# A table with this many rows of two or more cells holds data.
+DATA_TABLE_ROWS = 3
+# A sentence ends before a capital, so "the Ph.D. degree" is one sentence.
+PROGRAM_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
+# A key to the marks in a course list: "- Milestone course: …", "* Offered
+# in the fall". Text below one is the list's notes.
+LEGEND_LINE_RE = re.compile(r"^[-*†‡§]\s")
+POINTER_SENTENCE_RE = re.compile(r"^\(see\b[^)]*\)\.?$", re.IGNORECASE)
+
+
+def read_program(occurrence: Occurrence, page: Page) -> Reading:
+    """The program's description, read from its page's content."""
+    for find in (_program_element, _program_label, _program_prose):
+        candidate = find(occurrence, page)
+        if candidate is None:
+            continue
+        value = _program_text(candidate.text, page)
+        if value:
+            return Reading(
+                value=value,
+                raw_text=candidate.text,
+                strategy=candidate.strategy,
+                css_path=candidate.css_path,
+            )
+        if _requirements_only(_stop_program_text(candidate.text)):
+            return Reading(
+                value=None,
+                raw_text=candidate.text,
+                strategy=candidate.strategy,
+                css_path=candidate.css_path,
+                reason=REASON_REQUIREMENTS_ONLY,
+            )
+    return Reading(
+        value=None,
+        raw_text=None,
+        strategy="",
+        css_path=occurrence.css_path,
+        reason=REASON_NO_CANDIDATE,
+    )
+
+
+def _program_text(text: str, page: Page) -> str:
+    """The description in a candidate's text: its opening lines dropped,
+    cut where it stops, and nothing when it only states requirements."""
+    text = _stop_program_text(_drop_program_lead(text, program_name(page)))
+    return "" if _requirements_only(text) else text
+
+
+def _program_element(occurrence: Occurrence, page: Page) -> _Candidate | None:
+    """The first element whose class or id says it is the program's
+    introduction, description or overview, read for its narrative."""
+    for tag in occurrence.element.find_all(True):
+        words = f"{class_text(tag)} {tag.get('id') or ''}"
+        if not INTRO_CLASS_RE.search(words):
+            continue
+        if HEADER_CLASS_RE.search(words) or REQUISITE_WORD_RE.search(words):
+            continue
+        if not shown(tag):
+            continue
+        return _Candidate(
+            text=shown_text(tag, _program_narrative(tag), keep_nbsp=True),
+            strategy=STRATEGY_DESCRIPTION_ELEMENT,
+            css_path=css_path(tag),
+            is_description_element=True,
+        )
+    return None
+
+
+def _program_narrative(tag: Tag) -> list[PageElement]:
+    """The children of a program's description element that make its
+    narrative.
+
+    Headings before it are passed over ("Overview:"); a "Prerequisites:"
+    heading is passed over with what follows it, up to and including its
+    list. The narrative ends at the next heading or table. Lists inside it
+    are kept: a program's description lists what the program does.
+    """
+    nodes: list[PageElement] = []
+    skipping = False
+    for child in tag.children:
+        if isinstance(child, Tag) and shown(child):
+            if skipping:
+                skipping = child.name not in LIST_TAGS
+                continue
+            begun = bool(shown_text(tag, nodes))
+            if child.name in SECTION_TAGS:
+                if begun:
+                    break
+                skipping = bool(PREREQUISITE_LABEL_RE.match(shown_text(child)))
+                continue
+        elif skipping:
+            continue
+        nodes.append(child)
+    return nodes
+
+
+def _program_label(occurrence: Occurrence, page: Page) -> _Candidate | None:
+    """What follows a heading or label naming the description, up to the
+    next heading of the same or higher rank, or the next label.
+
+    The text is the label's following siblings. A label alone in its own
+    wrapper (a header above the text) is followed by its parent's."""
+    for label in occurrence.element.find_all(PROGRAM_LABEL_TAGS):
+        if not PROGRAM_LABEL_RE.match(shown_text(label)) or not shown(label):
+            continue
+        nodes = _until_next_label(label)
+        if not shown_text(label.parent, nodes) and label.parent is not None:
+            nodes = _until_next_label(label.parent, rank=_rank(label))
+            holder = label.parent.parent
+        else:
+            holder = label.parent
+        if holder is None or not nodes:
+            continue
+        text = shown_text(holder, nodes, keep_nbsp=True)
+        if text:
+            return _Candidate(
+                text=text,
+                strategy=STRATEGY_DESCRIPTION_LABEL,
+                css_path=css_path(holder),
+                is_description_element=False,
+            )
+    return None
+
+
+def _rank(tag: Tag) -> int:
+    """A heading's rank, 1 for h1; a label ranks below every heading."""
+    if tag.name in HEADINGS:
+        return int(tag.name[1])
+    return len(HEADINGS) + 1
+
+
+def _until_next_label(start: Tag, rank: int | None = None) -> list[PageElement]:
+    """The siblings after `start`, up to a heading of the same or higher
+    rank, or a label."""
+    rank = _rank(start) if rank is None else rank
+    nodes: list[PageElement] = []
+    for sibling in start.next_siblings:
+        if isinstance(sibling, Tag):
+            if sibling.name == "hr":
+                break
+            if sibling.name in HEADINGS and _rank(sibling) <= rank:
+                break
+            if sibling.name in LABEL_TAGS and sibling.name not in HEADINGS:
+                break
+            heading = sibling.find(HEADINGS)
+            if heading is not None and _rank(heading) <= rank:
+                break
+        nodes.append(sibling)
+    return nodes
+
+
+def _program_prose(occurrence: Occurrence, page: Page) -> _Candidate | None:
+    """After the program's name, the first paragraphs that read as prose,
+    up to a heading, a table or a list once they have begun.
+
+    A table of data before them ends the search, and so does the key to a
+    course list's marks: what goes with a course list is its notes, not
+    the program's description. The last sentence, when it leads into a
+    list ("…students will be able to:"), goes with the list.
+    """
+    root = occurrence.element
+    start = _name_heading(root, program_name(page))
+    elements = start.next_elements if start is not None else root.descendants
+    paragraphs: list[str] = []
+    for node in elements:
+        if not isinstance(node, Tag) or not _contains(root, node):
+            continue
+        if node.name in HEADINGS or node.name in LIST_TAGS:
+            if paragraphs:
+                break
+            if _is_data_table(node):
+                return None
+            continue
+        if not _is_leaf_block(node) or not shown(node):
+            continue
+        text = shown_text(node, keep_nbsp=True)
+        if not paragraphs and LEGEND_LINE_RE.match(collapse(text)):
+            return None
+        if _is_prose(text):
+            paragraphs.append(text)
+        elif paragraphs and text:
+            break
+    if paragraphs and paragraphs[-1].rstrip().endswith(":"):
+        *kept, _ = PROGRAM_SENTENCE_SPLIT_RE.split(paragraphs.pop())
+        if kept:
+            paragraphs.append(" ".join(kept))
+    if not paragraphs:
+        return None
+    return _Candidate(
+        text="\n\n".join(paragraphs),
+        strategy=STRATEGY_FIRST_PROSE,
+        css_path=occurrence.css_path,
+        is_description_element=False,
+    )
+
+
+def _is_data_table(tag: Tag) -> bool:
+    """A table of rows, a course list: headed columns, a caption, or
+    several rows of cells. Not one that lays out a page, which holds
+    paragraphs and headings, or a toolbar's row of icons."""
+    if tag.name != "table" or tag.find(["p", *HEADINGS]) is not None:
+        return False
+    if tag.find(["th", "caption"]) is not None:
+        return True
+    rows = [tr for tr in tag.find_all("tr") if len(tr.find_all("td")) >= 2]
+    return len(rows) >= DATA_TABLE_ROWS
+
+
+def _name_heading(root: Tag, name: str | None) -> Tag | None:
+    if not name:
+        return None
+    for heading in root.find_all(HEADINGS):
+        if collapse(heading.get_text(" ", strip=True)) == name:
+            return heading
+    return None
+
+
+def _is_leaf_block(tag: Tag) -> bool:
+    """A paragraph: a <p>, or a <div> with no block inside it."""
+    if tag.name == "p":
+        return True
+    return tag.name == "div" and tag.find(BLOCK_TAGS) is None
+
+
+def _drop_program_lead(text: str, name: str | None) -> str:
+    """The text without the lines that open it and aren't description: a
+    prerequisite label and its list, a label naming the description, a
+    contact line, a website pointer, the program's name."""
+    paragraphs = [p for p in text.split("\n\n") if p.strip(ASCII_SPACE)]
+    while paragraphs:
+        first = collapse(paragraphs[0])
+        if PREREQUISITE_LABEL_RE.match(first):
+            paragraphs = _after_prerequisites(paragraphs[1:])
+            continue
+        if (
+            PROGRAM_LABEL_RE.match(first)
+            or DESCRIPTION_LABEL_RE.match(first)
+            or (name and collapse(first).casefold() == name.casefold())
+            or WEBSITE_LINE_RE.match(first)
+            or (EMAIL_RE.search(first) and len(first.split()) <= CONTACT_WORDS)
+        ):
+            paragraphs = paragraphs[1:]
+            continue
+        break
+    return "\n\n".join(paragraphs).strip(ASCII_SPACE)
+
+
+def _after_prerequisites(paragraphs: list[str]) -> list[str]:
+    """What follows a prerequisite list: its items are the lines up to the
+    first paragraph that reads as prose."""
+    for index, paragraph in enumerate(paragraphs):
+        if len(paragraph.split()) >= PROSE_WORDS and SENTENCE_END_RE.search(
+            paragraph.strip()
+        ):
+            return paragraphs[index:]
+    return []
+
+
+def _stop_program_text(text: str) -> str:
+    """The text up to the first line that starts what comes after a
+    description."""
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        if PROGRAM_STOP_RE.match(line.strip()):
+            return "\n".join(lines[:index]).strip()
+    return text.strip()
+
+
+def _requirements_only(text: str) -> bool:
+    """Every sentence of the text states a requirement."""
+    sentences = [
+        s
+        for s in PROGRAM_SENTENCE_SPLIT_RE.split(collapse(text))
+        if s.strip() and not POINTER_SENTENCE_RE.match(s.strip())
+    ]
+    return bool(sentences) and all(
+        REQUIREMENT_SENTENCE_RE.search(s) for s in sentences
+    )

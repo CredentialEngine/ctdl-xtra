@@ -38,6 +38,7 @@ from common.keys import property_key
 from common.object_store import open_store
 from implementations.discover import latest_discovery_run_id
 from implementations.extract_course import COURSE
+from implementations.extract_learning_program import LEARNING_PROGRAM
 from implementations.extract_run import (
     READ_CONCURRENCY,
     WRITE_CONCURRENCY,
@@ -71,7 +72,7 @@ PROPERTY_PATH_RE = re.compile(
 EXTRACTORS_PACKAGE = "implementations.extract"
 
 # Every class a property can name in its CLASS tuple.
-CLASSES: dict[str, CtdlClass] = {c.term: c for c in (COURSE,)}
+CLASSES: dict[str, CtdlClass] = {c.term: c for c in (COURSE, LEARNING_PROGRAM)}
 
 
 class RegistryError(Exception):

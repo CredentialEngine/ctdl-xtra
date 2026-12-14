@@ -96,11 +96,16 @@ class Page:
 
 @dataclass(frozen=True)
 class Occurrence:
-    """One thing of the class the page prints: one course, one block."""
+    """One thing of the class the page prints: one course, one block.
+
+    `term` is the CTDL class the occurrence is of, so a property read from
+    more than one class can tell them apart.
+    """
 
     element: Tag
     css_path: str
     is_whole_page: bool
+    term: str = ""
 
 
 @dataclass(frozen=True)
@@ -122,12 +127,16 @@ class CtdlClass:
     """A class a property can be read from: which pages hold it, where
     each one is on a page, and how one is identified.
 
+    `page_label` is the discovery label of the class's pages. None means
+    every page discovery profiled, and `occurrences` then decides which
+    of them hold the class.
+
     `resource_id` is None when the occurrence can't be identified; the
     value is then not written, only counted.
     """
 
     term: str
-    page_label: str
+    page_label: str | None
     occurrences: Callable[[Page], list[Occurrence]]
     resource_id: Callable[[Occurrence, Page, str], str | None]
 
@@ -418,12 +427,20 @@ def run_extraction(
     tally = _Tally()
     pending: dict[str, object] = {}
     for ctdl_class in extractor.classes:
-        profiles = [
-            profile
-            for profile in all_profiles
-            if ctdl_class.page_label in (profile.get("labels") or [])
-        ]
-        if only_golden_sample:
+        if ctdl_class.page_label is None:
+            profiles = list(all_profiles)
+        else:
+            profiles = [
+                profile
+                for profile in all_profiles
+                if ctdl_class.page_label in (profile.get("labels") or [])
+            ]
+        if only_golden_sample and ctdl_class.page_label is None:
+            logger.warning(
+                "%s has no discovery label, so no golden sample: reading every page",
+                ctdl_class.term,
+            )
+        elif only_golden_sample:
             wanted = _golden_stems(
                 source,
                 catalog_id,
@@ -435,9 +452,11 @@ def run_extraction(
         if limit is not None:
             profiles = profiles[:limit]
         logger.info(
-            "READ %s pages labelled %s in discovery %s",
+            "READ %s pages %s in discovery %s",
             len(profiles),
-            ctdl_class.page_label,
+            f"labelled {ctdl_class.page_label}"
+            if ctdl_class.page_label
+            else f"for {ctdl_class.term}",
             discovery_run_id,
         )
         tally.pages_considered += len(profiles)

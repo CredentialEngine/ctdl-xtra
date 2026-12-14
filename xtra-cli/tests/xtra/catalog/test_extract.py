@@ -8,7 +8,12 @@ import click
 import pytest
 from click.testing import CliRunner
 from discovery_doubles import seed_crawl_page
-from extract_doubles import COURSE_FIXTURES, fixture_html, fixture_url
+from extract_doubles import (
+    COURSE_FIXTURES,
+    PROGRAM_FIXTURES,
+    fixture_html,
+    fixture_url,
+)
 
 from common.clock import is_iso8601_utc, run_id_for_json
 from common.keys import (
@@ -183,7 +188,10 @@ def test_a_property_file_has_to_declare_its_class(
     [
         ("'ceterms:Course'", "is not a tuple of CTDL classes"),
         ("()", "is not a tuple of CTDL classes"),
-        ("('ceterms:Nope',)", "names ceterms:Nope. Classes: ceterms:Course"),
+        (
+            "('ceterms:Nope',)",
+            "names ceterms:Nope. Classes: ceterms:Course, ceterms:LearningProgram",
+        ),
     ],
 )
 def test_its_class_is_a_tuple_of_known_classes(
@@ -253,7 +261,8 @@ def test_help_lists_the_extractors_with_their_class() -> None:
     assert "[OPTIONS] PROPERTY" in result.output
     lines = [line.split() for line in result.output.splitlines()]
     assert ["ceterms:codedNotation", "(class:", "ceterms:Course)"] in lines
-    assert ["ceterms:description", "(class:", "ceterms:Course)"] in lines
+    assert ["ceterms:description", "(class:", "ceterms:Course,"] in lines
+    assert ["ceterms:LearningProgram)"] in lines
     assert ["ceterms:identifier", "(class:", "ceterms:Course)"] in lines
     assert ["ceterms:inCatalog", "(class:", "ceterms:Course)"] in lines
     assert ["ceterms:creditValue>schema:value"] in lines
@@ -525,6 +534,7 @@ SRC = Path(__file__).resolve().parents[3] / "src"
 EXTRACTION_CODE = [
     SRC / "implementations" / "extract_run.py",
     SRC / "implementations" / "extract_course.py",
+    SRC / "implementations" / "extract_learning_program.py",
     SRC / "implementations" / "extract_platform.py",
     SRC / "xtra" / "catalog" / "extract.py",
     *sorted((SRC / "implementations" / "extract").rglob("*.py")),
@@ -534,8 +544,9 @@ EXTRACTION_CODE = [
 def test_no_extraction_code_names_a_catalog_it_was_tested_on() -> None:
     """The fixtures come from real catalogs; the code must not know them."""
     hosts = {
-        fixture_url(path.stem).split("/")[2]
-        for path in COURSE_FIXTURES.glob("*.html")
+        fixture_url(path.stem, folder).split("/")[2]
+        for folder in (COURSE_FIXTURES, PROGRAM_FIXTURES)
+        for path in folder.glob("*.html")
     }
     # Words of an address that name no college: the vendors that host
     # catalogs (a platform may be named in the code) and the generic parts.

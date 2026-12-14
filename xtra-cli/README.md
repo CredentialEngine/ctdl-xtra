@@ -887,7 +887,8 @@ pages are bot-challenge pages, or the golden sample is empty or short.
 `xtra catalog extract` reads one CTDL property, named by its Shorthand URI, and
 writes one file per resource into an extraction run under `extractions/`,
 beside `records/`. The property file declares the classes it is read from,
-and the command reads every page discovery labelled with each of them:
+and the command reads every page discovery labelled with each of them, or,
+for a class no label names, every page discovery profiled:
 
 ```bash
 xtra catalog extract ceterms:name \
@@ -974,6 +975,7 @@ src/implementations/
   extract/ceterms/ceterms_name.py  PROPERTY, CLASS, read (one occurrence's name)
   extract_run.py           what every property shares: pages, files, report
   extract_course.py        COURSE: the pages that hold courses, where each is, its resource id
+  extract_learning_program.py  LEARNING_PROGRAM: which pages are programs, their resource id
 ```
 
 To add a property, add its file to its prefix's folder, declaring
@@ -985,6 +987,33 @@ anything nested deeper, and a class it doesn't know. A path of
 properties, `ceterms:creditValue > schema:value`, is named
 `ceterms/ceterms_creditValue__schema_value.py`. A new class is defined once
 in `implementations/` and added to `CLASSES`.
+
+**Programs.** `ceterms:LearningProgram` has no discovery label of its own: a
+program page that names its award is labelled `Credential`, one that
+doesn't `LearningOpportunity`, and some carry neither. So the class reads
+every profiled page and decides which are programs. A page is a program
+when one of these holds:
+
+- its breadcrumbs say "program";
+- its address has "program" in it;
+- a heading, label or tab opens "Program Requirements" or "Program Summary";
+- its name names a minor, an emphasis, or general education, or its first
+  paragraph opens on general education;
+- a sentence in its first three paragraphs opens "This program", "In this
+  program" or "The … program". On a page discovery labels `Course` this
+  doesn't count: a course names the program it belongs to.
+
+None of that counts on a page that lists or houses programs: one named
+"Department of …", "College of …", "School of …" or "Division of …" (not
+"Department of …, B.S."), one headed or sectioned "Programs", one under a
+`/department/`, `/college/`, `/school/` or `/division/` address, or one that
+is mostly links to program pages. A program page is one resource, its main
+content. Its resource id is its external identifier (issue #368): the
+program code the page prints ("Major Code: 3075"), else `program-` and its
+name normalized, `program-anthropology-b.a.`. The name is the longest
+heading the page's `<title>` repeats. `ceterms:description` is read from
+courses and programs, and a program's description goes under
+`ceterms_LearningProgram/ceterms_description/`.
 
 Platform knowledge, which element holds a course or its title, is keyed by
 discovery's fingerprint and holds vendor markup only. No catalog id, host
