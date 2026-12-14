@@ -4,9 +4,9 @@ The Studio's fifth class, `ceterms:AssessmentProfile`, with **Microsoft Learn** 
 [`01-questions.md`](01-questions.md) and [`02-research.md`](02-research.md). Written 2026-12-14.
 
 **Every screenshot here is real.** They come from a prototype: a copy of the Studio in a scratch folder, running on
-the 21-page crawl with the first rules in [`build/make_rules.py`](build/make_rules.py). Its code changes are in
-[`build/prototype.diff`](build/prototype.diff), now applied with its tests (§7). The PR's two images, with their
-golden JSON, are in [`images/`](images/), made by [`build/annotate.py`](build/annotate.py).
+the 21-page crawl with the first rules in [`tools/make_rules.py`](tools/make_rules.py). Its code changes are in
+[`tools/prototype.diff`](tools/prototype.diff), now applied with its tests (§7). The PR's two images, with their
+golden JSON, are in [`images/`](images/), made by [`tools/annotate.py`](tools/annotate.py).
 
 ---
 
@@ -129,7 +129,7 @@ AZ-400, shortened:
 
 ## 7. Code changes
 
-From the prototype ([`build/prototype.diff`](build/prototype.diff)), plus the tests:
+From the prototype ([`tools/prototype.diff`](tools/prototype.diff)), plus the tests:
 
 1. **The class.** `classes.py`:
    - the `assessmentprofile` entry, `id_prefix` `assessment`, `learning_type=False`;
@@ -137,7 +137,7 @@ From the prototype ([`build/prototype.diff`](build/prototype.diff)), plus the te
    - `ASSESSMENT_PROFILE_SCOPE`, a draft of four lines: one exam per record, keyed by its code; not practice or
      renewal assessments; each class extracts on its own.
 2. **Properties.** `properties/assessmentprofile.csv` from `properties sync`
-   ([`build/assessmentprofile.csv`](build/assessmentprofile.csv) is the prototype's).
+   ([`tools/assessmentprofile.csv`](tools/assessmentprofile.csv) is the prototype's).
 3. **Names.**
    - `routes_review.py`: "Pages with exams", its subtitle, and the noun "assessment / assessments";
    - `router.ts`, `types.ts`, `klass.ts`, `rules/logic.ts`: the slug and its words.
@@ -146,7 +146,7 @@ From the prototype ([`build/prototype.diff`](build/prototype.diff)), plus the te
    - `crawls add` skips xtra-cli's `pages/skipped/`;
    - the home page counts the class the catalog has rules for, and Open → goes there;
    - the page pane sends `?class=`.
-6. **First rules.** [`build/make_rules.py`](build/make_rules.py) → `rules/mslearn.json`, published with `rule
+6. **First rules.** [`tools/make_rules.py`](tools/make_rules.py) → `rules/mslearn.json`, published with `rule
    publish --class assessmentprofile -c mslearn`.
 7. **Tests.** The class-list tests (`test_learning_programs.py`, `picker.test.tsx`, `CatalogPicker.test.tsx`,
    `classes.test.tsx`), plus one test for each of the three fixes.

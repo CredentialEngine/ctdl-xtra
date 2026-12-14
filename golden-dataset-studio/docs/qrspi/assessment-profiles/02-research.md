@@ -150,7 +150,7 @@ turning them into codes (`zh-Hans`, `pt-BR`) belongs to the transform after gold
 
 From a read of `golden-dataset-studio/src` and `xtra-cli/src`, then proved with a prototype. The prototype was a
 copy of the Studio in a scratch folder, with the Microsoft Learn crawl and the first rules. The worktree wasn't
-touched. Its diff is [`build/prototype.diff`](build/prototype.diff).
+touched. Its diff is [`tools/prototype.diff`](tools/prototype.diff).
 
 **`CtdlClass` plus `properties sync` is most of it, not all.** A fifth class needs:
 
@@ -184,7 +184,7 @@ the crawl.
 
 **First rules have no template.** `prompt --first-rules` copies rules from a catalog that already has the class;
 none does. Credential's first rules were written by hand in a script (`credentials/build/make_rules.py`), and so are
-these: [`build/make_rules.py`](build/make_rules.py), 9 rules.
+these: [`tools/make_rules.py`](tools/make_rules.py), 9 rules.
 
 **The same exam on two pages is already handled.** The records view groups occurrences by
 `record_external_identifier`: AZ-305 shows "Values from 2 pages", with each value once per page. Golden files are

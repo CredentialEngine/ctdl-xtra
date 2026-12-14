@@ -1,0 +1,13 @@
+rule_id,path,sheet_path,path_note,label,parent,profile,multiple,required,phase,record_key,sheet_row,status,vocabulary,definition_text,sample
+assessmentprofile-external-id,ceterms:identifier,ceterms:identifier,,External Identifier,,,true,true,Phase 1,true,2,Include,,A unique alphanumeric identifier for this learning opportunity that is used for your customers or for internal processes within your system.,DP-800
+assessmentprofile-name,ceterms:name,ceterms:name,,Name,,,false,true,Phase 1,false,3,Include,,Name or title of the resource.,Microsoft Certified: SQL AI Developer Associate
+assessmentprofile-description,ceterms:description,ceterms:description,,Description,,,false,true,Phase 1,false,4,Include,,"Statement, characterization or account of the entity.","As a candidate for this Microsoft Certification, you should have subject matter expertise in designing and developing AI-enabled database solutions across Microsoft SQL platforms, including Microsoft SQL Server, Azure SQL, and SQL databases in Microsoft Fabric."
+assessmentprofile-lifecycle,ceterms:lifeCycleStatusType,ceterms:lifeCycleStatusType,,Life Cycle Status Type,,,false,true,Phase 1,false,5,Include,"Active
+Ceased
+Ceasing
+Developing
+Suspended
+Teach Out",Type of state of the resource in terms of its stage in a life cycle; select from an enumeration of such types.,Active
+assessmentprofile-language,ceterms:inLanguage,ceterms:inLanguage,,Language,,,true,true,Phase 1,false,6,Include,,"The primary language or languages of the entity, even if it makes use of other languages.",English | Spanish
+assessmentprofile-in-catalog,ceterms:inCatalog,ceterms:inCatalog,,In Catalog,,,false,false,Phase 1,false,7,Include,,An inventory or listing of resources that includes this resource.,https://example.com/incatalogurl
+assessmentprofile-subject-webpage,ceterms:subjectWebpage,ceterms:subjectWebpage,,Subject Webpage,,,false,true,Phase 1,false,8,Include,,Webpage that describes this entity.,https://learn.microsoft.com/en-us/credentials/certifications/developing-ai-enabled-database-solutions/?practice-assessment-type=certification
