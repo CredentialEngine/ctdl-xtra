@@ -1,6 +1,8 @@
 """xtra catalog extract
 
   xtra catalog extract ceterms:name --catalog-id ID --run-id TS
+  xtra catalog extract ceterms:description --class ceterms:LearningProgram \
+    --catalog-id ID --run-id TS
 
 Extracts one CTDL property from every page discovery gave one of its
 classes to, and writes one file per resource under extractions/, beside
@@ -20,7 +22,8 @@ held to show the layout.
 
 The file declares PROPERTY, CLASS (the classes it is read from) and read.
 Adding a property is adding its file. A class is defined once, in
-implementations/, and listed in CLASSES.
+implementations/, and listed in CLASSES. --class reads only the classes
+named, of those the property declares.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ import json
 import logging
 import pkgutil
 import re
+from dataclasses import replace
 from types import ModuleType
 
 import click
@@ -194,6 +198,25 @@ def choose_extractor(registry: dict[str, Extractor], prop: str) -> Extractor:
     return extractor
 
 
+def choose_classes(extractor: Extractor, terms: tuple[str, ...]) -> Extractor:
+    """The extractor narrowed to the classes named, in the order the
+    property declares them; every class it declares when none is named.
+    A UsageError for a class the property isn't read from."""
+    if not terms:
+        return extractor
+    declared = [c.term for c in extractor.classes]
+    unknown = [term for term in dict.fromkeys(terms) if term not in declared]
+    if unknown:
+        raise click.UsageError(
+            f"{extractor.prop} is not read from {', '.join(unknown)}. "
+            f"Classes: {', '.join(declared)}"
+        )
+    return replace(
+        extractor,
+        classes=tuple(c for c in extractor.classes if c.term in terms),
+    )
+
+
 class _ExtractionCommand(click.Command):
     """Lists the extractors under the help, read when help is asked."""
 
@@ -229,6 +252,16 @@ class _ExtractionCommand(click.Command):
     ),
 )
 @click.option(
+    "--class",
+    "class_terms",
+    metavar="CLASS",
+    multiple=True,
+    help=(
+        "Extract only this class, e.g. ceterms:LearningProgram. Repeat it to "
+        "extract several. Default: every class the property declares."
+    ),
+)
+@click.option(
     "--only-golden-sample",
     is_flag=True,
     help="Extract only the pages in the golden sample for review.",
@@ -249,6 +282,7 @@ def main(
     run_id: str,
     discovery_run_id: str | None,
     extraction_run_id: str,
+    class_terms: tuple[str, ...],
     only_golden_sample: bool,
     limit: int | None,
     azure_storage_connection_string: str | None,
@@ -256,8 +290,8 @@ def main(
     """Extract one CTDL PROPERTY into extractions/.
 
     PROPERTY is a CTDL property: ceterms:name. For each class it declares,
-    reads every page discovery labelled with the class and each resource
-    on it (a page of course blocks has one per block). The files go under
+    or each --class named, reads the pages of the class and each resource
+    on them (a page of course blocks has one per block). The files go under
     the extraction run: extractions/<extraction run id>/<class key>/
     <property key>/{resource_id}.json. Extracting into a run that already
     has the property overwrites its files and deletes none. The class says
@@ -272,7 +306,7 @@ def main(
         registry = extractors()
     except RegistryError as exc:
         raise click.ClickException(str(exc)) from exc
-    extractor = choose_extractor(registry, prop)
+    extractor = choose_classes(choose_extractor(registry, prop), class_terms)
 
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
     target_uri = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
