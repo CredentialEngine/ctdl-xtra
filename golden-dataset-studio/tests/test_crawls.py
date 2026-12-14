@@ -195,3 +195,38 @@ def test_first_rules_publish_ruleset_v1_and_the_card_opens(roots, tmp_path, caps
     assert main(["check", "--class", "course", "--root", dst.uri, "--catalog", cat]) == 1  # no rule yet for 39 of properties.csv's rows
     assert main(["properties", "apply", "--class", "course", "--root", dst.uri, "--catalog", cat]) == 0
     assert main(["check", "--class", "course", "--root", dst.uri, "--catalog", cat]) == 0
+
+
+EXAM = {"catalog": "exams-example-com", "settings": {"content_root": "body"}, "rules": [
+    {"rule_id": "assessmentprofile-page", "kind": "page",
+     "definition": {"url_regex": "/c/\\d+$", "label": "AssessmentProfile"}},
+    {"rule_id": "locator-assessmentprofile-page", "kind": "locator",
+     "definition": {"page_rules": ["assessmentprofile-page"], "scope": None, "repeat": None, "repeat_filter": None}},
+    {"rule_id": "assessmentprofile-external-id", "kind": "property", "property_label": "External Identifier",
+     "ctdl_property": "ceterms:identifier",
+     "definition": {"locator": "locator-assessmentprofile-page", "rule_type": "css", "selector": "h1"}},
+]}
+
+
+def test_a_catalog_with_only_assessment_rules_skips_skipped_pages_and_opens_ready(roots, tmp_path):
+    """A crawl's pages/skipped/ holds pages the crawler did not save; a catalog with rules for one class other than
+    Course counts that class's rules on its card."""
+    from fastapi.testclient import TestClient
+
+    from golden_datasets.cli import main
+    from golden_datasets.server.app import create_app
+
+    src, dst = roots
+    cat = "exams-example-com"
+    _crawl(Path(src.uri), cat, "2026-12-14T17-02-54Z", "https://exams.example.com/", 2)
+    skipped = Path(src.uri) / cat / "2026-12-14T17-02-54Z" / "pages" / "skipped"
+    skipped.mkdir()
+    (skipped / "page-9.meta.json").write_text(json.dumps({"stem": "page-9", "reason": "redirect_out_of_scope"}))
+    crawls.add_catalog(dst, src, cat, log=lambda *a, **k: None)
+    draft = tmp_path / "exam.json"
+    draft.write_text(json.dumps(EXAM))
+    assert main(["rule", "publish", "--class", "assessmentprofile", "--root", dst.uri, "--catalog", cat, str(draft),
+                 "--note", "first"]) == 0
+    c = TestClient(create_app(dst.uri, crawls_root=src.uri))
+    card = next(x for x in c.get("/api/catalogs").json() if x["catalog"] == cat)
+    assert (card["status"], card["pages"], card["ruleset_version"], card["rules_total"]) == ("ready", 2, 1, 3)

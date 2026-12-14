@@ -105,7 +105,8 @@ describe("the catalogs table", () => {
     await render();
     expect([...host.querySelectorAll("tr.cls-row th[data-class]")].map((t) => t.textContent)).toEqual([
       "Course8 required, 2 more in Phase 1, 1 in Phase 2", "LearningProgram2 required, 1 more in Phase 1, 0 in Phase 2",
-      "Credential3 required, 0 more in Phase 1, 0 in Phase 2", "CompetencyFramework8 required, 2 more in Phase 1, 1 in Phase 2"]);
+      "Credential3 required, 0 more in Phase 1, 0 in Phase 2", "CompetencyFramework8 required, 2 more in Phase 1, 1 in Phase 2",
+      "AssessmentProfile8 required, 2 more in Phase 1, 1 in Phase 2"]);
     const avc = rows()[0];
     expect(avc.querySelector("td.nosrc")!.textContent).toBe("No LearningProgram rules yet");
     expect(avc.querySelector("td.nosrc")!.getAttribute("colspan")).toBe("3");
@@ -113,11 +114,12 @@ describe("the catalogs table", () => {
     await act(async () => host.querySelector<HTMLButtonElement>("[data-testid=classes-menu]")!.click());
     expect([...host.querySelectorAll(".hm-pop .hm-opt")].map((o) => o.textContent)).toEqual([
       "Course11 properties, 1 catalog", "LearningProgram3 properties, 0 catalogs", "Credential3 properties, 0 catalogs",
-      "CompetencyFramework11 properties, 1 catalog"]);
+      "CompetencyFramework11 properties, 1 catalog", "AssessmentProfile11 properties, 1 catalog"]);
     expect(host.querySelector(".hm-foot")!.textContent).toBe("Columns for each ticked class, side by side");
     await act(async () => host.querySelectorAll<HTMLInputElement>(".hm-pop input")[1].click());
-    expect(location.hash).toBe("#/?cls=course%2Ccredential%2Ccompetencyframework");
-    expect(calls.sort()).toEqual(["human:competencyframework", "human:course", "human:credential", "human:learningprogram"]);
+    expect(location.hash).toBe("#/?cls=course%2Ccredential%2Ccompetencyframework%2Cassessmentprofile");
+    expect(calls.sort()).toEqual(["human:assessmentprofile", "human:competencyframework", "human:course", "human:credential",
+      "human:learningprogram"]);
   });
 
   it("names a catalog that isn't a source of a class", async () => {

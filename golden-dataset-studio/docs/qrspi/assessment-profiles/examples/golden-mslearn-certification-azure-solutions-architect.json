@@ -1,0 +1,162 @@
+[
+  {
+    "golden_record_id": "AZ-305",
+    "fields": [
+      {
+        "ctdl_property": "ceterms:identifier",
+        "property": "External Identifier",
+        "value": "AZ-305",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 5,
+          "char_end": 11
+        }
+      },
+      {
+        "ctdl_property": "ceterms:name",
+        "property": "Name",
+        "value": "Designing Microsoft Azure Infrastructure Solutions",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 13,
+          "char_end": 63
+        }
+      },
+      {
+        "ctdl_property": "ceterms:description",
+        "property": "Description",
+        "value": "This exam measures your ability to accomplish the following technical tasks: design identity, governance, and monitoring solutions; design data storage solutions; design business continuity solutions; and design infrastructure solutions.",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 257
+        }
+      },
+      {
+        "ctdl_property": "ceterms:subjectWebpage",
+        "property": "Subject Webpage",
+        "value": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-305/",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/"
+      },
+      {
+        "ctdl_property": "ceterms:lifeCycleStatusType",
+        "property": "Life Cycle Status Type",
+        "value": "Active",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/"
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 32,
+          "char_end": 39
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Japanese",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 42,
+          "char_end": 50
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Simplified)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 53,
+          "char_end": 73
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Korean",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 76,
+          "char_end": 82
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "German",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 85,
+          "char_end": 91
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "French",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 94,
+          "char_end": 100
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Spanish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 103,
+          "char_end": 110
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Portuguese (Brazil)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 113,
+          "char_end": 132
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Traditional)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 135,
+          "char_end": 156
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Italian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 159,
+          "char_end": 166
+        }
+      }
+    ]
+  }
+]

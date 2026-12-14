@@ -34,6 +34,10 @@ KNOWN = {
     "training-uark-edu-portal-training": {
         "short": "uark", "name": "UARK", "institution": "University of Arkansas Professional and Workforce Development",
         "platform": "", "logo": None, "not_sources": ("learningprogram",)},
+    "learn-microsoft-com-en-us-credentials": {
+        "short": "mslearn", "name": "Microsoft Learn", "institution": "Microsoft", "platform": "Microsoft Learn",
+        "logo": "microsoft-learn.png",
+        "not_sources": ("course", "learningprogram", "credential", "competencyframework")},
 }
 
 

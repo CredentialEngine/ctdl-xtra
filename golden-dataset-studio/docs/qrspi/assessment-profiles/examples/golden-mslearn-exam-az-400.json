@@ -1,0 +1,167 @@
+[
+  {
+    "golden_record_id": "AZ-400",
+    "fields": [
+      {
+        "ctdl_property": "ceterms:identifier",
+        "property": "External Identifier",
+        "value": "AZ-400",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 5,
+          "char_end": 11
+        }
+      },
+      {
+        "ctdl_property": "ceterms:name",
+        "property": "Name",
+        "value": "Designing and Implementing Microsoft DevOps Solutions",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 13,
+          "char_end": 66
+        }
+      },
+      {
+        "ctdl_property": "ceterms:description",
+        "property": "Description",
+        "value": "This exam measures your ability to accomplish the following technical tasks: design and implement processes and communications; design and implement a source control strategy; design and implement build and release pipelines; develop a security and compliance plan; and implement an instrumentation strategy.",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 328
+        }
+      },
+      {
+        "ctdl_property": "ceterms:subjectWebpage",
+        "property": "Subject Webpage",
+        "value": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/"
+      },
+      {
+        "ctdl_property": "ceterms:lifeCycleStatusType",
+        "property": "Life Cycle Status Type",
+        "value": "Ceasing",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "html > body:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 145
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 29,
+          "char_end": 36
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Japanese",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 38,
+          "char_end": 46
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Simplified)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 48,
+          "char_end": 68
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Korean",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 70,
+          "char_end": 76
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "German",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 78,
+          "char_end": 84
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "French",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 86,
+          "char_end": 92
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Spanish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 94,
+          "char_end": 101
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Portuguese (Brazil)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 103,
+          "char_end": 122
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Traditional)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 124,
+          "char_end": 145
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Italian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 147,
+          "char_end": 154
+        }
+      }
+    ]
+  }
+]

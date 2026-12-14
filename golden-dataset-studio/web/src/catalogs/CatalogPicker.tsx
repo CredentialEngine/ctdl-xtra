@@ -169,7 +169,8 @@ function CatalogRow({ card: c, groups, modals, load }: TableProps & { card: Cata
 }
 
 function RowAction({ card: c, load, onGenerate }: { card: CatalogCard; load: () => void; onGenerate: (c: CatalogCard) => void }) {
-  if (c.status === "ready") return <a className="btn sm" href={href(c.short, "rules")}>Open →</a>;
+  if (c.status === "ready") return <a className="btn sm" href={href(c.short, "rules", null, undefined,
+    CLASS_SLUGS.find((k) => !(c.not_sources ?? []).includes(k)) ?? "course")}>Open →</a>;
   if (c.status === "failed") return <button className="btn sm" onClick={() => api.dismissAdd(c.catalog).then(load)}>Dismiss</button>;
   if (c.status === "not imported" && c.pages) {
     return <button className="btn sm" onClick={() => onGenerate(c)}><Ico name="spark" />Generate rules</button>;

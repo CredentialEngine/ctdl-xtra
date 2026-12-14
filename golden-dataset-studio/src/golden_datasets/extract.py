@@ -70,7 +70,9 @@ def _register_crawl(ctx: Ctx, crawl: str, pages_path: str, n: int) -> None:
 
 
 def _page_rows(ctx: Ctx, crawl: str) -> list[dict]:
-    metas = [p for p in ctx.crawl_root.list(layout.pages_dir(ctx.catalog, crawl)) if p.endswith(".meta.json")]
+    pages = layout.pages_dir(ctx.catalog, crawl).rstrip("/") + "/"
+    metas = [p for p in ctx.crawl_root.list(layout.pages_dir(ctx.catalog, crawl))
+             if p.endswith(".meta.json") and "/" not in p.split(pages, 1)[-1]]
     if not metas:
         raise UserError(f"no saved pages under {ctx.crawl_root.uri}/{layout.pages_dir(ctx.catalog, crawl)}")
     with ThreadPoolExecutor(max_workers=16) as pool:

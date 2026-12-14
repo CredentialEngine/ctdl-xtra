@@ -1,0 +1,183 @@
+--- a/src/golden_datasets/classes.py
++++ b/src/golden_datasets/classes.py
+@@ -91,6 +91,22 @@
+ )
+ 
+ 
++#: Assessment Profile (docs/qrspi/assessment-profiles): CTDL's required properties of the sheet's seven
++#: (src/Profiles/ceterms_AssessmentProfile.json), with the record key first.
++ASSESSMENT_PROFILE_REQUIRED = ("ceterms:identifier", "ceterms:name", "ceterms:description", "ceterms:subjectWebpage",
++                               "ceterms:lifeCycleStatusType", "ceterms:inLanguage")
++
++ASSESSMENT_PROFILE_SCOPE = (
++    "An assessment profile is **one exam** a learner takes to earn a credential: in CTDL, the credential requires it "
++    "(`ceterms:targetAssessment`). The credential itself (a certification, a badge) is not an assessment profile.",
++    "One record is one exam, keyed by the exam code the page prints ('AZ-305', '77-726'). An exam printed on several "
++    "pages is one record, on its own page when the catalog has one.",
++    "Not assessment profiles: practice assessments, renewal assessments, training modules, learning paths, study "
++    "guides, and a page that only lists credentials.",
++    "Each class extracts on its own. Never name a rule after another class.",
++)
++
++
+ CLASSES: dict[str, CtdlClass] = {c.slug: c for c in (
+     CtdlClass("course", "Course", "course-", "Course Properties", "Course", "ceterms:Course", "course"),
+     CtdlClass("learningprogram", "LearningProgram", "learningprogram-", "Learning Program Properties",
+@@ -100,6 +116,9 @@
+     CtdlClass("competencyframework", "CompetencyFramework", "competencyframework-", "Competency Framework",
+               "CompetencyFramework", "ceasn:CompetencyFramework", "competencyframework", COMPETENCY_FRAMEWORK_REQUIRED,
+               learning_type=False, scope=COMPETENCY_SCOPE),
++    CtdlClass("assessmentprofile", "AssessmentProfile", "assessmentprofile-", "Assessment Profile",
++              "AssessmentProfile", "ceterms:AssessmentProfile", "assessment", ASSESSMENT_PROFILE_REQUIRED,
++              learning_type=False, scope=ASSESSMENT_PROFILE_SCOPE),
+ )}
+ SLUGS = tuple(CLASSES)
+ 
+--- a/src/golden_datasets/catalogs.py
++++ b/src/golden_datasets/catalogs.py
+@@ -34,6 +34,10 @@
+     "training-uark-edu-portal-training": {
+         "short": "uark", "name": "UARK", "institution": "University of Arkansas Professional and Workforce Development",
+         "platform": "", "logo": None, "not_sources": ("learningprogram",)},
++    "learn-microsoft-com-en-us-credentials": {
++        "short": "mslearn", "name": "Microsoft Learn", "institution": "Microsoft", "platform": "Microsoft Learn",
++        "logo": "microsoft-learn.png",
++        "not_sources": ("course", "learningprogram", "credential", "competencyframework")},
+ }
+ 
+ 
+--- a/src/golden_datasets/extract.py
++++ b/src/golden_datasets/extract.py
+@@ -70,7 +70,9 @@
+ 
+ 
+ def _page_rows(ctx: Ctx, crawl: str) -> list[dict]:
+-    metas = [p for p in ctx.crawl_root.list(layout.pages_dir(ctx.catalog, crawl)) if p.endswith(".meta.json")]
++    pages = layout.pages_dir(ctx.catalog, crawl).rstrip("/") + "/"
++    metas = [p for p in ctx.crawl_root.list(layout.pages_dir(ctx.catalog, crawl))
++             if p.endswith(".meta.json") and "/" not in p.split(pages, 1)[-1]]
+     if not metas:
+         raise UserError(f"no saved pages under {ctx.crawl_root.uri}/{layout.pages_dir(ctx.catalog, crawl)}")
+     with ThreadPoolExecutor(max_workers=16) as pool:
+--- a/src/golden_datasets/server/routes_review.py
++++ b/src/golden_datasets/server/routes_review.py
+@@ -42,19 +42,22 @@
+ PAGE_RULE_TITLES = {"course-page": "Course pages", "program-page": "Program pages",
+                     "program-page-with-courses": "Program pages that list courses",
+                     "learningprogram-page": "Program pages", "credential-page": "Credential pages",
+-                    "competencyframework-page": "Competency framework pages"}
++                    "competencyframework-page": "Competency framework pages",
++                    "assessmentprofile-page": "Pages with exams"}
+ PLAIN_SUBTITLES = {"course-page": "Which pages are a single course's own page",
+                    "program-page": "Which pages describe a degree or certificate",
+                    "program-page-with-courses": "Which program pages name courses in their requirements",
+                    "learningprogram-page": "Pages with a program: degree, minor, certificate",
+                    "credential-page": "Pages that name a credential: degree, certificate, badge, license",
+-                   "competencyframework-page": "Pages with a list of learning outcomes for their own course, program or credential"}
++                   "competencyframework-page": "Pages with a list of learning outcomes for their own course, program or credential",
++                   "assessmentprofile-page": "Pages that print an exam: its code, languages and what it measures"}
+ #: Record locators listed first, in this order (their titles come from their definitions: `locator_title`).
+ KNOWN_LOCATORS = ("locator-course-page", "locator-program-requirement")
+ #: What a class's records are called (the class menu's counts).
+ RECORD_NOUN = {"course": ("course", "courses"), "learningprogram": ("program", "programs"),
+                "credential": ("credential", "credentials"),
+-               "competencyframework": ("framework", "frameworks")}
++               "competencyframework": ("framework", "frameworks"),
++               "assessmentprofile": ("assessment", "assessments")}
+ #: The rule list's groups after Page rules and Record locators: the class's three tiers (LearningProgram spec,
+ #: approved item 13; Phase 2 starts shut), then rules on another record locator. `collapsed` ones start shut.
+ PROPERTY_GROUPS = (("required", "Required", False), ("phase1", "Phase 1", False), ("phase2", "Phase 2", True),
+@@ -127,9 +130,11 @@
+ def _crawl_progress(st, folder: str, entry: dict) -> dict:
+     crawl = next((c for c in entry["crawls"] if c["crawl"] == entry.get("current_crawl")), None)
+     progress = {"pages": (crawl or {}).get("page_count"), "crawl": entry.get("current_crawl")}
+-    runs = manifest.crawl_class(crawl, "course", create=False)["extractions"]
+-    if manifest.has_rules(entry, "course") and crawl and runs:
+-        progress.update(_approvals(st.ctx(folder), runs))
++    # the first class this catalog has rules for (Course on the five originals; AssessmentProfile on Microsoft Learn)
++    cls = next((c for c in classes.CLASSES if manifest.has_rules(entry, c)), "course")
++    runs = manifest.crawl_class(crawl, cls, create=False)["extractions"]
++    if manifest.has_rules(entry, cls) and crawl and runs:
++        progress.update(_approvals(st.ctx(folder, cls), runs))
+     return progress
+ 
+ 
+--- a/web/src/shell/router.ts
++++ b/web/src/shell/router.ts
+@@ -14,10 +14,10 @@
+ const RENAMED: Record<string, Tab> = { publish: "datasets", golden: "datasets" };
+ 
+ /** A CTDL class (its slug), or `all`: the class menu's choice, which every tab to its right follows. */
+-export type ClassSlug = "course" | "learningprogram" | "credential" | "competencyframework";
++export type ClassSlug = "course" | "learningprogram" | "credential" | "competencyframework" | "assessmentprofile";
+ export type ClassSel = ClassSlug | "all";
+-export const CLASS_SLUGS: ClassSlug[] = ["course", "learningprogram", "credential", "competencyframework"];
+-export const CLASS_NAME: Record<ClassSel, string> = { course: "Course", learningprogram: "LearningProgram", credential: "Credential", competencyframework: "CompetencyFramework",
++export const CLASS_SLUGS: ClassSlug[] = ["course", "learningprogram", "credential", "competencyframework", "assessmentprofile"];
++export const CLASS_NAME: Record<ClassSel, string> = { course: "Course", learningprogram: "LearningProgram", credential: "Credential", competencyframework: "CompetencyFramework", assessmentprofile: "AssessmentProfile",
+   all: "All classes" };
+ 
+ export interface Route { catalog: string | null; cls: ClassSel; tab: Tab; id: string | null; params: URLSearchParams }
+--- a/web/src/api/types.ts
++++ b/web/src/api/types.ts
+@@ -1,7 +1,7 @@
+ // The JSON the Studio server returns (src/golden_datasets/server/routes_*.py). This file is the contract between
+ // the server and the tabs; change both sides together.
+ 
+-type ClassSlug = "course" | "learningprogram" | "credential" | "competencyframework";
++type ClassSlug = "course" | "learningprogram" | "credential" | "competencyframework" | "assessmentprofile";
+ export type RuleKind = "page" | "locator" | "property";
+ export type RuleStatus = "approved" | "needs work" | "in review";
+ export type Verdict = "correct" | "wrong" | "missing" | "question";
+--- a/web/src/shell/klass.ts
++++ b/web/src/shell/klass.ts
+@@ -27,7 +27,8 @@
+ 
+ /** What a class's records are called: Course's courses, LearningProgram's programs, Credential's credentials. */
+ export const NOUN: Record<ClassSlug, [string, string]> = { course: ["course", "courses"], learningprogram: ["program", "programs"],
+-  credential: ["credential", "credentials"], competencyframework: ["framework", "frameworks"] };
++  credential: ["credential", "credentials"], competencyframework: ["framework", "frameworks"],
++  assessmentprofile: ["assessment", "assessments"] };
+ export const recordNoun = (cls: ClassSlug = apiClass()) => NOUN[cls];
+ 
+ /** `f()`'s API calls are for `cls` (their paths are built before the first await). */
+--- a/web/src/rules/logic.ts
++++ b/web/src/rules/logic.ts
+@@ -19,8 +19,8 @@
+ export function whereWord(locator: string | null): string {
+   if (!locator || locator === "locator-course-page") return "course pages";
+   if (locator === "locator-program-requirement") return "course lines on program pages";
+-  const own = /^locator-(learningprogram|credential|competencyframework)-page$/.exec(locator);  // a class's own record locator: its records' pages
+-  if (own) return own[1] === "credential" ? "credential pages" : own[1] === "competencyframework" ? "framework pages" : "program pages";
++  const own = /^locator-(learningprogram|credential|competencyframework|assessmentprofile)-page$/.exec(locator);  // a class's own record locator: its records' pages
++  if (own) return own[1] === "credential" ? "credential pages" : own[1] === "competencyframework" ? "framework pages" : own[1] === "assessmentprofile" ? "pages with exams" : "program pages";
+   return locator.replace(/^locator-/, "").replace(/-/g, " ");
+ }
+ 
+--- a/web/src/catalogs/CatalogPicker.tsx
++++ b/web/src/catalogs/CatalogPicker.tsx
+@@ -169,7 +169,8 @@
+ }
+ 
+ function RowAction({ card: c, load, onGenerate }: { card: CatalogCard; load: () => void; onGenerate: (c: CatalogCard) => void }) {
+-  if (c.status === "ready") return <a className="btn sm" href={href(c.short, "rules")}>Open →</a>;
++  if (c.status === "ready") return <a className="btn sm" href={href(c.short, "rules", null, undefined,
++    CLASS_SLUGS.find((k) => !(c.not_sources ?? []).includes(k)) ?? "course")}>Open →</a>;
+   if (c.status === "failed") return <button className="btn sm" onClick={() => api.dismissAdd(c.catalog).then(load)}>Dismiss</button>;
+   if (c.status === "not imported" && c.pages) {
+     return <button className="btn sm" onClick={() => onGenerate(c)}><Ico name="spark" />Generate rules</button>;
+--- a/web/src/pagepane/pages.ts
++++ b/web/src/pagepane/pages.ts
+@@ -1,7 +1,11 @@
++import { apiClass } from "../shell/klass";
+ export const LAYOUT_WIDTH = 1400; // desktop width the page is laid out at, then scaled to fit
+ 
+ export function renderUrl(catalog: string, stem: string, ruleset?: number | null): string {
+-  const q = ruleset != null ? `?ruleset=${ruleset}` : "";
++  // the class's own ruleset: a catalog with no Course rules (Microsoft Learn) has no Course v1
++  const cls = apiClass();
++  const params = [ruleset != null ? `ruleset=${ruleset}` : "", cls !== "course" ? `class=${cls}` : ""].filter(Boolean);
++  const q = params.length ? `?${params.join("&")}` : "";
+   return `/api/catalogs/${encodeURIComponent(catalog)}/pages/${encodeURIComponent(stem)}/render${q}`;
+ }
+ 
