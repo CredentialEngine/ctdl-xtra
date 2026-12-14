@@ -1,0 +1,713 @@
+[
+  {
+    "golden_record_id": "MO-100",
+    "fields": [
+      {
+        "ctdl_property": "ceterms:identifier",
+        "property": "External Identifier",
+        "value": "MO-100",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 5,
+          "char_end": 11
+        }
+      },
+      {
+        "ctdl_property": "ceterms:name",
+        "property": "Name",
+        "value": "Microsoft Word (Office 2019)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 13,
+          "char_end": 41
+        }
+      },
+      {
+        "ctdl_property": "ceterms:description",
+        "property": "Description",
+        "value": "This exam measures competency in the correct application of the principal features of Word by creating and editing documents for a variety of purposes and situations. The exam covers the ability to create and maintain professional-looking reports, multicolumn newsletters, résumés, and business correspondence.",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 330
+        }
+      },
+      {
+        "ctdl_property": "ceterms:subjectWebpage",
+        "property": "Subject Webpage",
+        "value": "https://learn.microsoft.com/en-us/credentials/certifications/exams/mo-100/",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/"
+      },
+      {
+        "ctdl_property": "ceterms:lifeCycleStatusType",
+        "property": "Life Cycle Status Type",
+        "value": "Active",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/"
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 32,
+          "char_end": 39
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English (Malaysia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 42,
+          "char_end": 60
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "German",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 63,
+          "char_end": 69
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Indonesian (Indonesia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 72,
+          "char_end": 94
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Korean",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 97,
+          "char_end": 103
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Spanish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 106,
+          "char_end": 113
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Dutch",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 116,
+          "char_end": 121
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Japanese",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 124,
+          "char_end": 132
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Russian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 135,
+          "char_end": 142
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "French",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 145,
+          "char_end": 151
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Italian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 154,
+          "char_end": 161
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Portuguese (Brazil)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 164,
+          "char_end": 183
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Polish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 186,
+          "char_end": 192
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Greek (Greece)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 195,
+          "char_end": 209
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Simplified)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 212,
+          "char_end": 232
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Traditional)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 235,
+          "char_end": 256
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Arabic (Saudi Arabia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 259,
+          "char_end": 280
+        }
+      }
+    ]
+  },
+  {
+    "golden_record_id": "MO-200",
+    "fields": [
+      {
+        "ctdl_property": "ceterms:identifier",
+        "property": "External Identifier",
+        "value": "MO-200",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 5,
+          "char_end": 11
+        }
+      },
+      {
+        "ctdl_property": "ceterms:name",
+        "property": "Name",
+        "value": "Microsoft Excel (Office 2019)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 13,
+          "char_end": 42
+        }
+      },
+      {
+        "ctdl_property": "ceterms:description",
+        "property": "Description",
+        "value": "This exam measures competency in the fundamentals of creating and managing worksheets and workbooks, creating cells and ranges, creating tables, applying formulas and functions, and creating charts and objects. The exam covers the ability to create and edit a workbook with multiple sheets and use a graphic element to represent data visually. Workbook examples include professional-looking budgets, financial statements, team performance charts, sales invoices, and data entry logs.",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 503
+        }
+      },
+      {
+        "ctdl_property": "ceterms:subjectWebpage",
+        "property": "Subject Webpage",
+        "value": "https://learn.microsoft.com/en-us/credentials/certifications/exams/mo-200/",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/"
+      },
+      {
+        "ctdl_property": "ceterms:lifeCycleStatusType",
+        "property": "Life Cycle Status Type",
+        "value": "Active",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/"
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 32,
+          "char_end": 39
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English (Malaysia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 42,
+          "char_end": 60
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Dutch",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 63,
+          "char_end": 68
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "French",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 71,
+          "char_end": 77
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "German",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 80,
+          "char_end": 86
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Indonesian (Indonesia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 89,
+          "char_end": 111
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Korean",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 114,
+          "char_end": 120
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Portuguese (Brazil)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 123,
+          "char_end": 142
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Spanish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 145,
+          "char_end": 152
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Italian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 155,
+          "char_end": 162
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Russian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 165,
+          "char_end": 172
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Japanese",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 175,
+          "char_end": 183
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Polish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 186,
+          "char_end": 192
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Greek (Greece)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 195,
+          "char_end": 209
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Simplified)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 212,
+          "char_end": 232
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Traditional)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 235,
+          "char_end": 256
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Arabic (Saudi Arabia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 259,
+          "char_end": 280
+        }
+      }
+    ]
+  },
+  {
+    "golden_record_id": "MO-300",
+    "fields": [
+      {
+        "ctdl_property": "ceterms:identifier",
+        "property": "External Identifier",
+        "value": "MO-300",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 5,
+          "char_end": 11
+        }
+      },
+      {
+        "ctdl_property": "ceterms:name",
+        "property": "Name",
+        "value": "Microsoft PowerPoint (Office 2019)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1) > a:nth-of-type(1)",
+          "char_start": 13,
+          "char_end": 47
+        }
+      },
+      {
+        "ctdl_property": "ceterms:description",
+        "property": "Description",
+        "value": "This exam measures competency to create, edit, and enhance presentations and slideshows, including the ability to create and manage presentations, insert and format shapes and slides, create slide content, apply transitions and animations, and manage multiple presentations. Presentation examples include professional-grade sales presentations, employee training, instructional materials, and kiosk slideshows.",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 0,
+          "char_end": 430
+        }
+      },
+      {
+        "ctdl_property": "ceterms:subjectWebpage",
+        "property": "Subject Webpage",
+        "value": "https://learn.microsoft.com/en-us/credentials/certifications/exams/mo-300/",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/"
+      },
+      {
+        "ctdl_property": "ceterms:lifeCycleStatusType",
+        "property": "Life Cycle Status Type",
+        "value": "Active",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/"
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 32,
+          "char_end": 39
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "English (Malaysia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 42,
+          "char_end": 60
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "German",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 63,
+          "char_end": 69
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Spanish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 72,
+          "char_end": 79
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Indonesian (Indonesia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 82,
+          "char_end": 104
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Korean",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 107,
+          "char_end": 113
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Dutch",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 116,
+          "char_end": 121
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Italian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 124,
+          "char_end": 131
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Russian",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 134,
+          "char_end": 141
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "French",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 144,
+          "char_end": 150
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Portuguese (Brazil)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 153,
+          "char_end": 172
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Polish",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 175,
+          "char_end": 181
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Greek (Greece)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 184,
+          "char_end": 198
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Simplified)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 201,
+          "char_end": 221
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Chinese (Traditional)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 224,
+          "char_end": 245
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Japanese",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 248,
+          "char_end": 256
+        }
+      },
+      {
+        "ctdl_property": "ceterms:inLanguage",
+        "property": "Language",
+        "value": "Arabic (Saudi Arabia)",
+        "source_url": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+        "location": {
+          "css_path": "article:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1)",
+          "char_start": 259,
+          "char_end": 280
+        }
+      }
+    ]
+  }
+]

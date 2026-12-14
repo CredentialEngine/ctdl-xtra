@@ -1,0 +1,361 @@
+[
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-agentic-ai-business-solutio-675cb34349.html",
+  "page_kind": "certification",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/agentic-ai-business-solutions-architect/",
+  "h1": "Microsoft Certified: Agentic AI Business Solutions Architect Expert",
+  "cards": [
+   {
+    "uid": "exam.ab-100",
+    "type": "certification",
+    "title": "Exam AB-100: Agentic AI Business Solutions Architect",
+    "languages": "Languages: English Arabic (Saudi Arabia) Japanese Chinese (Simplified) Chinese (Traditional) Korean German French Indonesian (Indonesia) Italian Portuguese (Brazil) Russian Spanish",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: implement information protection; implement data loss prevention and retention; manage risks, alerts, and activities."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-azure-solutions-architect-518709876d.html",
+  "page_kind": "certification",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/",
+  "h1": "Microsoft Certified: Azure Solutions Architect Expert",
+  "cards": [
+   {
+    "uid": "exam.az-305",
+    "type": "certification",
+    "title": "Exam AZ-305: Designing Microsoft Azure Infrastructure Solutions",
+    "languages": "Languages: English Japanese Chinese (Simplified) Korean German French Spanish Portuguese (Brazil) Chinese (Traditional) Italian",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: design identity, governance, and monitoring solutions; design data storage solutions; design business continuity solutions; and design infrastructure solutions."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-devops-engineer-dbe5f93a46.html",
+  "page_kind": "certification",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/devops-engineer/",
+  "h1": "Microsoft Certified: DevOps Engineer Expert",
+  "cards": [
+   {
+    "uid": "exam.az-400",
+    "type": "certification",
+    "title": "Exam AZ-400: Designing and Implementing Microsoft DevOps Solutions",
+    "languages": "Languages: English Japanese Chinese (Simplified) Korean German French Spanish Portuguese (Brazil) Chinese (Traditional) Italian",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: design and implement processes and communications; design and implement a source control strategy; design and implement build and release pipelines; develop a security and compliance plan; and implement an instrumentation strategy."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-77-726-603bdc635f.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/77-726/",
+  "h1": "Exam 77-726: Microsoft Word Expert (Office 2016)",
+  "cards": [
+   {
+    "uid": "exam.77-726",
+    "type": "certification",
+    "title": "Exam 77-726: Microsoft Word Expert (Office 2016)",
+    "languages": "Languages: English, Chinese (Simplified), Chinese (Traditional), German, Spanish, French, Japanese, Korean, Dutch",
+    "retirement": "Retirement date: none",
+    "description": "Expert-level candidates for the Word 2016 exam proficiently use the advanced features of Word 2016 for document and content management and for advanced formatting."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-77-728-c39dafb768.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/77-728/",
+  "h1": "Exam 77-728: Microsoft Excel Expert (Office 2016)",
+  "cards": [
+   {
+    "uid": "exam.77-728",
+    "type": "certification",
+    "title": "Exam 77-728: Microsoft Excel Expert (Office 2016)",
+    "languages": "Languages: English, Chinese (Simplified), Chinese (Traditional), German, Spanish, French, Japanese, Korean, Dutch",
+    "retirement": "Retirement date: none",
+    "description": "Expert-level candidates for the Excel 2016 exam have an advanced understanding of the Excel environment and have the ability to guide others to the proper use of the program’s features."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-77-729-fceb06c7f8.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/77-729/",
+  "h1": "Exam 77-729: Microsoft PowerPoint (Office 2016)",
+  "cards": [
+   {
+    "uid": "exam.77-729",
+    "type": "certification",
+    "title": "Exam 77-729: Microsoft PowerPoint (Office 2016)",
+    "languages": "Languages: English, Arabic (Saudi Arabia), Bulgarian (Bulgaria), Chinese (Simplified), Chinese (Traditional), German, Spanish, French, Italian, Japanese, Korean, Dutch, Polish, Portuguese (Brazil), Romanian, Russian, Thai, Turkish",
+    "retirement": "Retirement date: none",
+    "description": "Successful candidates will have a fundamental understanding of the PowerPoint environment and demonstrate the correct application of PowerPoint 2016. Candidates create, edit, and enhance presentations and slide shows. Presentation examples include professional-grade sales presentations, employee training, instructional materials, and kiosk slide shows."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-ab-100-6801a6e6cf.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/ab-100/",
+  "h1": "Exam AB-100: Agentic AI Business Solutions Architect",
+  "cards": [
+   {
+    "uid": "exam.ab-100",
+    "type": "certification",
+    "title": "Exam AB-100: Agentic AI Business Solutions Architect",
+    "languages": "Languages: English, Arabic (Saudi Arabia), Japanese, Chinese (Simplified), Chinese (Traditional), Korean, German, French, Indonesian (Indonesia), Italian, Portuguese (Brazil), Russian, Spanish",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: implement information protection; implement data loss prevention and retention; manage risks, alerts, and activities."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-ai-500-33d554ed25.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/ai-500/",
+  "h1": "Exam AI-500: Designing and Implementing Multi-Agent AI Solutions",
+  "cards": [
+   {
+    "uid": "exam.ai-500",
+    "type": "certification",
+    "title": "Exam AI-500: Designing and Implementing Multi-Agent AI Solutions",
+    "languages": "Languages: English",
+    "retirement": "Retirement date: none",
+    "description": "As a candidate for this exam, you’re an expert-level practitioner who has subject matter expertise in designing, building, and optimizing scalable, production‑ready, multi-agent AI systems and workflows. You manage the development from design to production."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-ai-901-7df8de3151.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/ai-901/",
+  "h1": "Exam AI-901: Microsoft Azure AI Fundamentals",
+  "cards": [
+   {
+    "uid": "exam.ai-901",
+    "type": "certification",
+    "title": "Exam AI-901: Microsoft Azure AI Fundamentals",
+    "languages": "Languages: English, Arabic (Saudi Arabia), Chinese (Simplified), Chinese (Traditional), French, German, Indonesian (Indonesia), Italian, Japanese, Korean, Portuguese (Brazil), Russian, Spanish",
+    "retirement": "Retirement date: none",
+    "description": "Prove that you can describe the following: Artificial Intelligence workloads and considerations; fundamental principles of machine learning on Azure; features of computer vision workloads on Azure; features of Natural Language Processing (NLP) workloads on Azure; and features of generative AI workloads on Azure."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-az-305-1749a08ed2.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-305/",
+  "h1": "Exam AZ-305: Designing Microsoft Azure Infrastructure Solutions",
+  "cards": [
+   {
+    "uid": "exam.az-305",
+    "type": "certification",
+    "title": "Exam AZ-305: Designing Microsoft Azure Infrastructure Solutions",
+    "languages": "Languages: English, Japanese, Chinese (Simplified), Korean, German, French, Spanish, Portuguese (Brazil), Chinese (Traditional), Italian",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: design identity, governance, and monitoring solutions; design data storage solutions; design business continuity solutions; and design infrastructure solutions."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-az-400-7c0ae65697.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-400/",
+  "h1": "Exam AZ-400: Designing and Implementing Microsoft DevOps Solutions",
+  "cards": [
+   {
+    "uid": "exam.az-400",
+    "type": "certification",
+    "title": "Exam AZ-400: Designing and Implementing Microsoft DevOps Solutions",
+    "languages": "Languages: English, Japanese, Chinese (Simplified), Korean, German, French, Spanish, Portuguese (Brazil), Chinese (Traditional), Italian",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: design and implement processes and communications; design and implement a source control strategy; design and implement build and release pipelines; develop a security and compliance plan; and implement an instrumentation strategy."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-az-802-948cd05835.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/az-802/",
+  "h1": "Exam AZ-802: Administering Windows Server",
+  "cards": [
+   {
+    "uid": "exam.az-802",
+    "type": "certification",
+    "title": "Exam AZ-802: Administering Windows Server",
+    "languages": "Languages: English",
+    "retirement": "Retirement date: none",
+    "description": "This certification validates your ability to deploy, implement, manage, and troubleshoot Windows Server workloads across on-premises, cloud, and hybrid environments, with expertise in identity, security, networking, storage, monitoring, and modern administration technologies."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-mb-240-22217c5142.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/mb-240/",
+  "h1": "Exam MB-240: Microsoft Dynamics 365 Field Service Functional Consultant",
+  "cards": [
+   {
+    "uid": "exam.mb-240",
+    "type": "certification",
+    "title": "Exam MB-240: Microsoft Dynamics 365 Field Service Functional Consultant",
+    "languages": "Languages: English, Japanese, German, French, Spanish, Portuguese (Brazil), Italian, Chinese (Simplified)",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: configure field service applications; manage work orders and customer assets; schedule and dispatch work orders; manage the Field Service mobile app; manage inventory and purchasing by using the built-in inventory management system; and implement Microsoft Power Platform."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-mb-300-091cef21fd.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/mb-300/",
+  "h1": "Exam MB-300: Microsoft Dynamics 365: Core Finance and Operations",
+  "cards": [
+   {
+    "uid": "exam.mb-300",
+    "type": "certification",
+    "title": "Exam MB-300: Microsoft Dynamics 365: Core Finance and Operations",
+    "languages": "Languages: English, Japanese",
+    "retirement": "Retirement date: 02/29/2024 **",
+    "description": "This exam measures your ability to accomplish the following technical tasks: describe finance and operations apps, and extend apps by using Microsoft Power Platform technologies; configure administrative features and workflows; manage Finance and Operation data; and validate and support the solution."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-mo-110-45289e6298.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/mo-110/",
+  "h1": "Exam MO-110: Microsoft Word (Microsoft 365 Apps)",
+  "cards": [
+   {
+    "uid": "exam.mo-110",
+    "type": "certification",
+    "title": "Exam MO-110: Microsoft Word (Microsoft 365 Apps)",
+    "languages": "Languages: English, Japanese",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to complete the following tasks: manage documents; insert and format text, paragraphs, and sections; manage tables and lists; create and manage references; insert and format graphic elements; and manage document collaboration."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-mo-211-683ac33808.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/mo-211/",
+  "h1": "Exam MO-211: Microsoft Excel Expert (Microsoft 365 Apps)",
+  "cards": [
+   {
+    "uid": "exam.mo-211",
+    "type": "certification",
+    "title": "Exam MO-211: Microsoft Excel Expert (Microsoft 365 Apps)",
+    "languages": "Languages: English",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to complete the following tasks: manage workbook options and settings; manage and format data; create advanced formulas and macros; and manage advanced charts and tables."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-exams-sc-100-ce2e587ade.html",
+  "page_kind": "examination",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/exams/sc-100/",
+  "h1": "Exam SC-100: Microsoft Cybersecurity Architect",
+  "cards": [
+   {
+    "uid": "exam.sc-100",
+    "type": "certification",
+    "title": "Exam SC-100: Microsoft Cybersecurity Architect",
+    "languages": "Languages: English, Japanese, Chinese (Simplified), Korean, German, French, Spanish, Portuguese (Brazil), Chinese (Traditional), Italian",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures your ability to accomplish the following technical tasks: design solutions that align with security best practices and priorities; design security operations, identity, and compliance capabilities; design security solutions for infrastructure; and design security solutions for applications and data."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-microsoft-office-specialist-4bec593622.html",
+  "page_kind": "certification",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-associate-2019/",
+  "h1": "Microsoft Office Specialist: Associate (Office 2019)",
+  "cards": [
+   {
+    "uid": "exam.mo-100",
+    "type": "certification",
+    "title": "Exam MO-100: Microsoft Word (Office 2019)",
+    "languages": "Languages: English English (Malaysia) German Indonesian (Indonesia) Korean Spanish Dutch Japanese Russian French Italian Portuguese (Brazil) Polish Greek (Greece) Chinese (Simplified) Chinese (Traditional) Arabic (Saudi Arabia)",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures competency in the correct application of the principal features of Word by creating and editing documents for a variety of purposes and situations. The exam covers the ability to create and maintain professional-looking reports, multicolumn newsletters, résumés, and business correspondence."
+   },
+   {
+    "uid": "exam.mo-200",
+    "type": "certification",
+    "title": "Exam MO-200: Microsoft Excel (Office 2019)",
+    "languages": "Languages: English English (Malaysia) Dutch French German Indonesian (Indonesia) Korean Portuguese (Brazil) Spanish Italian Russian Japanese Polish Greek (Greece) Chinese (Simplified) Chinese (Traditional) Arabic (Saudi Arabia)",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures competency in the fundamentals of creating and managing worksheets and workbooks, creating cells and ranges, creating tables, applying formulas and functions, and creating charts and objects. The exam covers the ability to create and edit a workbook with multiple sheets and use a graphic element to represent data visually. Workbook examples include professional-looking budgets, financial statements, team performance charts, sales invoices, and data entry logs."
+   },
+   {
+    "uid": "exam.mo-300",
+    "type": "certification",
+    "title": "Exam MO-300: Microsoft PowerPoint (Office 2019)",
+    "languages": "Languages: English English (Malaysia) German Spanish Indonesian (Indonesia) Korean Dutch Italian Russian French Portuguese (Brazil) Polish Greek (Greece) Chinese (Simplified) Chinese (Traditional) Japanese Arabic (Saudi Arabia)",
+    "retirement": "Retirement date: none",
+    "description": "This exam measures competency to create, edit, and enhance presentations and slideshows, including the ability to create and manage presentations, insert and format shapes and slides, create slide content, apply transitions and animations, and manage multiple presentations. Presentation examples include professional-grade sales presentations, employee training, instructional materials, and kiosk slideshows."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-microsoft-office-specialist-fdf05d12ca.html",
+  "page_kind": "certification",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/microsoft-office-specialist-master-certification-2016/",
+  "h1": "Microsoft Office Specialist: 2016 Master",
+  "cards": [
+   {
+    "uid": "exam.77-726",
+    "type": "certification",
+    "title": "Exam 77-726: Microsoft Word Expert (Office 2016)",
+    "languages": "Languages: English Chinese (Simplified) Chinese (Traditional) German Spanish French Japanese Korean Dutch",
+    "retirement": "Retirement date: none",
+    "description": "Expert-level candidates for the Word 2016 exam proficiently use the advanced features of Word 2016 for document and content management and for advanced formatting."
+   },
+   {
+    "uid": "exam.77-728",
+    "type": "certification",
+    "title": "Exam 77-728: Microsoft Excel Expert (Office 2016)",
+    "languages": "Languages: English Chinese (Simplified) Chinese (Traditional) German Spanish French Japanese Korean Dutch",
+    "retirement": "Retirement date: none",
+    "description": "Expert-level candidates for the Excel 2016 exam have an advanced understanding of the Excel environment and have the ability to guide others to the proper use of the program’s features."
+   },
+   {
+    "uid": "exam.77-729",
+    "type": "certification",
+    "title": "Exam 77-729: Microsoft PowerPoint (Office 2016)",
+    "languages": "Languages: English Arabic (Saudi Arabia) Bulgarian (Bulgaria) Chinese (Simplified) Chinese (Traditional) German Spanish French Italian Japanese Korean Dutch Polish Portuguese (Brazil) Romanian Russian Thai Turkish",
+    "retirement": "Retirement date: none",
+    "description": "Successful candidates will have a fundamental understanding of the PowerPoint environment and demonstrate the correct application of PowerPoint 2016. Candidates create, edit, and enhance presentations and slide shows. Presentation examples include professional-grade sales presentations, employee training, instructional materials, and kiosk slide shows."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-certifications-multi-agent-ai-solutions-ex-3102c1e2ba.html",
+  "page_kind": "certification",
+  "canonical": "https://learn.microsoft.com/en-us/credentials/certifications/multi-agent-ai-solutions-expert/",
+  "h1": "Microsoft Certified: Multi-Agent AI Solutions Expert",
+  "cards": [
+   {
+    "uid": "exam.ai-500",
+    "type": "certification",
+    "title": "Exam AI-500: Designing and Implementing Multi-Agent AI Solutions",
+    "languages": "Languages: English",
+    "retirement": "Retirement date: none",
+    "description": "As a candidate for this exam, you’re an expert-level practitioner who has subject matter expertise in designing, building, and optimizing scalable, production‑ready, multi-agent AI systems and workflows. You manage the development from design to production."
+   }
+  ]
+ },
+ {
+  "file": "learn-microsoft-com-en-us-credentials-eceeff55f6.html",
+  "page_kind": null,
+  "canonical": "https://learn.microsoft.com/en-us/credentials/",
+  "h1": "Microsoft Credentials",
+  "cards": []
+ }
+]

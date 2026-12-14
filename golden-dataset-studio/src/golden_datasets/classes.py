@@ -91,6 +91,22 @@ COMPETENCY_SCOPE = (
 )
 
 
+#: Assessment Profile (docs/qrspi/assessment-profiles): CTDL's required properties of the sheet's seven
+#: (src/Profiles/ceterms_AssessmentProfile.json), with the record key first.
+ASSESSMENT_PROFILE_REQUIRED = ("ceterms:identifier", "ceterms:name", "ceterms:description", "ceterms:subjectWebpage",
+                               "ceterms:lifeCycleStatusType", "ceterms:inLanguage")
+
+ASSESSMENT_PROFILE_SCOPE = (
+    "An assessment profile is **one exam** a learner takes to earn a credential: in CTDL, the credential requires it "
+    "(`ceterms:targetAssessment`). The credential itself (a certification, a badge) is not an assessment profile.",
+    "One record is one exam, keyed by the exam code the page prints ('AZ-305', '77-726'). An exam printed on several "
+    "pages is one record, on its own page when the catalog has one.",
+    "Not assessment profiles: practice assessments, renewal assessments, training modules, learning paths, study "
+    "guides, and a page that only lists credentials.",
+    "Each class extracts on its own. Never name a rule after another class.",
+)
+
+
 CLASSES: dict[str, CtdlClass] = {c.slug: c for c in (
     CtdlClass("course", "Course", "course-", "Course Properties", "Course", "ceterms:Course", "course"),
     CtdlClass("learningprogram", "LearningProgram", "learningprogram-", "Learning Program Properties",
@@ -100,6 +116,9 @@ CLASSES: dict[str, CtdlClass] = {c.slug: c for c in (
     CtdlClass("competencyframework", "CompetencyFramework", "competencyframework-", "Competency Framework",
               "CompetencyFramework", "ceasn:CompetencyFramework", "competencyframework", COMPETENCY_FRAMEWORK_REQUIRED,
               learning_type=False, scope=COMPETENCY_SCOPE),
+    CtdlClass("assessmentprofile", "AssessmentProfile", "assessmentprofile-", "Assessment Profile",
+              "AssessmentProfile", "ceterms:AssessmentProfile", "assessment", ASSESSMENT_PROFILE_REQUIRED,
+              learning_type=False, scope=ASSESSMENT_PROFILE_SCOPE),
 )}
 SLUGS = tuple(CLASSES)
 

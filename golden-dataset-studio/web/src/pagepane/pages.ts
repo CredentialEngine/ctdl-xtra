@@ -1,7 +1,11 @@
+import { apiClass } from "../shell/klass";
 export const LAYOUT_WIDTH = 1400; // desktop width the page is laid out at, then scaled to fit
 
 export function renderUrl(catalog: string, stem: string, ruleset?: number | null): string {
-  const q = ruleset != null ? `?ruleset=${ruleset}` : "";
+  // the class's own ruleset: a catalog with no Course rules (Microsoft Learn) has no Course v1
+  const cls = apiClass();
+  const params = [ruleset != null ? `ruleset=${ruleset}` : "", cls !== "course" ? `class=${cls}` : ""].filter(Boolean);
+  const q = params.length ? `?${params.join("&")}` : "";
   return `/api/catalogs/${encodeURIComponent(catalog)}/pages/${encodeURIComponent(stem)}/render${q}`;
 }
 
