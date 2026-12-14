@@ -32,6 +32,7 @@ from xtra.catalog.extract import (
     CLASSES,
     PROPERTY_PATH_RE,
     RegistryError,
+    choose_classes,
     choose_extractor,
     extractors,
 )
@@ -40,7 +41,9 @@ from xtra.cli import cli
 FOLDER = "catalog-example-edu"
 RUN = "2026-09-17T14:20:01Z"
 NAME = "ceterms:name"
+DESCRIPTION = "ceterms:description"
 COURSE = "ceterms:Course"
+LEARNING_PROGRAM = "ceterms:LearningProgram"
 
 # --- the registry ------------------------------------------------------------
 
@@ -255,6 +258,55 @@ def test_an_unknown_property_names_what_there_is(
         choose_extractor(extractors(), prop)
 
 
+def _terms(extractor) -> list[str]:
+    return [c.term for c in extractor.classes]
+
+
+def test_without_a_class_every_class_the_property_declares_is_read() -> None:
+    extractor = choose_extractor(extractors(), DESCRIPTION)
+    assert _terms(choose_classes(extractor, ())) == [COURSE, LEARNING_PROGRAM]
+
+
+@pytest.mark.parametrize("term", [COURSE, LEARNING_PROGRAM])
+def test_a_class_narrows_the_run_to_it(term: str) -> None:
+    extractor = choose_extractor(extractors(), DESCRIPTION)
+    chosen = choose_classes(extractor, (term,))
+    assert _terms(chosen) == [term]
+    assert chosen.prop == DESCRIPTION
+    assert chosen.read is extractor.read
+
+
+def test_classes_are_read_in_the_order_the_property_declares_them() -> None:
+    extractor = choose_extractor(extractors(), DESCRIPTION)
+    chosen = choose_classes(extractor, (LEARNING_PROGRAM, COURSE, COURSE))
+    assert _terms(chosen) == [COURSE, LEARNING_PROGRAM]
+
+
+@pytest.mark.parametrize(
+    ("prop", "term", "message"),
+    [
+        (
+            NAME,
+            LEARNING_PROGRAM,
+            "ceterms:name is not read from ceterms:LearningProgram. "
+            "Classes: ceterms:Course",
+        ),
+        (
+            DESCRIPTION,
+            "ceterms:Nope",
+            "ceterms:description is not read from ceterms:Nope. "
+            "Classes: ceterms:Course, ceterms:LearningProgram",
+        ),
+    ],
+)
+def test_a_class_the_property_is_not_read_from_names_what_there_is(
+    prop: str, term: str, message: str
+) -> None:
+    extractor = choose_extractor(extractors(), prop)
+    with pytest.raises(click.UsageError, match=re.escape(message)):
+        choose_classes(extractor, (term,))
+
+
 def test_help_lists_the_extractors_with_their_class() -> None:
     result = CliRunner().invoke(cli, ["catalog", "extract", "--help"])
     assert result.exit_code == 0
@@ -416,6 +468,48 @@ def test_stdout_is_one_json_summary(discovered: Path) -> None:
     ]
     assert "report_key" not in summary
     assert "files_cleared" not in summary
+
+
+@pytest.mark.parametrize(
+    ("term", "other"), [(COURSE, LEARNING_PROGRAM), (LEARNING_PROGRAM, COURSE)]
+)
+def test_the_class_option_extracts_only_that_class(
+    discovered: Path, term: str, other: str
+) -> None:
+    result = _invoke(discovered, "extract", DESCRIPTION, "--class", term)
+    assert result.exit_code == 0, result.output
+    summary = json.loads(result.stdout)
+    (run_id,) = _run_ids(discovered)
+    assert summary["class"] == [term]
+    assert summary["summary_keys"] == [
+        extraction_summary_key(FOLDER, RUN, run_id, term, DESCRIPTION)
+    ]
+    store = open_store(str(discovered))
+    assert store.exists(
+        extraction_summary_key(FOLDER, RUN, run_id, term, DESCRIPTION)
+    )
+    assert not store.exists(
+        extraction_summary_key(FOLDER, RUN, run_id, other, DESCRIPTION)
+    )
+
+
+def test_without_the_class_option_every_class_is_extracted(
+    discovered: Path,
+) -> None:
+    summary = json.loads(_invoke(discovered, "extract", DESCRIPTION).stdout)
+    assert summary["class"] == [COURSE, LEARNING_PROGRAM]
+    assert len(summary["summary_keys"]) == 2
+
+
+def test_a_class_the_property_is_not_read_from_is_a_usage_error(
+    discovered: Path,
+) -> None:
+    result = _invoke(discovered, "extract", NAME, "--class", LEARNING_PROGRAM)
+    assert result.exit_code == 2
+    assert "ceterms:name is not read from ceterms:LearningProgram" in (
+        result.output
+    )
+    assert _run_ids(discovered) == []
 
 
 def test_the_report_counts_by_strategy_class_and_platform(
