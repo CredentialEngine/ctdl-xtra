@@ -997,6 +997,8 @@ when one of these holds:
 - its breadcrumbs say "program";
 - its address has "program" in it;
 - a heading, label or tab opens "Program Requirements" or "Program Summary";
+- it has a course list: a table with at least three rows that open on a
+  course code;
 - its name names a minor, an emphasis, or general education, or its first
   paragraph opens on general education;
 - a sentence in its first three paragraphs opens "This program", "In this
@@ -1011,9 +1013,10 @@ is mostly links to program pages. A program page is one resource, its main
 content. Its resource id is its external identifier (issue #368): the
 program code the page prints ("Major Code: 3075"), else `program-` and its
 name normalized, `program-anthropology-b.a.`. The name is the longest
-heading the page's `<title>` repeats. `ceterms:description` is read from
-courses and programs, and a program's description goes under
-`ceterms_LearningProgram/ceterms_description/`.
+heading the page's `<title>` repeats. `ceterms:description`, `ceterms:name`,
+`ceterms:identifier` and the four `ceterms:creditValue` parts are read from
+courses and programs, and a program's values save under
+`ceterms_LearningProgram/<property>/`:
 
 Platform knowledge, which element holds a course or its title, is keyed by
 discovery's fingerprint and holds vendor markup only. No catalog id, host

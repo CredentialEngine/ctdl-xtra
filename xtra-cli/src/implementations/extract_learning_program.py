@@ -10,8 +10,8 @@ that names its award is labelled Credential, one that doesn't is labelled
 LearningOpportunity, and some program pages carry neither. So the class
 reads every page discovery profiled and tells programs apart by what the
 page says about itself: its breadcrumbs, its address, a program section,
-a minor, an emphasis, general education, or a sentence that opens on the
-program. A page that lists or houses programs (a department, a college,
+a course list, a minor, an emphasis, general education, or a sentence that
+opens on the program. A page that lists or houses programs (a department, a college,
 an index of programs) is not one.
 
 A program's resource id is its external identifier (issue #368): the
@@ -26,7 +26,11 @@ from urllib.parse import urlsplit
 from bs4 import Tag
 
 from implementations.discover_dom import find_main
-from implementations.discover_rules import LABEL_COURSE, collapse
+from implementations.discover_rules import (
+    COURSE_CODE_RE,
+    LABEL_COURSE,
+    collapse,
+)
 from implementations.extract_run import (
     CtdlClass,
     Occurrence,
@@ -52,6 +56,10 @@ SECTION_TAGS = (
     "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "dt", "legend",
     "button", "a",
 )  # fmt: skip
+
+# A course list: a table with at least this many rows that open on a
+# course code, the courses a program requires.
+COURSE_LIST_ROWS = 3
 
 # What the program's name says it is.
 MINOR_RE = re.compile(r"\bminor\b", re.IGNORECASE)
@@ -130,7 +138,16 @@ def _text(tag: Tag) -> str:
 
 
 def program_name(page: Page) -> str | None:
-    """The program's name: the heading the page's <title> repeats.
+    """The program's name, as the page prints it. None without one."""
+    tag = program_name_element(page)
+    if tag is None:
+        return None
+    return _text(tag) or None
+
+
+def program_name_element(page: Page) -> Tag | None:
+    """The heading that prints the program's name: the one the page's
+    <title> repeats.
 
     The content's headings and the page's h1s are the candidates, apart
     from one that names the catalog. Of those the <title> contains, the
@@ -140,21 +157,17 @@ def program_name(page: Page) -> str | None:
     """
     soup = page.soup
     title = _text(soup.title).lower() if soup.title else ""
-    headings = [_text(h) for h in _root(page).find_all(NAME_TAGS)]
-    h1s = [_text(h) for h in soup.find_all("h1")]
-    named = [
-        text
-        for text in h1s + headings
-        if text
-        and not CATALOG_HEADING_RE.search(text)
-        and text.lower() in title
-    ]
+    headings = [h for h in _root(page).find_all(NAME_TAGS) if _may_name(h)]
+    h1s = [h for h in soup.find_all("h1") if _may_name(h)]
+    named = [h for h in h1s + headings if _text(h).lower() in title]
     if named:
-        return max(named, key=len)
-    return next(
-        (t for t in headings + h1s if t and not CATALOG_HEADING_RE.search(t)),
-        None,
-    )
+        return max(named, key=lambda h: len(_text(h)))
+    return next(iter(headings + h1s), None)
+
+
+def _may_name(heading: Tag) -> bool:
+    text = _text(heading)
+    return bool(text) and not CATALOG_HEADING_RE.search(text)
 
 
 def generated_id(name: str) -> str:
@@ -163,12 +176,20 @@ def generated_id(name: str) -> str:
     return f"program-{'-'.join(slug.split())}"[:ID_LENGTH].rstrip("-")
 
 
+def program_code(page: Page) -> str | None:
+    """The program code the page prints, or None."""
+    match = PROGRAM_CODE_RE.search(_text(_root(page)))
+    if match is None:
+        return None
+    return match.group("code") or match.group("letters")
+
+
 def program_identifier(page: Page) -> str | None:
     """The program's external identifier: the program code the page
     prints, else its generated id. None with neither."""
-    match = PROGRAM_CODE_RE.search(_text(_root(page)))
-    if match is not None:
-        return match.group("code") or match.group("letters")
+    code = program_code(page)
+    if code is not None:
+        return code
     name = program_name(page)
     return generated_id(name) if name else None
 
@@ -198,6 +219,7 @@ def is_program(page: Page) -> bool:
         return False
     return (
         section
+        or _has_course_list(root)
         or _breadcrumbs_say_program(page)
         or bool(ADDRESS_PROGRAM_RE.search(page.url))
         or bool(MINOR_RE.search(name))
@@ -212,6 +234,18 @@ def _has_program_section(root: Tag) -> bool:
         PROGRAM_SECTION_RE.match(_text(tag))
         for tag in root.find_all(SECTION_TAGS)
     )
+
+
+def _has_course_list(root: Tag) -> bool:
+    for table in root.find_all("table"):
+        rows = [
+            row
+            for row in table.find_all("tr")
+            if COURSE_CODE_RE.match(_text(row))
+        ]
+        if len(rows) >= COURSE_LIST_ROWS:
+            return True
+    return False
 
 
 def _breadcrumbs_say_program(page: Page) -> bool:

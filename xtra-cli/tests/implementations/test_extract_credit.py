@@ -1,4 +1,5 @@
-"""A course's credits, against pages from real catalogs.
+"""A course's or a learning program's credits, against pages from real
+catalogs.
 
 The fixtures are trimmed crawl pages. The inline pages below keep only the
 markup and text that matter, copied from the page named above each.
@@ -7,7 +8,7 @@ markup and text that matter, copied from the page named above each.
 from __future__ import annotations
 
 import pytest
-from extract_doubles import fixture_page
+from extract_doubles import fixture_page, program_page
 
 from implementations.discover_dom import parse
 from implementations.extract_course import course_code, course_occurrences
@@ -18,11 +19,17 @@ from implementations.extract_credit import (
     STRATEGY_AMOUNT_UNIT,
     STRATEGY_LABEL,
     STRATEGY_PLATFORM_SPOT,
+    STRATEGY_REQUIRED_TOTAL,
+    STRATEGY_REQUIRES_STATEMENT,
     STRATEGY_TITLE_TAIL,
+    STRATEGY_TOTAL_LINE,
+    STRATEGY_TOTAL_STATEMENT,
     course_credits,
     credit_number,
+    learning_program_credits,
     read_part,
 )
+from implementations.extract_learning_program import program_occurrences
 from implementations.extract_run import REASON_NO_CANDIDATE, Page
 
 
@@ -254,3 +261,145 @@ def test_each_part_says_why_it_is_empty() -> None:
         "<main><h1>BAS 4253 Something</h1><p>No numbers.</p></main>"
     )
     assert read_part(occurrence, page, "value").reason == REASON_NO_CANDIDATE
+
+
+# --- a learning program's credits ------------------------------------------
+
+
+def one_learning_program(body: str):
+    page = Page(
+        stem="s",
+        url="https://catalog.example.edu/programs/history",
+        soup=parse(f"<html><body><main>{body}</main></body></html>"),
+        platform="",
+        profile={},
+    )
+    [occurrence] = program_occurrences(page)
+    return learning_program_credits(occurrence, page), occurrence, page
+
+
+def _parts(reading) -> tuple:
+    return (reading.value, reading.min, reading.max, reading.unit)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected", "strategy"),
+    [
+        # "120 minimum total hours" in the requirements' prose.
+        (
+            "acalog-requirements-only",
+            (120, None, None, "hours"),
+            STRATEGY_TOTAL_STATEMENT,
+        ),
+        # The requirements table's last row, "Total Hours 122".
+        (
+            "courseleaf-major-code",
+            (122, None, None, "Hours"),
+            STRATEGY_TOTAL_LINE,
+        ),
+        # "Total : 30.0" under a table whose column heading is "UNITS".
+        (
+            "curriqunet-program-summary",
+            (30, None, None, "UNITS"),
+            STRATEGY_TOTAL_LINE,
+        ),
+        # The heading's "(Total 18)", counted in the terms' "Credits".
+        (
+            "elumen-program-introtext",
+            (18, None, None, "Credits"),
+            STRATEGY_TOTAL_STATEMENT,
+        ),
+        # "This degree program requires a minimum of 32 credit hours".
+        (
+            "courseleaf-program-tab",
+            (32, None, None, "credit hours"),
+            STRATEGY_REQUIRES_STATEMENT,
+        ),
+    ],
+)
+def test_real_learning_program_totals(name, expected, strategy) -> None:
+    page = program_page(name)
+    [occurrence] = program_occurrences(page)
+    reading = learning_program_credits(occurrence, page)
+    assert _parts(reading) == expected
+    assert reading.strategy == strategy
+
+
+def test_a_learning_program_page_without_a_total_has_none() -> None:
+    page = program_page("acalog-program-overview")
+    [occurrence] = program_occurrences(page)
+    assert learning_program_credits(occurrence, page) is None
+
+
+def test_a_range_total_is_the_minimum_and_the_maximum() -> None:
+    reading, _, _ = one_learning_program(
+        "<table><tr><td>Total Credit Hours</td><td>32-36</td></tr></table>"
+    )
+    assert _parts(reading) == (None, 32, 36, "Credit Hours")
+
+
+def test_what_the_whole_learning_program_requires_outranks_any_total() -> None:
+    reading, _, _ = one_learning_program(
+        "<p>A minimum of 120 credit hours are required for this major.</p>"
+        "<table><tr><td>Total Credit Hours</td><td>121</td></tr></table>"
+    )
+    assert _parts(reading) == (120, None, None, "credit hours")
+    assert reading.strategy == STRATEGY_REQUIRED_TOTAL
+
+
+def test_the_largest_total_is_the_whole_learning_programs() -> None:
+    # A part's total is printed too: the major's courses, a term's plan.
+    reading, _, _ = one_learning_program(
+        "<p>Students must complete 73 credit hours in music.</p>"
+        "<table><tr><td>Total Credit Hours</td><td>18</td></tr></table>"
+        "<table><tr><td>Total Credit Hours</td><td>121</td></tr></table>"
+    )
+    assert reading.value == 121
+
+
+def test_hours_of_a_part_are_not_a_total() -> None:
+    reading, _, _ = one_learning_program(
+        "<p>The concentration requires 9 hours of art history.</p>"
+    )
+    assert reading is None
+
+
+def test_hours_of_coursework_are_the_whole() -> None:
+    reading, _, _ = one_learning_program(
+        "<p>The certificate consists of 17-20 hours of coursework.</p>"
+    )
+    assert _parts(reading) == (None, 17, 20, "hours")
+
+
+def test_a_number_and_total_in_neighbouring_cells_are_not_a_statement() -> None:
+    reading, _, _ = one_learning_program(
+        "<table><tr><td>HIST 101</td><td>3</td></tr>"
+        "<tr><td>Total Credit Hours</td><td>9</td></tr></table>"
+    )
+    assert reading.value == 9
+    assert reading.strategy == STRATEGY_TOTAL_LINE
+
+
+def test_clock_hours_are_not_a_credit_total() -> None:
+    reading, _, _ = one_learning_program(
+        "<div>HOURS</div><div>Total : 1020.0</div>"
+    )
+    assert reading is None
+
+
+def test_a_semester_total_is_not_a_total_line() -> None:
+    reading, _, _ = one_learning_program(
+        "<table><tr><td>Semester Total</td><td>15</td></tr></table>"
+    )
+    assert reading is None
+
+
+def test_each_part_of_a_learning_programs_credits_is_read() -> None:
+    _, occurrence, page = one_learning_program(
+        "<p>The degree requires a total of 121-123 hours.</p>"
+    )
+    value = read_part(occurrence, page, "value")
+    assert (value.value, value.reason) == (None, REASON_RANGE)
+    assert read_part(occurrence, page, "min").value == 121
+    assert read_part(occurrence, page, "max").value == 123
+    assert read_part(occurrence, page, "unit").value == "hours"

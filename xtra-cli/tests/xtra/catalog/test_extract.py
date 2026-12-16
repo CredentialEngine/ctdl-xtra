@@ -41,6 +41,7 @@ from xtra.cli import cli
 FOLDER = "catalog-example-edu"
 RUN = "2026-09-17T14:20:01Z"
 NAME = "ceterms:name"
+CODED_NOTATION = "ceterms:codedNotation"
 DESCRIPTION = "ceterms:description"
 COURSE = "ceterms:Course"
 LEARNING_PROGRAM = "ceterms:LearningProgram"
@@ -50,7 +51,7 @@ LEARNING_PROGRAM = "ceterms:LearningProgram"
 
 def test_the_registry_finds_the_name_extractor() -> None:
     extractor = extractors()[NAME]
-    assert [c.term for c in extractor.classes] == ["ceterms:Course"]
+    assert [c.term for c in extractor.classes] == [COURSE, LEARNING_PROGRAM]
     assert extractor.classes[0].page_label == "Course"
 
 
@@ -286,9 +287,9 @@ def test_classes_are_read_in_the_order_the_property_declares_them() -> None:
     ("prop", "term", "message"),
     [
         (
-            NAME,
+            CODED_NOTATION,
             LEARNING_PROGRAM,
-            "ceterms:name is not read from ceterms:LearningProgram. "
+            "ceterms:codedNotation is not read from ceterms:LearningProgram. "
             "Classes: ceterms:Course",
         ),
         (
@@ -315,11 +316,11 @@ def test_help_lists_the_extractors_with_their_class() -> None:
     assert ["ceterms:codedNotation", "(class:", "ceterms:Course)"] in lines
     assert ["ceterms:description", "(class:", "ceterms:Course,"] in lines
     assert ["ceterms:LearningProgram)"] in lines
-    assert ["ceterms:identifier", "(class:", "ceterms:Course)"] in lines
+    assert ["ceterms:identifier", "(class:", "ceterms:Course,"] in lines
     assert ["ceterms:inCatalog", "(class:", "ceterms:Course)"] in lines
     assert ["ceterms:creditValue>schema:value"] in lines
     assert ["ceterms:inLanguage", "(class:", "ceterms:Course)"] in lines
-    assert ["ceterms:name", "(class:", "ceterms:Course)"] in lines
+    assert ["ceterms:name", "(class:", "ceterms:Course,"] in lines
 
 
 # --- end to end --------------------------------------------------------------
@@ -453,7 +454,8 @@ def test_an_extraction_run_id_that_cannot_name_a_folder_is_refused(
 
 
 def test_stdout_is_one_json_summary(discovered: Path) -> None:
-    summary = json.loads(_extract_names(discovered).stdout)
+    result = _invoke(discovered, "extract", NAME, "--class", COURSE)
+    summary = json.loads(result.stdout)
     assert summary["property"] == "ceterms:name"
     assert summary["class"] == ["ceterms:Course"]
     assert summary["not_found_by_reason"] == {"empty_title": 1}
@@ -504,9 +506,11 @@ def test_without_the_class_option_every_class_is_extracted(
 def test_a_class_the_property_is_not_read_from_is_a_usage_error(
     discovered: Path,
 ) -> None:
-    result = _invoke(discovered, "extract", NAME, "--class", LEARNING_PROGRAM)
+    result = _invoke(
+        discovered, "extract", CODED_NOTATION, "--class", LEARNING_PROGRAM
+    )
     assert result.exit_code == 2
-    assert "ceterms:name is not read from ceterms:LearningProgram" in (
+    assert "ceterms:codedNotation is not read from ceterms:LearningProgram" in (
         result.output
     )
     assert _run_ids(discovered) == []

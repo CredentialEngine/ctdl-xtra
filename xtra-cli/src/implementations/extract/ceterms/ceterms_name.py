@@ -1,9 +1,14 @@
-"""ceterms:name, read from a ceterms:Course: the course's title, as printed.
+"""ceterms:name, read from a ceterms:Course or a ceterms:LearningProgram: its
+title, as printed.
 
 https://credreg.net/ctdl/terms/name, "Name or title of the resource."
 
-The title the page prints, casing and abbreviations kept, without the
-ceterms:codedNotation, without the credits.
+A learning program's name is the heading that names it, award included
+("Accountancy, M.S."), the one its resource id is made from
+(`extract_learning_program.program_name`).
+
+A course's name is the title the page prints, casing and abbreviations
+kept, without the ceterms:codedNotation, without the credits.
 
 The title is looked for in this order, first one accepted wins:
 
@@ -30,6 +35,11 @@ from implementations.discover_rules import (
     collapse,
 )
 from implementations.extract_course import code_at_end, code_at_start
+from implementations.extract_learning_program import (
+    LEARNING_PROGRAM_TERM,
+    program_name,
+    program_name_element,
+)
 from implementations.extract_platform import TITLE_SELECTORS
 from implementations.extract_run import (
     HEADINGS,
@@ -46,7 +56,7 @@ from implementations.extract_run import (
 PROPERTY = "ceterms:name"
 # The classes it is read from, each a CTDL class the command knows. As we add more classes, we'll need to update the classes here.
 #  We probably want to extract this property to a config file, so that we can add more classes without changing the code.
-CLASS = ("ceterms:Course",)
+CLASS = ("ceterms:Course", "ceterms:LearningProgram")
 
 STRATEGY_PROFILE_TITLE = "profile_title"
 STRATEGY_TITLE_CLASS = "title_class"
@@ -54,6 +64,7 @@ STRATEGY_HEADING_BESIDE_CODE = "heading_beside_code"
 STRATEGY_FIRST_HEADING = "first_heading"
 STRATEGY_CODE_LINE = "code_line"
 STRATEGY_PAGE_NAME = "page_name"
+STRATEGY_NAME_HEADING = "name_heading"
 
 REASON_EMPTY_TITLE = "empty_title"
 REASON_CODE_ONLY = "code_only"
@@ -134,6 +145,35 @@ def is_code_only(text: str) -> bool:
 
 
 def read(occurrence: Occurrence, page: Page) -> Reading:
+    """The course's or the learning program's name, read from inside one
+    occurrence. The occurrence's class says which."""
+    if occurrence.term == LEARNING_PROGRAM_TERM:
+        return read_learning_program(occurrence, page)
+    return read_course(occurrence, page)
+
+
+def read_learning_program(occurrence: Occurrence, page: Page) -> Reading:
+    """The learning program's name: the heading that names it, the one
+    its resource id is made from (`program_name`), so the two agree."""
+    heading = program_name_element(page)
+    name = program_name(page)
+    if heading is None or name is None:
+        return Reading(
+            value=None,
+            raw_text=None,
+            strategy="",
+            css_path=occurrence.css_path,
+            reason=REASON_NO_CANDIDATE,
+        )
+    return Reading(
+        value=name,
+        raw_text=name,
+        strategy=STRATEGY_NAME_HEADING,
+        css_path=css_path(heading),
+    )
+
+
+def read_course(occurrence: Occurrence, page: Page) -> Reading:
     """The course's name, read from inside one occurrence."""
     rejected = ""
     for find in (

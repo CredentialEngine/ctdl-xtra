@@ -101,6 +101,13 @@ def _main(heading: str, *paragraphs: str) -> str:
 
 
 PLAIN = "Students study the history of the region over four terms of work."
+COURSE_LIST = (
+    "<table>"
+    "<tr><td>HIST 101</td><td>World History I</td><td>3</td></tr>"
+    "<tr><td>HIST 102</td><td>World History II</td><td>3</td></tr>"
+    "<tr><td>HIST 210</td><td>Historical Methods</td><td>3</td></tr>"
+    "</table>"
+)
 
 
 def test_a_page_with_no_signal_is_not_a_program() -> None:
@@ -119,6 +126,9 @@ def test_a_page_with_no_signal_is_not_a_program() -> None:
             _main("History", PLAIN).replace(
                 "</main>", "<h2>Program Requirements</h2></main>"
             )
+        ),
+        _page(
+            _main("History", PLAIN).replace("</main>", COURSE_LIST + "</main>")
         ),
         _page(_main("History, Minor", PLAIN)),
         _page(_main("Public History, Area of Emphasis", PLAIN)),
@@ -141,6 +151,7 @@ def test_a_page_with_no_signal_is_not_a_program() -> None:
         "breadcrumbs",
         "address",
         "section",
+        "course-list",
         "minor",
         "emphasis",
         "general-education",
@@ -150,6 +161,16 @@ def test_a_page_with_no_signal_is_not_a_program() -> None:
 )
 def test_each_signal_alone_makes_a_program(page: Page) -> None:
     assert is_program(page)
+
+
+def test_two_course_rows_are_not_a_course_list() -> None:
+    two_rows = COURSE_LIST.replace(
+        "<tr><td>HIST 210</td><td>Historical Methods</td><td>3</td></tr>", ""
+    )
+    page = _page(
+        _main("History", PLAIN).replace("</main>", two_rows + "</main>")
+    )
+    assert not is_program(page)
 
 
 def test_the_program_sentence_counts_only_in_the_opening_paragraphs() -> None:
