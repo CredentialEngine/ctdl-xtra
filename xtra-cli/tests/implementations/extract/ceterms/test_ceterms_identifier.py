@@ -1,19 +1,23 @@
-"""ceterms:identifier, read from a course, against pages from real catalogs.
+"""ceterms:identifier, read from a course or a learning program, against
+pages from real catalogs.
 
-Every expected value below is the code the page prints without its spaces,
-which is what the Golden Dataset Studio's reviewers accepted on each of
-these platforms.
+Every expected course value below is the code the page prints without its
+spaces, which is what the Golden Dataset Studio's reviewers accepted on
+each of these platforms. A learning program's is the code it prints, else
+`program-` and its normalized name, as the reviewers accepted too.
 """
 
 from __future__ import annotations
 
 import pytest
-from extract_doubles import fixture_page
+from extract_doubles import fixture_page, program_page
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_identifier import (
     CLASS,
     PROPERTY,
+    STRATEGY_GENERATED_ID,
+    STRATEGY_PROGRAM_CODE,
     read,
 )
 from implementations.extract_course import (
@@ -21,15 +25,19 @@ from implementations.extract_course import (
     course_occurrences,
     course_resource_id,
 )
-from implementations.extract_run import Page
+from implementations.extract_learning_program import (
+    program_occurrences,
+    program_resource_id,
+)
+from implementations.extract_run import REASON_NO_CANDIDATE, Page
 
 
 def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:identifier"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_it_is_read_from_courses_and_learning_programs() -> None:
+    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
 
 
 def identifiers(page: Page) -> list[str | None]:
@@ -136,3 +144,51 @@ def test_a_block_on_a_page_of_courses_is_not_named_by_the_address() -> None:
     )
     for occurrence in course_occurrences(page):
         assert address_identifier(occurrence, page) is None
+
+
+# --- read from a learning program ----------------------------------------------
+
+
+def _learning_program(page: Page):
+    (occurrence,) = program_occurrences(page)
+    return read(occurrence, page)
+
+
+def test_a_printed_program_code_is_the_learning_programs_identifier() -> None:
+    reading = _learning_program(program_page("courseleaf-major-code"))
+    assert (reading.value, reading.strategy) == ("8649", STRATEGY_PROGRAM_CODE)
+
+
+def test_otherwise_it_is_program_and_the_normalized_name() -> None:
+    reading = _learning_program(program_page("acalog-program-overview"))
+    assert reading.value == "program-applied-communication-studies-m.a."
+    assert reading.raw_text == "Applied Communication Studies, M.A."
+    assert reading.strategy == STRATEGY_GENERATED_ID
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["acalog-program-overview", "courseleaf-major-code", "courseleaf-emphasis"],
+)
+def test_the_identifier_is_the_one_the_resource_id_is_made_from(
+    name: str,
+) -> None:
+    page = program_page(name)
+    (occurrence,) = program_occurrences(page)
+    assert program_resource_id(occurrence, page, "catalog-x") == (
+        f"catalog-x_{read(occurrence, page).value}"
+    )
+
+
+def test_a_learning_program_with_no_code_and_no_name_has_no_identifier() -> (
+    None
+):
+    page = Page(
+        stem="s",
+        url="https://catalog.example.edu/programs/history",
+        soup=parse("<html><body><main><p>Text.</p></main></body></html>"),
+        platform="",
+        profile={},
+    )
+    reading = _learning_program(page)
+    assert (reading.value, reading.reason) == (None, REASON_NO_CANDIDATE)

@@ -24,8 +24,8 @@ def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:creditValue>schema:minValue"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_it_is_read_from_courses_and_learning_programs() -> None:
+    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
 
 
 def test_wvu_titles() -> None:

@@ -1,4 +1,5 @@
-"""ceterms:name, read from a course, against headings and pages from real catalogs.
+"""ceterms:name, read from a course or a learning program, against headings
+and pages from real catalogs.
 
 Every expected value below is one the Golden Dataset Studio's reviewers
 accepted, or the title the page prints when they didn't review it.
@@ -7,26 +8,33 @@ accepted, or the title the page prints when they didn't review it.
 from __future__ import annotations
 
 import pytest
-from extract_doubles import fixture_page
+from extract_doubles import fixture_page, program_page
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_name import (
     CLASS,
     PROPERTY,
+    STRATEGY_NAME_HEADING,
     is_code_only,
     read,
     split_name,
 )
 from implementations.extract_course import course_occurrences as occurrences
-from implementations.extract_run import Occurrence, Page
+from implementations.extract_learning_program import program_occurrences
+from implementations.extract_run import (
+    REASON_NO_CANDIDATE,
+    Occurrence,
+    Page,
+    Reading,
+)
 
 
 def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:name"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_it_is_read_from_courses_and_learning_programs() -> None:
+    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
 
 
 # --- split_name --------------------------------------------------------------
@@ -372,3 +380,54 @@ def test_a_title_element_holding_only_the_code_is_code_only() -> None:
 def test_a_code_with_a_section_letter_alone_is_code_only() -> None:
     assert is_code_only("NUR 741-A")
     assert not is_code_only("NUR 741-A Health Care Practicum")
+
+
+# --- read from a learning program ----------------------------------------------
+
+
+def _learning_program(name: str) -> Reading:
+    page = program_page(name)
+    (occurrence,) = program_occurrences(page)
+    return read(occurrence, page)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("acalog-program-overview", "Applied Communication Studies, M.A."),
+        ("courseleaf-emphasis", "Abdomen-Extended/OBGYN, Emphasis"),
+        # The page's h1 sits above the content, which opens on section
+        # labels.
+        (
+            "courseleaf-nature-of-the-program",
+            "Pathophysiology, Rehabilitation & Performance, Ph.D.",
+        ),
+        ("curriqunet-program-summary", "Dance – Performance Art – AA Degree"),
+        ("elumen-program-introtext", "Administration of Justice AA"),
+    ],
+)
+def test_a_learning_program_is_named_by_its_heading(
+    name: str, expected: str
+) -> None:
+    reading = _learning_program(name)
+    assert reading.value == expected
+    assert reading.strategy == STRATEGY_NAME_HEADING
+
+
+def test_the_learning_program_name_points_at_its_heading() -> None:
+    reading = _learning_program("acalog-program-overview")
+    assert reading.css_path.endswith("h1:nth-of-type(1)")
+
+
+def test_a_learning_program_without_a_heading_has_no_name() -> None:
+    page = Page(
+        stem="s",
+        url="https://catalog.example.edu/programs/history",
+        soup=parse("<html><body><main><p>Text.</p></main></body></html>"),
+        platform="",
+        profile={},
+    )
+    (occurrence,) = program_occurrences(page)
+    reading = read(occurrence, page)
+    assert reading.value is None
+    assert reading.reason == REASON_NO_CANDIDATE
