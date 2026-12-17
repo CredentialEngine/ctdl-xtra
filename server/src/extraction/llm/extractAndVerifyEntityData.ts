@@ -5,6 +5,7 @@ import { DefaultLlmPageOptions } from ".";
 import { CatalogueType, TextInclusion } from "../../../../common/types";
 import { SimplifiedMarkdown } from "../../types";
 import { getCatalogueTypeDefinition } from "../catalogueTypes";
+import { CatalogueTypeError } from "../permanentError";
 import { shouldChunk, splitChunks } from "../splitChunks";
 import { extractEntityData } from "./extractEntityData";
 
@@ -145,7 +146,7 @@ export async function* extractAndVerifyEntityData(
     : undefined;
 
   if (!catalogueType) {
-    throw new Error("Catalogue type is required");
+    throw new CatalogueTypeError("Catalogue type is required");
   }
 
   let processedChunks = 0;

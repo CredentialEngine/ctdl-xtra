@@ -16,6 +16,7 @@ import {
 } from "../utils";
 import { PageSetupConfig } from "../../../common/types";
 import { applyPageSetupSteps } from "./pageSetup";
+import { SelectorError } from "./selectorError";
 import { detectCatalogueType } from "./llm/detectCatalogueType";
 import { parseProxyEndpoint, sharedPuppeteerLaunchOptions } from "./chromeLaunch";
 
@@ -68,9 +69,11 @@ export class BrowserFetchError extends Error {
 }
 
 /** Thrown when a recipe `contentSelector` matches nothing or yields empty simplified text. */
-export class ContentSelectorError extends Error {
-  constructor(message: string) {
-    super(message);
+export class ContentSelectorError extends SelectorError {
+  readonly selectorType = "contentSelector";
+
+  constructor(message: string, selector?: string) {
+    super(message, selector);
     this.name = "ContentSelectorError";
   }
 }
@@ -335,7 +338,8 @@ export async function simplifyHtml(html: string, contentSelector?: string) {
   const root = trimmedSelector ? $(trimmedSelector).first() : null;
   if (trimmedSelector && !root?.length) {
     throw new ContentSelectorError(
-      `CSS selector "${trimmedSelector}" matched no elements`
+      `CSS selector "${trimmedSelector}" matched no elements`,
+      trimmedSelector
     );
   }
   (root ?? $("html")).find("head").empty();
@@ -425,7 +429,8 @@ export async function simplifiedMarkdown(html: string, contentSelector?: string)
   const simplified = await toMarkdown(await simplifyHtml(html, contentSelector));
   if (trimmedSelector && !String(simplified).trim()) {
     throw new ContentSelectorError(
-      `CSS selector "${trimmedSelector}" produced empty simplified content`
+      `CSS selector "${trimmedSelector}" produced empty simplified content`,
+      trimmedSelector
     );
   }
   return simplified as SimplifiedMarkdown;

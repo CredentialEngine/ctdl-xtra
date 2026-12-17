@@ -16,6 +16,7 @@ import {
   TextInclusion,
 } from "../../../common/types";
 import { resolveExtractionService } from "../extraction/services";
+import { DatasetNotFoundError, PermanentError } from "../extraction/permanentError";
 import getLogger from "../logging";
 import { attachWorkerCatchContext } from "../workerAirbrakeNotice";
 
@@ -113,7 +114,7 @@ export default createProcessor<ExtractDataJob, ExtractDataProgress>(
         job.data.datasetId
       );
 
-      if (!dataset) throw new Error("Could not find or create dataset");
+      if (!dataset) throw new DatasetNotFoundError("Could not find or create dataset");
 
       let totalCourses = 0;
       const extractionService = resolveExtractionService(
@@ -162,6 +163,14 @@ export default createProcessor<ExtractDataJob, ExtractDataProgress>(
         datasetId: job.data.datasetId,
         url: crawlPage.url,
       });
+      // Permanent errors (recipe config, missing dataset, catalogue type) are
+      // deterministic — don't re-throw so BullMQ doesn't waste retries.
+      if (err instanceof PermanentError) {
+        logger.info(
+          `Page ${crawlPage.url} failed permanently (${(err as Error).message}); not retrying`
+        );
+        return;
+      }
       throw err;
     }
   }

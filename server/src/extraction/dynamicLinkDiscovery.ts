@@ -9,6 +9,7 @@ import {
   sharedChromeArgs,
 } from "./chromeLaunch";
 import { applyPageSetupSteps } from "./pageSetup";
+import { SelectorError } from "./selectorError";
 import getLogger from "../logging";
 import { readFileSync } from "fs";
 import { isProxyError } from "../utils";
@@ -53,6 +54,30 @@ class ProxyBlockedError extends Error {
     super(`Request blocked with HTTP ${status} for ${url}`);
     this.status = status;
     this.blockedUrl = url;
+  }
+}
+
+/** Thrown when the recipe `clickSelector` does not match any element on the page. */
+export class ClickSelectorError extends SelectorError {
+  readonly selectorType = "clickSelector";
+  readonly selector: string;
+
+  constructor(selector: string, cause?: unknown) {
+    super(`Click selector "${selector}" was not found on the page`, selector);
+    this.name = "ClickSelectorError";
+    this.selector = selector;
+    if (cause !== undefined) {
+      (this as Error & { cause?: unknown }).cause = cause;
+    }
+  }
+}
+
+/** Waits for a selector, converting puppeteer timeouts into a typed ClickSelectorError. */
+async function waitForClickSelector(page: Page, selector: string, timeoutMs: number) {
+  try {
+    await page.waitForSelector(selector, { timeout: timeoutMs });
+  } catch (error) {
+    throw new ClickSelectorError(selector, error);
   }
 }
 
@@ -251,7 +276,7 @@ async function runDiscoveryWithProxy(
     await webpage.waitForNetworkIdle({ idleTime: 1000, timeout: pageMaxWaitMs });
     await applyPageSetupSteps(webpage, rootUrl, pageSetup);
     if (selector) {
-      await webpage.waitForSelector(selector, { timeout: pageMaxWaitMs });
+      await waitForClickSelector(webpage, selector, pageMaxWaitMs);
     }
   };
 
@@ -272,7 +297,7 @@ async function runDiscoveryWithProxy(
     // already ran before interception, and blocking navigations can change network/ DOM timing.
     await page.waitForNetworkIdle({ idleTime: 1000, timeout: pageMaxWaitMs });
     if (selector) {
-      await page.waitForSelector(selector, { timeout: pageMaxWaitMs });
+      await waitForClickSelector(page, selector, pageMaxWaitMs);
     }
 
     if (state.blockedError) throw state.blockedError;
@@ -336,7 +361,7 @@ async function runDiscoveryWithProxy(
 
         if (selector) {
           try {
-            await page.waitForSelector(selector, { timeout: pageMaxWaitMs });
+            await waitForClickSelector(page, selector, pageMaxWaitMs);
           } catch (error) {
             await page.screenshot({ path: `/tmp/screenshot-${Date.now()}.webp` });
             throw error;
@@ -397,7 +422,7 @@ async function waitForUrlChange(page: Page, oldUrl: string, timeout = 15000, pol
 async function findClickables(page: Page, selector: string = "body"): Promise<Clickable[]> {
   const [root] = await page.$$(selector);
   if (!root) {
-    throw new Error(`No element found for selector: ${selector}`);
+    throw new ClickSelectorError(selector);
   }
 
   const findClickablesScript = readFileSync("./src/extraction/scripts/findClickables.js", "utf8");

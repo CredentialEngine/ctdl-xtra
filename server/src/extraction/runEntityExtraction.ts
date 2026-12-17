@@ -1,5 +1,6 @@
 import { TextInclusion } from "../../../common/types";
 import { getCatalogueTypeDefinition } from "./catalogueTypes";
+import { CatalogueTypeError } from "./permanentError";
 import type { DefaultLlmPageOptions } from "./llm";
 import { determinePresenceOfEntity } from "./llm/determinePresenceOfEntity";
 import { extractAndVerifyEntityData } from "./llm/extractAndVerifyEntityData";
@@ -31,7 +32,7 @@ export async function* runEntityExtraction(
 ): AsyncGenerator<ExtractedEntityResult> {
   const catalogueType = options.catalogueType;
   if (!catalogueType) {
-    throw new Error("Catalogue type is required");
+    throw new CatalogueTypeError("Catalogue type is required");
   }
 
   const entityDef = getCatalogueTypeDefinition(catalogueType);
