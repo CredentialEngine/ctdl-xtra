@@ -2,6 +2,7 @@ import * as Airbrake from "@airbrake/node";
 import {
   BulkJobOptions,
   DefaultJobOptions,
+  DelayedError,
   JobsOptions,
   Queue,
   RepeatOptions,
@@ -45,6 +46,8 @@ export interface BaseProgress {
 
 export interface JobWithProgress<T, K extends BaseProgress>
   extends SandboxedJob<T> {
+  /** BullMQ worker lock token; present when the job is active. */
+  token?: string;
   updateProgress(value: object | number): Promise<void>;
   updateProgress(value: K): Promise<void>;
 }
@@ -69,10 +72,16 @@ export const createProcessor = <T, K extends BaseProgress>(
     });
   }
 
-  return async (job: JobWithProgress<T, K>) => {
+  return async (job: JobWithProgress<T, K>, token?: string) => {
+    job.token = token;
     try {
       await fn(job);
     } catch (error) {
+      // A job that moved itself to delayed is not a failure; the worker
+      // recognizes DelayedError and leaves the job in the delayed set.
+      if (error instanceof DelayedError) {
+        throw error;
+      }
       if (airbrake) {
         await airbrake.notify(
           buildWorkerAirbrakeNotice(
@@ -218,6 +227,8 @@ export interface FetchPageJob {
   crawlPageId: number;
   extractionId: number;
   datasetId: number;
+  /** Number of times this job re-delayed itself while the crawl-lock was held. */
+  lockWaitCount?: number;
 }
 
 export interface ExtractDataJob {

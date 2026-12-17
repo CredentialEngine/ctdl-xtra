@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
+import { DelayedError } from "bullmq";
 import {
   createProcessor,
   DelayOptions,
@@ -9,7 +10,6 @@ import {
   Queues,
   submitJob,
   submitJobs,
-  submitJobWithOpts,
 } from ".";
 import {
   CatalogueType,
@@ -54,6 +54,24 @@ import { isProxyError } from "../utils";
 
 const logger = getLogger("workers.fetchPage");
 const redis = getRedisConnection();
+
+/** Safety net: how many times a job may re-delay itself while the crawl-lock is held. */
+const MAX_LOCK_WAITS = +(process.env.FETCH_PAGE_MAX_LOCK_WAITS ?? 100);
+
+/**
+ * Releases the crawl-lock only if the caller still owns it.
+ *
+ * Plain "GET then DEL" is two separate commands, and another worker can run
+ * between them: if a fetch outlives the lock's TTL, the key expires on its own
+ * and a different worker acquires the lock with its own token. The slow
+ * worker's DEL would then wipe the *new* holder's lock, leaving the domain
+ * unprotected. This script runs atomically in Redis — no command can interleave
+ * between its GET and its DEL — and compares the stored value against the
+ * caller's unique token, deleting the key only when they match. A worker can
+ * therefore never release a lock it no longer owns.
+ */
+const RELEASE_LOCK_SCRIPT =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
 
 export const constructPaginatedUrls = (
   configuration: PaginationConfiguration
@@ -465,11 +483,12 @@ export default createProcessor<FetchPageJob, FetchPageProgress>(
 
     const domain = new URL(absoluteUrl).hostname;
     const lockKey = `crawl-lock:${domain}`;
+    const lockToken = uuidv4();
 
     // Attempt to acquire the lock atomically
     const lockAcquired = await redis.set(
       lockKey,
-      "locked",
+      lockToken,
       "PX",
       delayOptions.delayInterval,
       "NX"
@@ -483,36 +502,57 @@ export default createProcessor<FetchPageJob, FetchPageProgress>(
           ? remainingCooldownMillis
           : delayOptions.delayInterval;
 
-      logger.trace(
-        `Domain ${domain} locked. Re-queuing ${crawlPage.url} with delay ${delay}ms.`
-      );
-      return submitJobWithOpts(Queues.FetchPage, job.data, {
-        ...job.opts,
-        jobId: `${job.opts.jobId}.delayed.${uuidv4()}`,
-        delay: delay,
-      });
-    }
-
-    logger.info(`Processing URL: ${crawlPage.url} for domain ${domain}`);
-      return await performJob(job, crawlPage, delayOptions);
-    } catch (err) {
-      if (!(await extractionExists(job.data.extractionId))) {
+      const lockWaitCount = (job.data.lockWaitCount ?? 0) + 1;
+      if (lockWaitCount > MAX_LOCK_WAITS) {
+        logger.warn(
+          `Page ${crawlPage.url} exceeded ${MAX_LOCK_WAITS} crawl-lock waits for domain ${domain}; giving up`
+        );
+        await updatePage(crawlPage.id, {
+          status: PageStatus.ERROR,
+          fetchFailureReason: {
+            reason: `Exceeded ${MAX_LOCK_WAITS} crawl-lock waits for domain ${domain}`,
+          },
+        });
         return;
       }
-      await createExtractionLogSafe(
-        job.data.extractionId,
-        "Fetch failed for",
-        undefined,
-        err,
-        LogLevel.ERROR,
-        job.data.crawlPageId
+
+      logger.trace(
+        `Domain ${domain} locked. Re-delaying ${crawlPage.url} by ${delay}ms (wait ${lockWaitCount}/${MAX_LOCK_WAITS}).`
       );
-      attachWorkerCatchContext(err, {
-        extractionId: job.data.extractionId,
-        crawlPageId: job.data.crawlPageId,
-        datasetId: job.data.datasetId,
-      });
+      await job.updateData({ ...job.data, lockWaitCount });
+      await job.moveToDelayed(Date.now() + delay, job.token);
+      throw new DelayedError();
+    }
+
+    try {
+      logger.info(`Processing URL: ${crawlPage.url} for domain ${domain}`);
+      return await performJob(job, crawlPage, delayOptions);
+    } finally {
+      // Release the lock only if we still own it: the fetch may have outlived
+      // the TTL, in which case the key is gone or owned by another worker.
+      await redis.eval(RELEASE_LOCK_SCRIPT, 1, lockKey, lockToken);
+    }
+  } catch (err) {
+    if (err instanceof DelayedError) {
       throw err;
     }
+    if (!(await extractionExists(job.data.extractionId))) {
+      return;
+    }
+    await createExtractionLogSafe(
+      job.data.extractionId,
+      "Fetch failed for",
+      undefined,
+      err,
+      LogLevel.ERROR,
+      job.data.crawlPageId
+    );
+    attachWorkerCatchContext(err, {
+      extractionId: job.data.extractionId,
+      crawlPageId: job.data.crawlPageId,
+      datasetId: job.data.datasetId,
+    });
+    throw err;
+  }
   }
 );
