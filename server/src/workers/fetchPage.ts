@@ -25,6 +25,7 @@ import {
 import {
   createExtractionLogSafe,
   createStepAndPages,
+  extractionExists,
   findPageByUrl,
   findPageForJob,
   updateExtraction,
@@ -396,6 +397,9 @@ export const performJob = async (
 
 export default createProcessor<FetchPageJob, FetchPageProgress>(
   async (job: JobWithProgress<FetchPageJob, FetchPageProgress>) => {
+    if (!(await extractionExists(job.data.extractionId))) {
+      return;
+    }
     try {
       const crawlPage = await findPageForJob(job.data.crawlPageId);
 
@@ -455,6 +459,9 @@ export default createProcessor<FetchPageJob, FetchPageProgress>(
     logger.info(`Processing URL: ${crawlPage.url} for domain ${domain}`);
       return await performJob(job, crawlPage, delayOptions);
     } catch (err) {
+      if (!(await extractionExists(job.data.extractionId))) {
+        return;
+      }
       await createExtractionLogSafe(
         job.data.extractionId,
         "Fetch failed for",
