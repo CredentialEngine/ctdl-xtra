@@ -187,6 +187,7 @@ def extraction_records(
                 "source_url": value["source_url"],
                 "expected": {},
                 "_css": "",
+                "_stem": _source_stem(value),
             },
         )
         if value.get("value") is not None:
@@ -197,20 +198,33 @@ def extraction_records(
 
     by_stem: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for resource in resources.values():
-        by_stem[page_stem(resource["source_url"])].append(resource)
+        by_stem[resource["_stem"]].append(resource)
 
     records: dict[str, dict[str, Any]] = {}
     for stem, on_page in by_stem.items():
         ordered = _in_page_order(store, catalog_id, run_id, stem, on_page)
         for index, resource in enumerate(ordered, start=1):
             record_id = stem if index == 1 else f"{stem}--resource-{index:03d}"
-            resource = {k: v for k, v in resource.items() if k != "_css"}
+            resource = {
+                k: v for k, v in resource.items() if k not in ("_css", "_stem")
+            }
             records[record_key(catalog_id, run_id, record_id)] = resource
     return ExtractionRecords(
         records,
         f"{store.describe_location()} {prop} in {run}/ as "
         f"{records_prefix(catalog_id, run_id)}/",
     )
+
+
+def _source_stem(value: dict[str, Any]) -> str:
+    """The saved page the resource was read from. Two pages a crawl saved
+    under different stems can end on the same address, so the stem comes
+    from `source_html` when the file names it, else from the address."""
+    source_html = str(value.get("source_html") or "")
+    name = source_html.rstrip("/").rsplit("/", 1)[-1]
+    if name.endswith(".html"):
+        return name[: -len(".html")]
+    return page_stem(value["source_url"])
 
 
 def _is_resource_file(name: str) -> bool:

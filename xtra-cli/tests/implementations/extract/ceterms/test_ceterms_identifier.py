@@ -17,7 +17,6 @@ from implementations.extract.ceterms.ceterms_identifier import (
     CLASS,
     PROPERTY,
     STRATEGY_GENERATED_ID,
-    STRATEGY_PROGRAM_CODE,
     read,
 )
 from implementations.extract_course import (
@@ -154,9 +153,12 @@ def _learning_program(page: Page):
     return read(occurrence, page)
 
 
-def test_a_printed_program_code_is_the_learning_programs_identifier() -> None:
+def test_a_printed_program_code_is_not_the_learning_programs_identifier() -> (
+    None
+):
     reading = _learning_program(program_page("courseleaf-major-code"))
-    assert (reading.value, reading.strategy) == ("8649", STRATEGY_PROGRAM_CODE)
+    assert reading.value.startswith("program-")
+    assert reading.strategy == STRATEGY_GENERATED_ID
 
 
 def test_otherwise_it_is_program_and_the_normalized_name() -> None:

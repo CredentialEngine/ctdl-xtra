@@ -194,6 +194,34 @@ def test_a_property_is_read_from_every_class_it_was_extracted_from(
     ]
 
 
+def test_two_saved_copies_of_one_address_stay_two_pages(
+    tmp_path: Path,
+) -> None:
+    # A crawl can save one address twice, under two stems; each copy's
+    # resource belongs to the page it was read from.
+    store = open_store(str(tmp_path))
+    for resource_id, stem in (("c_PLAW", "copy-a"), ("c_PLAW-2", "copy-b")):
+        _write(
+            store,
+            {
+                **_value(resource_id, NAME, "Law"),
+                "source_html": f"file:///store/pages/{stem}.html",
+            },
+        )
+    assert sorted(_records(store)) == [
+        record_key(FOLDER, RUN, "copy-a"),
+        record_key(FOLDER, RUN, "copy-b"),
+    ]
+
+
+def test_without_its_saved_page_a_resource_goes_by_its_address(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    _write(store, _value("c_LAW604", NAME, "Natural Resources"))
+    assert sorted(_records(store)) == [record_key(FOLDER, RUN, STEM)]
+
+
 def test_the_records_read_like_records(tmp_path: Path) -> None:
     store = open_store(str(tmp_path))
     _write(store, _value("c_LAW604", NAME, "Natural Resources"))

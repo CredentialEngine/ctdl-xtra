@@ -14,8 +14,8 @@ a course list, a minor, an emphasis, general education, or a sentence that
 opens on the program. A page that lists or houses programs (a department, a college,
 an index of programs) is not one.
 
-A program's resource id is its external identifier (issue #368): the
-program code the page prints, else `program-` and its normalized name.
+A program's resource id is its external identifier: `program-` and its
+normalized name. A code the page prints ("Major Code: 0507") is not used.
 """
 
 from __future__ import annotations
@@ -115,14 +115,6 @@ CATALOG_HEADING_RE = re.compile(
 )
 NAME_TAGS = ("h1", "h2", "h3", "h4")
 
-# A program code the page prints: "Major Code: 0507", "Certificate Code
-# 4127", "(Code: AAAS)", "(major code BIOL)".
-PROGRAM_CODE_RE = re.compile(
-    r"\b(?:Major|Minor|Certificate|Program)\s+Code\s*[:\-–]?\s*"
-    r"(?P<code>[A-Z]{0,3}\d{2,4})\b"
-    r"|\((?:Code:|major\s+code)\s*(?P<letters>[A-Z][A-Z0-9]{3})\)"
-)
-
 # Issue #368's normalized name: lower case, only letters, digits, dots,
 # hyphens and spaces kept, spaces made hyphens, at most this long.
 ID_NAME_RE = re.compile(r"[^a-z0-9.\s-]")
@@ -176,20 +168,9 @@ def generated_id(name: str) -> str:
     return f"program-{'-'.join(slug.split())}"[:ID_LENGTH].rstrip("-")
 
 
-def program_code(page: Page) -> str | None:
-    """The program code the page prints, or None."""
-    match = PROGRAM_CODE_RE.search(_text(_root(page)))
-    if match is None:
-        return None
-    return match.group("code") or match.group("letters")
-
-
 def program_identifier(page: Page) -> str | None:
-    """The program's external identifier: the program code the page
-    prints, else its generated id. None with neither."""
-    code = program_code(page)
-    if code is not None:
-        return code
+    """The program's external identifier: its generated id. None when the
+    page has no name heading."""
     name = program_name(page)
     return generated_id(name) if name else None
 

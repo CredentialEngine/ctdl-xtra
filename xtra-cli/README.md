@@ -1010,9 +1010,9 @@ None of that counts on a page that lists or houses programs: one named
 "Department of …, B.S."), one headed or sectioned "Programs", one under a
 `/department/`, `/college/`, `/school/` or `/division/` address, or one that
 is mostly links to program pages. A program page is one resource, its main
-content. Its resource id is its external identifier (issue #368): the
-program code the page prints ("Major Code: 3075"), else `program-` and its
-name normalized, `program-anthropology-b.a.`. The name is the longest
+content. Its resource id is its external identifier: `program-` and its
+name normalized, `program-anthropology-b.a.`, even when the page prints a
+code ("Major Code: 3075"). The name is the longest
 heading the page's `<title>` repeats. `ceterms:description`, `ceterms:name`,
 `ceterms:identifier` and the four `ceterms:creditValue` parts are read from
 courses and programs, and a program's values save under
@@ -1125,8 +1125,9 @@ is listed as `unscored_extras` and costs nothing; the baseline may simply be
 incomplete.
 
 **Exact** is the tier to aim for. A value matches only when it is identical to
-the baseline as printed: no case, spacing or punctuation leniency, and `1.0`
-is not `1`.
+the baseline as printed, ignoring case (`Credit Hours` matches
+`credit hours`): no spacing or punctuation leniency, and `1.0` is not `1`
+except for a credit amount, which compares as a number.
 
 | Outcome | Meaning |
 | --- | --- |
