@@ -11,6 +11,7 @@ import {
   runBrowserAgent,
 } from "../agentic";
 import { AgenticRecipeRunTracker } from "../agentic/agenticRecipeRunTracker";
+import { resolveAgenticRecipeLimits } from "../agentic/resolveAgenticRecipeLimits";
 import { resolveAgentModel } from "../agentic/types";
 import {
   formatAgentEventForPublicLog,
@@ -121,6 +122,7 @@ export default createProcessor<
   let failureMessage: string | null = null;
 
   try {
+    const { maxTurns, maxBudgetUsd } = await resolveAgenticRecipeLimits();
     const tracker = new AgenticRecipeRunTracker();
     const result = await runBrowserAgent({
       prompt: agenticRecipeConfigurationPrompt({
@@ -132,8 +134,9 @@ export default createProcessor<
         pageLoadWaitTime,
         pageSetup,
       },
-      agenticRecipe: { recipeId: recipe.id },
-      maxTurns: 200,
+      session: { kind: "recipe_config", recipeId: recipe.id },
+      maxTurns,
+      maxBudgetUsd,
       onEvent: createPublicLogHandler(job, logPrefix, tracker),
     });
 

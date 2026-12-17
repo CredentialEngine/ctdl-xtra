@@ -68,8 +68,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import TestLinkRegex from "./TestLinkRegex";
-import { ExpandableRecipeSection } from "./ExpandableRecipeSection";
-import { RecipeLevel, FormRecipeConfiguration } from "./RecipeLevel";
+import { RecipeConfigurationEditor } from "./RecipeConfigurationEditor";
+import { FormRecipeConfiguration } from "./RecipeLevel";
 
 function debounce<T extends (...args: any[]) => any>(
   func: T,
@@ -123,35 +123,60 @@ const PageSetupConfigSchema = z
     });
   });
 
-const RecipeConfigurationSchema: z.ZodType<FormRecipeConfiguration> = z.object({
-  pageType: z.nativeEnum(PageType),
-  linkRegexp: z.string().optional(),
-  clickSelector: z.string().optional(),
-  clickOptions: z
-    .object({
-      limit: z.number().int().positive().max(10000).optional(),
-      waitMs: z.number().int().nonnegative().max(60000).optional(),
-    })
-    .optional(),
-  pagination: PaginationSchema.optional(),
-  links: z.lazy(() => RecipeConfigurationSchema).optional(),
-  pageLoadWaitTime: z.number().optional().default(0),
-  exactLinkPatternMatch: z.boolean().optional(),
-  contentSelector: z.string().optional(),
-  pageSetup: PageSetupConfigSchema.optional(),
-}).refine(
-  (data) => {
-    // If clickSelector is defined (not undefined), it must be a non-empty string
-    if (data.clickSelector !== undefined) {
-      return data.clickSelector.trim().length > 0;
+const AgenticCrawlSchema = z.object({
+  enabled: z.boolean(),
+  extraInstructions: z.string().optional(),
+  maxTurns: z.number().int().positive().optional(),
+  maxBudgetUsd: z.number().positive().optional(),
+  agenticHints: z.string().optional(),
+});
+
+const RecipeConfigurationSchema: z.ZodType<FormRecipeConfiguration> = z
+  .object({
+    pageType: z.nativeEnum(PageType),
+    agenticCrawl: AgenticCrawlSchema.optional(),
+    linkRegexp: z.string().optional(),
+    clickSelector: z.string().optional(),
+    clickOptions: z
+      .object({
+        limit: z.number().int().positive().max(10000).optional(),
+        waitMs: z.number().int().nonnegative().max(60000).optional(),
+      })
+      .optional(),
+    pagination: PaginationSchema.optional(),
+    links: z.lazy(() => RecipeConfigurationSchema).optional(),
+    pageLoadWaitTime: z.number().optional().default(0),
+    exactLinkPatternMatch: z.boolean().optional(),
+    contentSelector: z.string().optional(),
+    pageSetup: PageSetupConfigSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.agenticCrawl?.enabled) {
+      if (data.pageType !== PageType.DETAIL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Agentic crawl requires page type DETAIL",
+          path: ["pageType"],
+        });
+      }
+      if (data.links) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Agentic crawl cannot use nested recipe levels",
+          path: ["links"],
+        });
+      }
+      return;
     }
-    return true;
-  },
-  {
-    message: "Dynamic URL Selector is required when Dynamic catalogue is enabled",
-    path: ["clickSelector"],
-  }
-);
+    if (data.clickSelector !== undefined && data.clickSelector.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Dynamic URL Selector is required when Dynamic catalogue is enabled",
+        path: ["clickSelector"],
+      });
+    }
+  });
 
 const FormSchema = z.object({
   name: z.string().optional(),
@@ -201,8 +226,6 @@ export default function CreateRecipe() {
     debouncedSetTemplateSearch(value);
   };
   const createRecipe = trpc.recipes.create.useMutation();
-  const detectPagination = trpc.recipes.detectPagination.useMutation();
-  const detectUrlRegexp = trpc.recipes.detectUrlRegexp.useMutation();
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
     mode: "onSubmit",
@@ -339,91 +362,6 @@ export default function CreateRecipe() {
     { label: "Catalogues", href: "/" },
     { label: catalogueQuery.data.name, href: `/${catalogueId}` },
   ];
-
-  async function onDetectPagination(
-    rootUrl: string,
-    context: {
-      parents?: FormRecipeConfiguration[];
-      current: FormRecipeConfiguration;
-    },
-    formPath?: string
-  ) {
-    if (!catalogueQuery.data?.catalogueType) return;
-    try {
-      const url = context.parents
-        ? context.parents[context.parents.length - 1]?.sampleUrls![0]
-        : rootUrl;
-      const result = await detectPagination.mutateAsync({
-        url,
-        catalogueType: catalogueQuery.data.catalogueType as CatalogueType,
-      });
-      if (result) {
-        const paginationPath = formPath
-          ? `${formPath}.pagination`
-          : "configuration.pagination";
-        form.setValue(
-          `${paginationPath}.urlPatternType` as any,
-          result.urlPatternType
-        );
-        form.setValue(`${paginationPath}.urlPattern` as any, result.urlPattern);
-        form.setValue(`${paginationPath}.totalPages` as any, result.totalPages);
-        form.setValue(
-          `${paginationPath}.startPage` as Parameters<typeof form.setValue>[0],
-          result.startPage
-        );
-      }
-    } catch (err) {
-      toast({
-        description: (err as Error).message,
-      });
-    }
-  }
-
-  async function onDetectUrlRegexp(
-    rootUrl: string,
-    context: {
-      parents?: FormRecipeConfiguration[];
-      current: FormRecipeConfiguration;
-    },
-    formPath?: string
-  ) {
-    if (!catalogueQuery.data?.catalogueType) return;
-    try {
-      const urls = context.parents
-        ? context.parents[context.parents.length - 1]?.sampleUrls!.slice(0, 2)
-        : [rootUrl];
-      const result = await detectUrlRegexp.mutateAsync({
-        urls,
-        pageType: context.current.pageType,
-        catalogueType: catalogueQuery.data.catalogueType as CatalogueType,
-      });
-      if (result) {
-        if (formPath) {
-          form.setValue(`${formPath}.linkRegexp` as any, result.regexp);
-        } else {
-          form.setValue("configuration.linkRegexp" as any, result.regexp);
-        }
-
-        if (result.urls) {
-          if (formPath) {
-            form.setValue(
-              `${formPath}.sampleUrls` as any,
-              result.urls.slice(0, 10)
-            );
-          } else {
-            form.setValue(
-              "configuration.sampleUrls" as any,
-              result.urls.slice(0, 10)
-            );
-          }
-        }
-      }
-    } catch (err) {
-      toast({
-        description: (err as Error).message,
-      });
-    }
-  }
 
   return (
     <>
@@ -699,52 +637,31 @@ export default function CreateRecipe() {
                     <CardDescription>Recipe Configuration</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <ExpandableRecipeSection expanded contentClassName="space-y-2">
-                      <FormField
-                        control={form.control}
-                        name="configuration.pageLoadWaitTime"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Page Load Wait Time (seconds)</FormLabel>
-                            <FormControl>
-                              <Input
-                                type="number"
-                                placeholder="0"
-                                {...field}
-                                onChange={(e) => {
-                                  const value = e.target.value ? parseInt(e.target.value) : undefined;
-                                  field.onChange(value);
-                                }}
-                                value={field.value ?? ""}
-                              />
-                            </FormControl>
-                            <FormDescription>
-                              How long to wait (in seconds) for the page to fully load after opening. This is useful for pages that dynamically load content. Leave empty or 0 for no additional wait.
-                            </FormDescription>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </ExpandableRecipeSection>
                     {configuration && (
-                      <RecipeLevel
-                        path="configuration"
-                        control={form.control}
-                        onDetectUrlRegexp={onDetectUrlRegexp}
-                        onDetectPagination={onDetectPagination}
+                      <RecipeConfigurationEditor
+                        control={form.control as never}
+                        setValue={form.setValue as never}
+                        rootUrl={form.watch("url")}
+                        catalogueType={
+                          catalogueQuery.data.catalogueType as CatalogueType
+                        }
                       />
                     )}
 
-                    <TestLinkRegex
-                      simplified
-                      defaultUrl={form.watch("url")}
-                      defaultRegex={configuration?.linkRegexp}
-                      clickSelector={configuration?.clickSelector || undefined}
-                      clickOptions={configuration?.clickOptions || undefined}
-                      exactLinkPatternMatch={configuration?.exactLinkPatternMatch}
-                      pageLoadWaitTime={configuration?.pageLoadWaitTime}
-                      pageSetup={configuration?.pageSetup}
-                    />
+                    {!configuration?.agenticCrawl?.enabled && (
+                      <TestLinkRegex
+                        simplified
+                        defaultUrl={form.watch("url")}
+                        defaultRegex={configuration?.linkRegexp}
+                        clickSelector={configuration?.clickSelector || undefined}
+                        clickOptions={configuration?.clickOptions || undefined}
+                        exactLinkPatternMatch={
+                          configuration?.exactLinkPatternMatch
+                        }
+                        pageLoadWaitTime={configuration?.pageLoadWaitTime}
+                        pageSetup={configuration?.pageSetup}
+                      />
+                    )}
                   </CardContent>
                 </Card>
               </div>

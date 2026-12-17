@@ -1,4 +1,11 @@
+import { AgenticPublicLogCard } from "@/components/app/jobs/AgenticPublicLogCard";
 import JobOutputModal from "@/components/app/jobs/JobOutputModal";
+import {
+  AgenticModelLabel,
+  AgenticRecipeStageList,
+  isStageOrStatusLog,
+  renderAgenticPublicLogLine,
+} from "@/components/app/jobs/agenticPublicLogs";
 import {
   isTerminalJobState,
   useJobWatcher,
@@ -11,308 +18,9 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
-import { TimeElapsedText } from "@/useTimeElapsed";
-import { cn, RecipeDetectionStatus, trpc } from "@/utils";
-import {
-  AGENTIC_RECIPE_STAGE_LABELS,
-  agenticRecipeStageUiStates,
-  latestAgenticRecipeStageFromLogs,
-  parseAgenticRecipeStageLog,
-  type AgenticRecipeStageUiState,
-} from "@common/recipe";
-import { anthropicModelLabel } from "@common/anthropicModels";
-import {
-  AGENTIC_RECIPE_STAGES,
-  type AgenticRecipeStage,
-} from "@common/types";
-import {
-  Check,
-  ChevronsRight,
-  LoaderIcon,
-  RotateCcw,
-  ScrollText,
-} from "lucide-react";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-
-const STATUS_PREFIX = "<status>";
-const STATUS_SUFFIX = "</status>";
-const TOOL_PREFIX = "<tool>";
-const TOOL_SUFFIX = "</tool>";
-
-const STAGE_STATE_STYLES: Record<
-  AgenticRecipeStageUiState,
-  { row: string; indicator: string; label: string }
-> = {
-  pending: {
-    row: "text-gray-700",
-    indicator: "bg-gray-700",
-    label: "Pending",
-  },
-  in_progress: {
-    row: "text-yellow-500",
-    indicator: "text-yellow-500",
-    label: "In progress",
-  },
-  done: {
-    row: "text-green-600",
-    indicator: "text-green-600",
-    label: "Done",
-  },
-};
-
-function StageIndicator({ state }: { state: AgenticRecipeStageUiState }) {
-  const styles = STAGE_STATE_STYLES[state];
-  if (state === "pending") {
-    return (
-      <span
-        className={cn(
-          "h-2.5 w-2.5 shrink-0 rounded-full",
-          styles.indicator
-        )}
-        aria-hidden
-      />
-    );
-  }
-  if (state === "in_progress") {
-    return (
-      <ChevronsRight
-        className={cn("h-4 w-4 shrink-0", styles.indicator)}
-        aria-hidden
-      />
-    );
-  }
-  return (
-    <Check
-      className={cn("h-4 w-4 shrink-0", styles.indicator)}
-      aria-hidden
-    />
-  );
-}
-
-function parseTaggedLogMessage(
-  line: string,
-  prefix: string,
-  suffix: string
-): string | null {
-  if (!line.startsWith(prefix)) {
-    return null;
-  }
-  let message = line.slice(prefix.length);
-  if (message.endsWith(suffix)) {
-    message = message.slice(0, -suffix.length);
-  }
-  message = message.trim();
-  return message || null;
-}
-
-function parseStatusLogMessage(line: string): string | null {
-  return parseTaggedLogMessage(line, STATUS_PREFIX, STATUS_SUFFIX);
-}
-
-function isStageOrStatusLog(line: string): boolean {
-  return (
-    parseAgenticRecipeStageLog(line) !== null ||
-    parseStatusLogMessage(line) !== null ||
-    line.includes("```")
-  );
-}
-
-function parseToolLogMessage(line: string): string | null {
-  return parseTaggedLogMessage(line, TOOL_PREFIX, TOOL_SUFFIX);
-}
-
-function isSafeHttpUrl(href: string): boolean {
-  try {
-    const url = new URL(href);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function renderMarkdownCodeBlock(code: string, key: string) {
-  return (
-    <pre
-      key={key}
-      className="my-1 box-border block w-full max-w-full max-h-[50vh] overflow-auto whitespace-pre rounded-md border bg-muted/60 p-2 font-mono text-xs"
-    >
-      {code}
-    </pre>
-  );
-}
-
-function renderMarkdown(text: string, keyPrefix = "md"): ReactNode {
-  const fencePattern = /```[^\n]*\n?([\s\S]*?)```/g;
-  const nodes: ReactNode[] = [];
-  let lastIndex = 0;
-  let blockIndex = 0;
-  for (const match of text.matchAll(fencePattern)) {
-    const index = match.index ?? 0;
-    if (index > lastIndex) {
-      nodes.push(
-        <Fragment key={`${keyPrefix}-p-${blockIndex}`}>
-          {renderInlineMarkdown(
-            text.slice(lastIndex, index),
-            `${keyPrefix}-i-${blockIndex}`
-          )}
-        </Fragment>
-      );
-    }
-    nodes.push(
-      renderMarkdownCodeBlock(
-        match[1].replace(/^\n/, "").replace(/\n$/, ""),
-        `${keyPrefix}-c-${blockIndex}`
-      )
-    );
-    lastIndex = index + match[0].length;
-    blockIndex += 1;
-  }
-  if (lastIndex < text.length) {
-    nodes.push(
-      <Fragment key={`${keyPrefix}-p-end`}>
-        {renderInlineMarkdown(text.slice(lastIndex), `${keyPrefix}-i-end`)}
-      </Fragment>
-    );
-  }
-  return nodes;
-}
-
-function renderInlineMarkdown(text: string, keyPrefix = "md"): ReactNode {
-  const pattern = /\[([^\]]*)\]\(([^)]+)\)|`([^`]+)`|\*\*(.+?)\*\*/g;
-  const nodes: ReactNode[] = [];
-  let lastIndex = 0;
-  let matchIndex = 0;
-  for (const match of text.matchAll(pattern)) {
-    const index = match.index ?? 0;
-    if (index > lastIndex) {
-      nodes.push(
-        <Fragment key={`${keyPrefix}-t-${matchIndex}`}>
-          {text.slice(lastIndex, index)}
-        </Fragment>
-      );
-    }
-    const key = `${keyPrefix}-${matchIndex}`;
-    if (match[2] !== undefined) {
-      const href = match[2];
-      const label = match[1] ?? "";
-      if (isSafeHttpUrl(href)) {
-        nodes.push(
-          <a
-            key={key}
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2 hover:opacity-80"
-          >
-            {renderInlineMarkdown(label, key)}
-          </a>
-        );
-      } else {
-        nodes.push(<Fragment key={key}>{match[0]}</Fragment>);
-      }
-    } else if (match[3] !== undefined) {
-      nodes.push(
-        <pre key={key} className="inline whitespace-pre-wrap font-mono">
-          {match[3]}
-        </pre>
-      );
-    } else {
-      nodes.push(
-        <strong key={key}>
-          {renderInlineMarkdown(match[4] ?? "", key)}
-        </strong>
-      );
-    }
-    lastIndex = index + match[0].length;
-    matchIndex += 1;
-  }
-  if (lastIndex < text.length) {
-    nodes.push(
-      <Fragment key={`${keyPrefix}-t-end`}>{text.slice(lastIndex)}</Fragment>
-    );
-  }
-  return nodes;
-}
-
-function renderRecipeJobLogLine(line: string) {
-  const stage = parseAgenticRecipeStageLog(line);
-  if (stage) {
-    return (
-      <>
-        <em className="text-yellow-800">Stage:</em>{" "}
-        {AGENTIC_RECIPE_STAGE_LABELS[stage]}
-      </>
-    );
-  }
-  const statusMessage = parseStatusLogMessage(line);
-  if (statusMessage) {
-    return (
-      <>
-        <em className="text-green-800">Status changed:</em>{" "}
-        {renderMarkdown(statusMessage)}
-      </>
-    );
-  }
-  const toolMessage = parseToolLogMessage(line);
-  if (toolMessage) {
-    return (
-      <>
-        <em className="text-fuchsia-700">Tool:</em>{" "}
-        {renderMarkdown(toolMessage)}
-      </>
-    );
-  }
-  return renderMarkdown(line);
-}
-
-function latestStatusFromLogs(logs: string[]): string | null {
-  for (let i = logs.length - 1; i >= 0; i--) {
-    const statusMessage = parseStatusLogMessage(logs[i]);
-    if (statusMessage) {
-      return statusMessage;
-    }
-  }
-  return null;
-}
-
-function AgenticModelLabel({ model }: { model?: string | null }) {
-  if (!model) {
-    return null;
-  }
-  return (
-    <p className="text-xs opacity-80">Model: {anthropicModelLabel(model)}</p>
-  );
-}
-
-function AgenticStageList({
-  logs,
-  completed,
-}: {
-  logs: string[];
-  completed: boolean;
-}) {
-  const current = latestAgenticRecipeStageFromLogs(logs);
-  const states = agenticRecipeStageUiStates(current, { completed });
-
-  return (
-    <ol className="space-y-2">
-      {AGENTIC_RECIPE_STAGES.map((stage: AgenticRecipeStage) => {
-        const state = states[stage];
-        const styles = STAGE_STATE_STYLES[state];
-        return (
-          <li
-            key={stage}
-            className={cn("flex items-center gap-2 text-sm", styles.row)}
-          >
-            <StageIndicator state={state} />
-            <span>{AGENTIC_RECIPE_STAGE_LABELS[stage]}</span>
-            <span className="sr-only">{styles.label}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
+import { RecipeDetectionStatus, trpc } from "@/utils";
+import { LoaderIcon, RotateCcw, ScrollText } from "lucide-react";
+import { useEffect, useState } from "react";
 
 export default function RecipeJobStatus({ recipeId }: { recipeId: number }) {
   const [jobOutputOpen, setJobOutputOpen] = useState(false);
@@ -401,14 +109,6 @@ export default function RecipeJobStatus({ recipeId }: { recipeId: number }) {
     recipe.status === RecipeDetectionStatus.ERROR && !isRetrying;
   const showOutputButton =
     !isAgenticComplete || jobWatcher.logs.length > 0;
-  const lastStatus = latestStatusFromLogs(jobWatcher.logs);
-  const elapsedTickMs = jobWatcher.isTerminal ? 0 : 1000;
-  const elapsed = (
-    <TimeElapsedText
-      startTimestamp={jobWatcher.startedAt}
-      tickIntervalMs={elapsedTickMs}
-    />
-  );
 
   async function onReconfigure() {
     if (!recipe) {
@@ -470,51 +170,18 @@ export default function RecipeJobStatus({ recipeId }: { recipeId: number }) {
     <>
       {showAgenticRunningCard ? (
         <div className="mt-4 grid gap-2 md:grid-cols-[1fr_250px] lg:grid-cols-2 lg:gap-4">
-          <Card>
-            <CardHeader>
-              <CardDescription>Agentic Configuration</CardDescription>
-              <AgenticModelLabel model={agenticModel} />
-            </CardHeader>
-            <CardContent className="text-sm space-y-3">
-              {isAgenticComplete ? (
-                <div className="flex items-center">
-                  <Check className="mr-2 w-4 h-4" />
-                  <span>Agent finished configuring this recipe.</span>
-                </div>
-              ) : (
-                <div className="flex items-center">
-                  <LoaderIcon className="animate-spin mr-2 w-4 h-4" />
-                  <span>Agent is configuring this recipe…</span>
-                </div>
-              )}
-              <AgenticStageList
-                logs={jobWatcher.logs}
-                completed={isAgenticComplete}
-              />
-              {lastStatus ? (
-                <p
-                  className="font-serif text-muted-foreground line-clamp-6 break-words"
-                  title={lastStatus}
-                >
-                  {renderMarkdown(lastStatus)}
-                  {jobWatcher.startedAt ? <> · {elapsed}</> : null}
-                </p>
-              ) : jobWatcher.startedAt && !isAgenticComplete ? (
-                <p className="text-muted-foreground">Running for {elapsed}</p>
-              ) : null}
-              {showOutputButton ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setJobOutputOpen(true)}
-                >
-                  <ScrollText className="w-4 h-4 mr-2" />
-                  View output
-                </Button>
-              ) : null}
-            </CardContent>
-          </Card>
+          <AgenticPublicLogCard
+            title="Agentic Configuration"
+            logs={jobWatcher.logs}
+            isRunning={!isAgenticComplete && !jobWatcher.isTerminal}
+            isComplete={isAgenticComplete}
+            startedAt={jobWatcher.startedAt}
+            model={agenticModel}
+            runningLabel="Agent is configuring this recipe…"
+            completeLabel="Agent finished configuring this recipe."
+            showStages
+            stagesCompleted={isAgenticComplete}
+          />
         </div>
       ) : null}
       {showDetectPendingCard ? (
@@ -549,7 +216,7 @@ export default function RecipeJobStatus({ recipeId }: { recipeId: number }) {
               </p>
               {isAgenticJob ? (
                 <div className="mt-4">
-                  <AgenticStageList
+                  <AgenticRecipeStageList
                     logs={jobWatcher.logs}
                     completed={false}
                   />
@@ -604,7 +271,7 @@ export default function RecipeJobStatus({ recipeId }: { recipeId: number }) {
         onOpenChange={setJobOutputOpen}
         logs={jobWatcher.logs}
         isRunning={!jobWatcher.isTerminal}
-        renderLine={renderRecipeJobLogLine}
+        renderLine={renderAgenticPublicLogLine}
         isStageOrStatusLine={isStageOrStatusLog}
       />
     </>

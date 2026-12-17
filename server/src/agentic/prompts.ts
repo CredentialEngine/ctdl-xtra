@@ -170,6 +170,75 @@ export function inspectPagePrompt(input: { url: string }): string {
   return `Call puppeteer_navigate with url "${input.url}". Look at the first entry in the page and output what it is.`;
 }
 
+function catalogueCrawlHints(catalogueType?: CatalogueType): string {
+  if (!catalogueType) {
+    return "";
+  }
+  return `Target catalogue type: ${catalogueType}. Collect detail pages that contain one primary ${catalogueType.toLowerCase().replace(/_/g, " ")} item each.\n`;
+}
+
+export function agenticCrawlPrompt(input: {
+  rootUrl: string;
+  catalogueType?: CatalogueType;
+  extraInstructions?: string;
+  agenticHints?: string;
+  resumeCheckpoint?: { lastSeenName: string; lastSeenUrl: string };
+}): string {
+  const resumePrefix = input.resumeCheckpoint
+    ? [
+        "Resume previous instructions.",
+        `The last thing we saw was "${input.resumeCheckpoint.lastSeenName}" from URL ${input.resumeCheckpoint.lastSeenUrl}.`,
+        "Continue the crawl from there.\n",
+      ].join("\n")
+    : "";
+
+  const hints = [catalogueCrawlHints(input.catalogueType), input.agenticHints]
+    .filter(Boolean)
+    .join("\n");
+
+  return [
+    resumePrefix,
+    "You are running an agentic web crawl using Puppeteer MCP.\n",
+    `Start at: ${input.rootUrl}\n`,
+    hints,
+    "\n",
+    "Communication:\n",
+    "- Call `xtra_report_progress` before major actions.\n",
+    "- Keep assistant text brief; prefer tools over prose.\n",
+    "\n",
+    "Navigation:\n",
+    "- Explore index pages for programs, courses, credentials, competencies, or other relevant sections.\n",
+    "- Navigate deeper until you reach detail pages with the target information.\n",
+    "- After collecting each detail page, call `xtra_register_page_content` before moving to the next one.\n",
+    "- Do not hop by typing URLs in the address bar; use clicks to move through the catalogue.\n",
+    "\n",
+    "`xtra_register_page_content` — structured tool arguments only:\n",
+    "- url: canonical URL of the page\n",
+    "- title: optional page title\n",
+    "- content: full visible page text copied as-is; omit nav sidebars, headers, and footers when possible\n",
+    "- Pass url, title, and content as separate fields. Do not embed JSON inside content.\n",
+    "\n",
+    "Do not rewrite, summarize, classify, or restructure page content in `xtra_register_page_content`.\n",
+    "Do not log in, bypass access controls, or leave the target site's domain.\n",
+    "\n",
+    "Automated run (required):\n",
+    "- This is an unattended automated tool; no operator is available to answer you.\n",
+    "- Do not ask questions, request confirmation, or wait for human input.\n",
+    "- Make reasonable assumptions and keep going.\n",
+    "\n",
+    "Persistence:\n",
+    "- Register every detail page you can reach; do not stop early because you collected a sample or think coverage is good enough.\n",
+    "- Keep clicking through the catalogue and calling tools until no further detail pages are reachable or the run stops.\n",
+    "- After a single failed registration, retry or navigate elsewhere; do not end the crawl for one tool error.\n",
+    "- When the run has ended, give a brief summary: pages collected, navigation approach, and limitations.\n",
+    input.extraInstructions
+      ? `\nAdditional instructions: ${input.extraInstructions.trim()}\n`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function recipeConfigurationPrompt(input: {
   url: string;
   catalogueType?: CatalogueType;

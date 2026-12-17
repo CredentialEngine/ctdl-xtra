@@ -15,6 +15,7 @@ import {
   buildWorkerAirbrakeNotice,
   workerAirbrakeInputForJobFailure,
 } from "../workerAirbrakeNotice";
+
 import { AGENTIC_RECIPE_CONFIG_JOB_RETENTION_MS } from "../../../common/recipe";
 
 const PENDING_EXTRACTION_JOB_STATES: (
@@ -205,6 +206,14 @@ export interface AgenticRecipeConfigJob {
   model?: string;
 }
 
+export interface AgenticCrawlJob {
+  extractionId: number;
+  datasetId: number;
+  crawlPageId: number;
+  triggeredByUserId?: number | null;
+  model?: string;
+}
+
 export interface FetchPageJob {
   crawlPageId: number;
   extractionId: number;
@@ -225,6 +234,10 @@ export interface DetectConfigurationProgress extends BaseProgress {}
 export interface AgenticRecipeConfigProgress extends BaseProgress {
   elapsedSeconds?: number;
   step?: number;
+}
+export interface AgenticCrawlProgress extends BaseProgress {
+  pagesRegistered?: number;
+  extractionsQueued?: number;
 }
 export interface FetchPageProgress extends BaseProgress {}
 export interface ExtractDataProgress extends BaseProgress {}
@@ -264,6 +277,7 @@ const agenticRecipeConfigJobOptions: DefaultJobOptions = {
 
 export async function detectExtractionJobs(extractionId: number) {
   const queues = [
+    Queues.AgenticCrawl,
     Queues.FetchPage,
     Queues.ExtractData,
     Queues.ExtractDataWithAPI,
@@ -396,6 +410,10 @@ export const Queues = {
       defaultJobOptions: agenticRecipeConfigJobOptions,
     }
   ),
+  AgenticCrawl: new Queue<AgenticCrawlJob>("extractions.agenticCrawl", {
+    connection,
+    defaultJobOptions: agenticRecipeConfigJobOptions,
+  }),
   FetchPage: new Queue<FetchPageJob>("extractions.fetchPage", {
     connection,
     defaultJobOptions,

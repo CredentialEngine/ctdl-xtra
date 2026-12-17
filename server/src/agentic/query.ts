@@ -4,7 +4,9 @@ import {
   DEFAULT_MAX_TURNS,
   resolveAgentModel,
   type AgentEvent,
+  type AgentQueryError,
   type AgentRunResult,
+  type AgentRunUsage,
 } from "./types";
 import { mcpToolDisplayName } from "./permissions";
 import { serverPackageRoot } from "./paths";
@@ -37,6 +39,7 @@ export async function runAgentQuery(
   let resultText = "";
   let numTurns = 0;
   let totalCostUsd = 0;
+  let usage: AgentRunUsage | undefined;
   let terminalSubtype = "unknown";
   let terminalError: string | undefined;
 
@@ -88,6 +91,15 @@ export async function runAgentQuery(
       terminalSubtype = message.subtype;
       numTurns = message.num_turns;
       totalCostUsd = message.total_cost_usd;
+      usage = {
+        inputTokens: message.usage?.input_tokens ?? 0,
+        outputTokens: message.usage?.output_tokens ?? 0,
+        cacheReadInputTokens: message.usage?.cache_read_input_tokens ?? 0,
+        cacheCreationInputTokens:
+          message.usage?.cache_creation_input_tokens ?? 0,
+        numTurns: message.num_turns,
+        totalCostUsd: message.total_cost_usd,
+      };
       if (message.subtype === "success") {
         resultText = (message.result ?? "").trim();
       } else {
@@ -99,10 +111,14 @@ export async function runAgentQuery(
   }
 
   if (terminalSubtype !== "success" || !resultText) {
-    throw new Error(
+    const error: AgentQueryError = new Error(
       terminalError ||
         `Agent query did not complete (subtype=${terminalSubtype})`
     );
+    if (usage) {
+      error.agentUsage = usage;
+    }
+    throw error;
   }
 
   return {
@@ -111,6 +127,7 @@ export async function runAgentQuery(
     toolErrors,
     numTurns,
     totalCostUsd,
+    usage,
   };
 }
 

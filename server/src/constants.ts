@@ -5,6 +5,8 @@ import {
 
 export const SETTING_DEFAULTS = {
   MAX_EXTRACTION_BUDGET: 50,
+  AGENTIC_RECIPE_MAX_TURNS: 200,
+  AGENTIC_RECIPE_MAX_BUDGET: 15,
   PROXY_ENABLED: false,
   PROXY: [] as string[],
   OPENAI_API_KEY: "",

@@ -5,6 +5,7 @@ import { getAnthropic, textFromAnthropicMessage } from "../anthropic";
 import getLogger from "../logging";
 import { normalizeStrictJsonSchema, toolParametersJsonSchema } from "./jsonSchema";
 import { ANTHROPIC_MAX_TOKENS, usesForcedToolChoice } from "./models";
+import { estimateAnthropicUsageCost } from "./pricing";
 import {
   LlmContentPart,
   LlmMessage,
@@ -163,10 +164,11 @@ function parseToolUseInput(message: Anthropic.Message): unknown {
   return block.input;
 }
 
-function usageFrom(message: Anthropic.Message) {
+function usageFrom(message: Anthropic.Message, model: ProviderModel) {
   return {
     inputTokenCount: message.usage?.input_tokens || 0,
     outputTokenCount: message.usage?.output_tokens || 0,
+    costUsd: estimateAnthropicUsageCost(model, message.usage),
   };
 }
 
@@ -223,7 +225,7 @@ async function structuredJsonCompletion(
   );
   return {
     parsed: parseStructuredJson(message),
-    usage: usageFrom(message),
+    usage: usageFrom(message, model),
   };
 }
 
@@ -281,7 +283,7 @@ export const anthropicAdapter: LlmProviderAdapter = {
         toolCallArgs:
           (toolCallArgs as SimpleToolCompletionResult<T>["toolCallArgs"]) ??
           null,
-        ...usageFrom(message),
+        ...usageFrom(message, selectedModel),
       };
     } catch (error) {
       if (!isForcedToolChoiceUnsupported(error)) {

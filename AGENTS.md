@@ -11,6 +11,7 @@
   - `server/src/routers`: tRPC routers and route composition (`appRouter.ts`).
   - `server/src/workers`: BullMQ processors and worker orchestration (`worker.ts`).
   - `server/src/extraction` + `server/src/data`: crawling, parsing, and structured data helpers.
+  - `server/src/agentic`: shared Claude agent runtime (`runBrowserAgent`), Puppeteer + xTRA MCP (`XTRA_MCP_MODE=recipe|crawl`), recipe config worker and agentic crawl worker.
   - `server/src/emails`: React Email templates and `email.tsx` wiring.
   - `server/src/utils.ts`, `openai.ts`, `fastifySessionAuth.ts`, `fastifyAirbrakeNotifier.ts`: shared utilities, OpenAI helpers, session, and monitoring hooks.
 - `common/`: Shared helpers/types consumed by both client and server.

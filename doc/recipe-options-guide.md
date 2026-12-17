@@ -17,7 +17,8 @@ This guide explains every option available when configuring a **recipe** in CTDL
 7. [Dynamic Catalogue (Click-Based Discovery)](#dynamic-catalogue-click-based-discovery)
 8. [Pagination](#pagination)
 9. [Exact Link Pattern Match](#exact-link-pattern-match)
-10. [Testing Your Recipe](#testing-your-recipe)
+10. [Agentic Crawl](#agentic-crawl)
+11. [Testing Your Recipe](#testing-your-recipe)
 
 ---
 
@@ -46,7 +47,7 @@ The **Catalogue URL** is the starting point for the crawl. Choose the page that 
 
 ## Why Recipes (Recipes vs Agentic)
 
-xTRA can crawl a catalogue in two ways: with a **recipe**, or with an **agentic** (not exactly right now but, is planned to be added). They solve the same problem — find every course/program/credential/competency/etc page and extract it, but they do it very differently. This section explains why recipes exist, where they fall short, and when agentic is the better (or only) option.
+xTRA can crawl a catalogue in two ways: with a **recipe**, or with an **agentic** crawl. They solve the same problem — find every course/program/credential/competency/etc page and extract it, but they do it very differently. This section explains why recipes exist, where they fall short, and when agentic is the better (or only) option.
 
 ### Why recipes exist
 
@@ -117,6 +118,16 @@ That variability is inherent: you are trading a rigid, cheap map for a flexible,
 | **When to prefer it** | Default for well-organized catalogues | When a recipe cannot see or follow the catalogue |
 
 **Rule of thumb:** start with a recipe if you can copy item URLs and see a pattern. Use agentic when the catalogue lives behind a dynamic UI that does not respect links.
+
+### Agentic crawl (production extraction)
+
+When a recipe cannot use link regexes but the catalogue is still worth harvesting, enable **Agentic crawl** on the recipe and start an extraction from the catalogue UI as usual. This replaces the recipe's link-following walk with a single flat `DETAIL`-only configuration (no nested link levels); link regexes, pagination, and Dynamic Catalogue are not used.
+
+- xTRA enqueues an **agentic crawl** worker instead of `FetchPage` on the root URL.
+- A browser agent navigates by **clicks**, registers each detail page via **`xtra_register_page_content`**, and enqueues normal **`ExtractData`** jobs for entity extraction.
+- Progress and tool activity appear in job logs (`extractions.agenticCrawl` watch key: `agenticCrawl.{extractionId}`).
+
+All configuration options (page load wait, extra instructions, turn and budget caps, prompt hints) are described in [Agentic Crawl](#agentic-crawl).
 
 ---
 
@@ -498,6 +509,104 @@ Controls how xTRA builds URLs for the next level:
 
 **Recommendation:** Keep this **off** unless you see duplicate path segments or broken URLs in your extractions.
 
+---
+
+## Agentic Crawl
+
+**Location:** Top of the recipe configuration form (create and edit)  
+**Type:** Checkbox (on/off) + options
+
+### What it does
+
+When enabled, xTRA replaces the recipe's link-following walk with a **browser agent**: a model-driven crawler that opens the catalogue URL, clicks through the site like a person would, and registers every detail page it reaches. Each registered page then goes through the normal extraction pipeline, so results land in the dataset exactly as with a recipe.
+
+Link RegExp, recipe levels, Dynamic Catalogue, Pagination, and Exact Link Pattern Match are **not used** while Agentic crawl is on. Checking the box collapses the recipe configuration to a single flat level (page type `DETAIL` with no nested levels); unchecking it restores the classic recipe fields. The server enforces this: an agentic recipe must have `DETAIL` at the root and no nested link levels.
+
+### When to use it
+
+Agentic crawl is the fallback for catalogues a recipe cannot describe (see [Why Recipes (Recipes vs Agentic)](#why-recipes-recipes-vs-agentic)):
+
+- Dynamic SPAs that never change the URL, or where clicks do not produce linkable addresses.
+- Navigation that is not a real link *and* does not change the URL after a click (so Dynamic Catalogue cannot record destinations either).
+- Sites whose structure cannot be expressed as recipe levels + a link pattern, even after inspection.
+
+If a recipe is possible, prefer the recipe: agentic crawls are slower, more expensive, and less repeatable from run to run.
+
+### Options at a glance
+
+| Option | Required | Default | What it controls |
+|--------|----------|---------|------------------|
+| **Agentic crawl** | — | Off | Switches the crawl method from recipe to browser agent |
+| **Page load wait (seconds)** | No | 0 | Extra wait after each navigation before the agent interacts |
+| **Extra instructions** | No | — | Final instructions; refine or override the default crawl rules |
+| **Max agent turns** | No | 400 | Safety cap on how many steps the agent may take |
+| **Max agent budget USD** | No | 50 | Safety cap on model spend for the crawl |
+| **Prompt hints** | No | — | Early context about what to look for on the site |
+
+### Page load wait (seconds)
+
+Same semantics as the classic [Page Load Wait Time](#page-load-wait-time): an extra wait after the page loads before xTRA starts processing it. With agentic crawling this applies to each page the agent navigates to, which matters on sites whose content renders after the initial load. Leave at 0 when content is visible immediately.
+
+### Extra instructions (optional)
+
+**Type:** Free text (textarea)
+
+Final instructions for the crawl agent, placed **last** in its prompt — so they refine or override the default crawl rules. Use this field for scope and behaviour: what to skip, what to prioritize, and any site-specific traps.
+
+**Example:** `Skip staff directories. Prioritize course detail pages under Academics.`
+
+### Max agent turns (optional)
+
+**Type:** Number  
+**Default:** 400 (used when left empty)
+
+A **turn** is one step of the agent's loop (navigating, clicking, reading a page, calling a tool). When the agent reaches this many turns it stops and the extraction keeps the pages registered so far.
+
+- **Increase it** for very large catalogues where the agent runs out of turns before finishing.
+- **Decrease it** to bound the run time of a trial crawl.
+- Too low a value on a large site produces a partial crawl — check the "pages registered" count in the job log to judge whether the cap was the limiting factor.
+
+### Max agent budget USD (optional)
+
+**Type:** Number (dollars, accepts decimals)  
+**Default:** 50 (used when left empty)
+
+An approximate ceiling on the model spend for one crawl. When the budget is reached the agent stops and partial results are kept. Model usage is logged toward the extraction's cost summary, so you can compare the cost of agentic runs against recipe runs.
+
+- **Increase it** for large or slow catalogues where the agent needs many pages.
+- **Decrease it** when experimenting, to bound cost.
+
+### Prompt hints (optional)
+
+**Type:** Free text (textarea)
+
+Early context for the crawl agent, placed **before** it starts browsing. Use this field for **what to look for** — layout signals, how items are named, which sections matter — not for how the agent should behave (that belongs in [Extra instructions](#extra-instructions-optional)).
+
+**Example:** `Credential pages list the credential type under the page title; include continuing education certificates.`
+
+### How a run works
+
+1. Start an extraction from the catalogue UI as usual. xTRA enqueues an **agentic crawl** worker instead of the normal page fetch.
+2. The agent opens the catalogue URL and navigates **by clicks only** — it does not type URLs into the address bar.
+3. On each detail page it registers the page's full visible text via `xtra_register_page_content`.
+4. Registered pages are queued for normal entity extraction, so items appear in the dataset as with a recipe.
+5. Progress and tool activity stream into the job log on the extraction detail page; the final log line reports turns used, cost, and pages registered.
+
+### When a run stops
+
+- **Agent finishes on its own:** normal completion; the log reports turns, cost, and pages registered.
+- **Turn or budget limit reached, or an agent error occurs:** the run stops early and the extraction completes with **partial results** (the log says "Crawl stopped early …; partial results kept.").
+- **No pages registered at all:** the extraction fails with an error.
+- **Extraction cancelled:** the agent is stopped on the next event.
+
+### Tips
+
+- Coverage varies from run to run because the model decides what to click and when to stop. If a run comes back incomplete, rerun it — later runs can top up missing pages.
+- Use **Extra instructions** for known traps (login walls, off-site links, navigation-heavy pages) and **Prompt hints** for what the target pages look like.
+- Start with the default turn and budget caps; only raise them if the log shows the agent hit a cap with coverage still incomplete.
+- Local dev dry run (no database): `pnpm run agentic:experiment -- <url> --catalogue-type COURSES` from `server/`.
+
+---
 
 ## Testing Your Recipe
 
@@ -540,6 +649,10 @@ Use these when creating or tuning a recipe; you can still adjust the results man
 | **Wait (ms)** | Page loads slowly | Max wait for page/selector (default 30s) |
 | **Pagination** | Content split across pages | Detect button or inspect pagination |
 | **Exact Link Pattern Match** | Duplicate path segments in URLs | Keep off unless needed |
+| **Agentic crawl** | Site has no linkable URL map a recipe can follow | Toggle at the top of the recipe form |
+| **Extra instructions** (agentic) | Need to scope or steer the agent's behaviour | Your known site traps and priorities |
+| **Max agent turns / budget USD** (agentic) | Bound run time and cost | Defaults (400 turns / $50) fit most catalogues |
+| **Prompt hints** (agentic) | Tell the agent what target pages look like | Layout and naming signals from the site |
 
 ---
 
@@ -549,4 +662,4 @@ Use these when creating or tuning a recipe; you can still adjust the results man
 - Use the **Recipe Tester** to verify link extraction.
 - Start with a simple recipe (one or two levels) and add levels only if the site structure requires it.
 - If extractions fail or return wrong data, check: page type, link pattern, pagination, and whether Dynamic catalogue is needed.
-- If the catalogue is a dynamic site with no copyable item URLs, a recipe may not be the right tool — see [Why Recipes (Recipes vs Agentic)](#why-recipes-recipes-vs-agentic).
+- If the catalogue is a dynamic site with no copyable item URLs, a recipe may not be the right tool — see [Why Recipes (Recipes vs Agentic)](#why-recipes-recipes-vs-agentic) and [Agentic Crawl](#agentic-crawl).

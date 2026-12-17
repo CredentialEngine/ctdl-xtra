@@ -1,10 +1,12 @@
 export { runBrowserAgent, agentTargetUrl } from "./browserAgent";
 export { runAgentQuery } from "./query";
 export {
+  agenticCrawlPrompt,
   agenticRecipeConfigurationPrompt,
   inspectPagePrompt,
   recipeConfigurationPrompt,
 } from "./prompts";
+export { registerPageContent } from "./registerPageContent";
 export {
   formatAgentEventForPublicLog,
   parseXtraToolResult,

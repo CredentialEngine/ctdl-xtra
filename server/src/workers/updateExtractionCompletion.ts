@@ -117,16 +117,21 @@ async function computeCosts(
   for (const summary of apiCallSummary) {
     totalInputTokens += summary.totalInputTokens;
     totalOutputTokens += summary.totalOutputTokens;
+    const storedCostUsd = summary.totalCostUsd ?? null;
     callSites.push({
       callSite: summary.callSite,
       model: summary.model as ProviderModel,
       totalInputTokens: summary.totalInputTokens,
       totalOutputTokens: summary.totalOutputTokens,
-      estimatedCost: estimateCost(
-        summary.model as ProviderModel,
-        summary.totalInputTokens,
-        summary.totalOutputTokens
-      ),
+      totalCostUsd: storedCostUsd ?? undefined,
+      estimatedCost:
+        storedCostUsd != null
+          ? storedCostUsd
+          : estimateCost(
+              summary.model as ProviderModel,
+              summary.totalInputTokens,
+              summary.totalOutputTokens
+            ),
     });
   }
 

@@ -26,6 +26,11 @@ import {
   type SubmitVerificationState,
 } from "./recipeSubmitGates";
 import { applyStageReport, MAX_STAGE_CHANGES } from "./recipeStages";
+import {
+  readCrawlMcpContextFromEnv,
+  readXtraMcpModeFromEnv,
+} from "./crawlMcpEnv";
+import { registerPageContent, resetRegisterPageContentSessionCounter } from "./registerPageContent";
 import { parsePageLoadWaitTime } from "./xtraMcp";
 import { verifyRecipeLinks } from "./verifyRecipeLinks";
 import {
@@ -34,7 +39,49 @@ import {
   testExtraction,
 } from "./testExtraction";
 
-const TOOLS = [
+const CRAWL_TOOLS = [
+  {
+    name: "xtra_report_progress",
+    description:
+      "Explain what you are doing right now. Call before major inspection steps.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        message: {
+          type: "string",
+          description: "User-visible explanation of the current action",
+        },
+      },
+      required: ["message"],
+    },
+  },
+  {
+    name: "xtra_register_page_content",
+    description:
+      "Register the full visible text collected from a crawled detail page. Call once per page after navigating with Puppeteer.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: {
+          type: "string",
+          description: "Canonical URL of the page whose content is being registered",
+        },
+        title: {
+          type: "string",
+          description: "Page title if available, otherwise omit",
+        },
+        content: {
+          type: "string",
+          description:
+            "Full visible page text copied as-is from the page (not JSON)",
+        },
+      },
+      required: ["url", "content"],
+    },
+  },
+] as const;
+
+const RECIPE_TOOLS = [
   {
     name: "xtra_report_stage",
     description:
@@ -218,7 +265,58 @@ function resetVerificationState() {
   testExtractionSucceeded = false;
 }
 
-async function handleToolCall(name: string, args: Record<string, unknown>) {
+async function handleCrawlToolCall(name: string, args: Record<string, unknown>) {
+  switch (name) {
+    case "xtra_report_progress": {
+      const message = String(args.message ?? "").trim();
+      if (!message) {
+        return toolError("message is required");
+      }
+      return toolSuccess(
+        xtraPayload({
+          kind: "progress",
+          message,
+        })
+      );
+    }
+    case "xtra_register_page_content": {
+      const url = String(args.url ?? "").trim();
+      const content = String(args.content ?? "");
+      const title =
+        typeof args.title === "string" ? args.title : undefined;
+      if (!url) {
+        return toolError("url is required");
+      }
+      if (!content.trim()) {
+        return toolError("content is required");
+      }
+      try {
+        const context = readCrawlMcpContextFromEnv();
+        const result = await registerPageContent(
+          { url, title: title ?? null, content },
+          context
+        );
+        return toolSuccess(
+          xtraPayload({
+            kind: "page_registered",
+            url: result.url,
+            crawlPageId: result.crawlPageId,
+            registeredCount: result.registeredCount,
+            skippedExtract: result.skippedExtract === true,
+          })
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Could not register page";
+        return toolError(message);
+      }
+    }
+    default:
+      return toolError(`Unknown tool: ${name}`);
+  }
+}
+
+async function handleRecipeToolCall(name: string, args: Record<string, unknown>) {
   switch (name) {
     case "xtra_report_stage": {
       const result = applyStageReport(
@@ -394,6 +492,13 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
   }
 }
 
+async function handleToolCall(name: string, args: Record<string, unknown>) {
+  if (readXtraMcpModeFromEnv() === "crawl") {
+    return handleCrawlToolCall(name, args);
+  }
+  return handleRecipeToolCall(name, args);
+}
+
 function toolSuccess(text: string) {
   return {
     content: [{ type: "text" as const, text }],
@@ -421,7 +526,9 @@ const server = new Server(
 );
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [...TOOLS],
+  tools: [
+    ...(readXtraMcpModeFromEnv() === "crawl" ? CRAWL_TOOLS : RECIPE_TOOLS),
+  ],
 }));
 
 server.setRequestHandler(CallToolRequestSchema, async (request) =>
@@ -432,6 +539,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) =>
 );
 
 async function runServer() {
+  if (readXtraMcpModeFromEnv() === "crawl") {
+    resetRegisterPageContentSessionCounter();
+  }
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

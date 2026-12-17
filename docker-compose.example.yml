@@ -129,6 +129,8 @@ services:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
     volumes:
       - ./client:/app
+      # /app/common: Vite HMR for @common imports; /common: legacy ../../common paths
+      - ./common:/app/common
       - ./common:/common
       - client-node-modules:/app/node_modules
     ports:

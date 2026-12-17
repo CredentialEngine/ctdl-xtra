@@ -1,9 +1,12 @@
 import {
   ExtractionStatus,
+  isAgenticCrawlEnabled,
+  PageStatus,
   ProviderModel,
   RecipeDetectionStatus,
   Step,
 } from "../../../common/types";
+import { assertAgenticCrawlRecipeConfiguration } from "../agentic/recipeConfigurationValidation";
 import { findCatalogueById } from "../data/catalogues";
 import { createDataset } from "../data/datasets";
 import {
@@ -55,9 +58,13 @@ export async function startExtraction(
 
   await createExtractionAuditLog(extraction.id, userId, "START", null);
 
-  recipe.configuration.apiProvider
-    ? await launchAPIExtraction(catalogue, extraction, recipe)
-    : await launchLLMExtraction(catalogue, extraction, recipe);
+  if (recipe.configuration?.apiProvider) {
+    await launchAPIExtraction(catalogue, extraction, recipe);
+  } else if (isAgenticCrawlEnabled(recipe.configuration)) {
+    await launchAgenticCrawlExtraction(catalogue, extraction, recipe);
+  } else {
+    await launchLLMExtraction(catalogue, extraction, recipe);
+  }
 
   return extraction;
 }
@@ -100,6 +107,45 @@ export async function rerunDataExtraction(extractionId: number) {
     Queues.UpdateExtractionCompletion,
     { extractionId },
     `updateExtractionCompletion.${extractionId}`,
+    { every: REPEAT_UPDATE_COMPLETION_EVERY_MS }
+  );
+}
+
+async function launchAgenticCrawlExtraction(
+  _catalogue: typeof catalogues.$inferSelect,
+  extraction: typeof extractions.$inferSelect,
+  recipe: typeof recipes.$inferSelect
+) {
+  const configuration = recipe.configuration!;
+  assertAgenticCrawlRecipeConfiguration(configuration);
+
+  const step = await createStep({
+    extractionId: extraction.id,
+    step: Step.AGENTIC_CRAWL,
+    configuration,
+  });
+  const crawlPage = await createPage({
+    crawlStepId: step.id,
+    step: Step.AGENTIC_CRAWL,
+    extractionId: extraction.id,
+    url: recipe.url,
+    pageType: configuration.pageType,
+    status: PageStatus.IN_PROGRESS,
+  });
+  const dataset = await createDataset(extraction.id);
+  submitJob(
+    Queues.AgenticCrawl,
+    {
+      extractionId: extraction.id,
+      datasetId: dataset.id,
+      crawlPageId: crawlPage.id,
+    },
+    `agenticCrawl.${extraction.id}`
+  );
+  submitRepeatableJob(
+    Queues.UpdateExtractionCompletion,
+    { extractionId: extraction.id },
+    `updateExtractionCompletion.${extraction.id}`,
     { every: REPEAT_UPDATE_COMPLETION_EVERY_MS }
   );
 }

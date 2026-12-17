@@ -57,12 +57,16 @@ export interface SimpleToolCompletionResult<T extends ToolCallParameters> {
   toolCallArgs: ToolCallReturn<T> | null;
   inputTokenCount: number;
   outputTokenCount: number;
+  /** Estimated or provider-reported USD cost; undefined when not computed. */
+  costUsd?: number;
 }
 
 export interface StructuredCompletionResult<T extends ToolCallParameters> {
   result: ToolCallReturn<T> | null;
   inputTokenCount: number;
   outputTokenCount: number;
+  /** Estimated or provider-reported USD cost; undefined when not computed. */
+  costUsd?: number;
 }
 
 export interface LLMProviderApi {

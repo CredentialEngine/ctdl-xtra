@@ -3,6 +3,10 @@ import { OpenAIApiKeyForm } from "./openapi";
 import { ProxySettingsForm } from "./proxy";
 import { MaxExtractionBudgetForm } from "./budget";
 import { AgenticRecipeModelForm } from "./agenticRecipeModel";
+import {
+  AgenticRecipeMaxBudgetForm,
+  AgenticRecipeMaxTurnsForm,
+} from "./agenticRecipeLimits";
 import { DefaultExtractionModelForm } from "./defaultModel";
 
 export default function Settings() {
@@ -18,6 +22,8 @@ export default function Settings() {
         <MaxExtractionBudgetForm />
         <DefaultExtractionModelForm />
         <AgenticRecipeModelForm />
+        <AgenticRecipeMaxTurnsForm />
+        <AgenticRecipeMaxBudgetForm />
       </div>
     </>
   );

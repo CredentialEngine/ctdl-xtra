@@ -8,6 +8,7 @@
     "db:migrate": "drizzle-kit up && drizzle-kit migrate",
     "run:update-completion": "tsx -r dotenv/config scripts/runUpdateCompletionStats.ts",
     "agentic:inspect-page": "tsx -r dotenv/config src/agentic/cli/loadPage.ts",
+    "agentic:experiment": "tsx -r dotenv/config src/agentic/cli/experiment.ts",
     "test": "vitest",
     "test:html": "vitest --reporter=html"
   },

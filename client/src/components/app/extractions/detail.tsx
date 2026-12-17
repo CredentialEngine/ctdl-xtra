@@ -45,8 +45,11 @@ import { Bar, BarChart, XAxis, YAxis } from "recharts";
 import { Link, useLocation, useParams } from "wouter";
 import { displayRecipeDetails } from "../recipes/util";
 import AuditLogModal from "./AuditLogModal";
+import ExtractionAgenticCrawlStatus, {
+  extractionUsesAgenticCrawl,
+} from "./ExtractionAgenticCrawlStatus";
 import SampleModal from "./SampleModal";
-import { displayStepType } from "./utils";
+import { displayCallSite, displayStepType } from "./utils";
 
 function displayStepParent(steps: CrawlStep[], parentId: number) {
   const parent = steps.find((s) => s.id == parentId);
@@ -875,7 +878,7 @@ export default function ExtractionDetail() {
                                 <TableHead>Input Tokens</TableHead>
                                 <TableHead>Output Tokens</TableHead>
                                 <TableHead className="text-right">
-                                  Est. Cost
+                                  Cost
                                 </TableHead>
                               </TableRow>
                             </TableHeader>
@@ -885,7 +888,9 @@ export default function ExtractionDetail() {
                                   <TableRow
                                     key={`${callSite.callSite}-${callSite.model}`}
                                   >
-                                    <TableCell>{callSite.callSite}</TableCell>
+                                    <TableCell>
+                                      {displayCallSite(callSite.callSite)}
+                                    </TableCell>
                                     <TableCell>{modelLabel(callSite.model)}</TableCell>
                                     <TableCell>
                                       {callSite.totalInputTokens}
@@ -894,7 +899,9 @@ export default function ExtractionDetail() {
                                       {callSite.totalOutputTokens}
                                     </TableCell>
                                     <TableCell className="text-right">
-                                      {callSite.estimatedCost.toFixed(2)}
+                                      {callSite.totalCostUsd != null
+                                        ? callSite.totalCostUsd.toFixed(4)
+                                        : callSite.estimatedCost.toFixed(2)}
                                     </TableCell>
                                   </TableRow>
                                 )
@@ -916,6 +923,9 @@ export default function ExtractionDetail() {
                                   .totalOutputTokens
                               }
                             </div>
+                            <div className="mt-2">
+                              Anthropic models are tracked directly by reported costs as their pricing has more token types which are not stored in xTRA at this time.
+                            </div>
                           </div>
                         </AccordionContent>
                       </AccordionItem>
@@ -935,6 +945,14 @@ export default function ExtractionDetail() {
             </Card>
           ) : null}
         </div>
+        <ExtractionAgenticCrawlStatus
+          extractionId={extraction.id}
+          extractionStatus={extraction.status as ExtractionStatus}
+          agenticCrawlEnabled={extractionUsesAgenticCrawl(
+            extraction.recipe.configuration,
+            extraction.crawlSteps
+          )}
+        />
         <Card className="mt-4">
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <CardTitle>Extraction Steps</CardTitle>

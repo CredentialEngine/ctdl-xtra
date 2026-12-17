@@ -1,4 +1,5 @@
 import { Control, UseFormSetValue } from "react-hook-form";
+import { useFormContext } from "react-hook-form";
 import {
   FormControl,
   FormDescription,
@@ -12,6 +13,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { CatalogueType } from "../../../../../common/types";
 import { trpc } from "@/utils";
 import { ExpandableRecipeSection } from "./ExpandableRecipeSection";
+import { AgenticCrawlSection } from "./AgenticCrawlSection";
 import { RecipeLevel, FormRecipeConfiguration } from "./RecipeLevel";
 
 type RecipeFormData = {
@@ -32,6 +34,9 @@ export function RecipeConfigurationEditor({
   setValue,
   catalogueType,
 }: RecipeConfigurationEditorProps) {
+  const form = useFormContext<RecipeFormData>();
+  const agenticCrawlEnabled =
+    form.watch("configuration.agenticCrawl.enabled") === true;
   const { toast } = useToast();
   const detectPagination = trpc.recipes.detectPagination.useMutation();
   const detectUrlRegexp = trpc.recipes.detectUrlRegexp.useMutation();
@@ -118,39 +123,51 @@ export function RecipeConfigurationEditor({
 
   return (
     <div className="space-y-4">
-      <ExpandableRecipeSection expanded contentClassName="space-y-2">
-        <FormField
-          control={control}
-          name="configuration.pageLoadWaitTime"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Page Load Wait Time (seconds)</FormLabel>
-              <FormControl>
-                <Input
-                  type="number"
-                  placeholder="0"
-                  {...field}
-                  onChange={(e) => {
-                    const value = e.target.value ? parseInt(e.target.value) : undefined;
-                    field.onChange(value);
-                  }}
-                  value={(field.value ?? "") as string | number}
-                />
-              </FormControl>
-              <FormDescription>
-                How long to wait (in seconds) for the page to fully load after opening. This is useful for pages that dynamically load content. Leave empty or 0 for no additional wait.
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-      </ExpandableRecipeSection>
-      <RecipeLevel
-        path="configuration"
-        control={control}
-        onDetectUrlRegexp={onDetectUrlRegexp}
-        onDetectPagination={onDetectPagination}
+      <AgenticCrawlSection
+        control={
+          control as unknown as Control<{ configuration?: FormRecipeConfiguration }>
+        }
       />
+      {!agenticCrawlEnabled && (
+        <>
+          <ExpandableRecipeSection expanded contentClassName="space-y-2">
+            <FormField
+              control={control}
+              name="configuration.pageLoadWaitTime"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Page Load Wait Time (seconds)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      placeholder="0"
+                      {...field}
+                      onChange={(e) => {
+                        const value = e.target.value
+                          ? parseInt(e.target.value, 10)
+                          : undefined;
+                        field.onChange(value);
+                      }}
+                      value={(field.value ?? "") as string | number}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    How long to wait (in seconds) for the page to fully load
+                    after opening. Leave empty or 0 for no additional wait.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </ExpandableRecipeSection>
+          <RecipeLevel
+            path="configuration"
+            control={control}
+            onDetectUrlRegexp={onDetectUrlRegexp}
+            onDetectPagination={onDetectPagination}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -3,15 +3,20 @@ import { normalizeUrl, isProxyError } from "../utils";
 import getLogger from "../logging";
 import { buildAgentChromeSession } from "./chrome";
 import {
+  AGENTIC_CRAWL_ALLOWED_TOOLS,
   AGENTIC_RECIPE_ALLOWED_TOOLS,
   PUPPETEER_ALLOWED_TOOLS,
   PUPPETEER_TOOL_PREFIX,
   XTRA_TOOL_PREFIX,
+  allowAgenticCrawlTools,
   allowAgenticRecipeTools,
   allowPuppeteerTools,
 } from "./permissions";
+import { xtraCrawlMcpEnv } from "./crawlMcpEnv";
 import { mergeMcpSubprocessEnv } from "./mcpEntry";
 import { xtraMcpCommand, xtraMcpEnv } from "./xtraMcp";
+import type { AgentQueryError, AgentRunUsage, AgentSession } from "./types";
+import { agentUsageFromError } from "./types";
 import {
   PROXY_ROTATE_PREFIX,
   buildAgentProxyAttempts,
@@ -47,6 +52,7 @@ export async function runBrowserAgent(
   }
 
   let lastFailure: string | undefined;
+  let lastFailureUsage: AgentRunUsage | undefined;
   for (let index = 0; index < attempts.length; index++) {
     const proxyUrl = attempts[index];
     const status = formatProxyRotateStatus(
@@ -95,6 +101,7 @@ export async function runBrowserAgent(
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Browser agent failed";
+      lastFailureUsage = agentUsageFromError(error) ?? lastFailureUsage;
       if (
         isProxyError(error instanceof Error ? error : message) ||
         isAgenticProxyFailure(message)
@@ -109,9 +116,13 @@ export async function runBrowserAgent(
     }
   }
 
-  throw new Error(
+  const finalError: AgentQueryError = new Error(
     `Browser agent failed after ${attempts.length} proxy attempts. Last error: ${lastFailure ?? "unknown"}`
   );
+  if (lastFailureUsage) {
+    finalError.agentUsage = lastFailureUsage;
+  }
+  throw finalError;
 }
 
 async function runBrowserAgentOnce(
@@ -120,14 +131,14 @@ async function runBrowserAgentOnce(
 ): Promise<AgentRunResult> {
   const browser = options.browser ?? {};
   const apiKey = options.apiKey?.trim() || (await findAnthropicApiKey());
-  const session = buildAgentChromeSession({
+  const chromeSession = buildAgentChromeSession({
     proxyUrl,
     pageLoadWaitTime: browser.pageLoadWaitTime,
     pageSetup: browser.pageSetup,
   });
 
   const mcp = puppeteerMcpCommand();
-  const mcpEnv = puppeteerMcpEnv(session);
+  const mcpEnv = puppeteerMcpEnv(chromeSession);
 
   logger.info(
     `Starting Claude agent query (mcp=${mcp.command} ${mcp.args.join(" ")}${proxyUrl ? " via proxy" : ""})`
@@ -137,7 +148,7 @@ async function runBrowserAgentOnce(
     message: `Starting browser agent${proxyUrl ? " via proxy" : ""}`,
   });
 
-  const agenticRecipe = options.agenticRecipe;
+  const agentSession = resolveAgentSession(options);
   const mcpServers: Record<
     string,
     { command: string; args: string[]; env: Record<string, string> }
@@ -148,31 +159,51 @@ async function runBrowserAgentOnce(
       env: mergeMcpSubprocessEnv(mcpEnv),
     },
   };
-  if (agenticRecipe) {
+  if (agentSession) {
     const xtra = xtraMcpCommand();
+    const xtraEnv =
+      agentSession.kind === "recipe_config"
+        ? xtraMcpEnv({
+            recipeId: agentSession.recipeId,
+            pageLoadWaitTime: browser.pageLoadWaitTime,
+            pageSetup: browser.pageSetup,
+          })
+        : xtraCrawlMcpEnv(
+            {
+              extractionId: agentSession.extractionId,
+              datasetId: agentSession.datasetId,
+              crawlStepId: agentSession.crawlStepId,
+              baseUrl: agentSession.baseUrl,
+              catalogueType: agentSession.catalogueType,
+              pageLoadWaitTime: browser.pageLoadWaitTime,
+              pageSetup: browser.pageSetup,
+            },
+            { dryRun: agentSession.dryRun }
+          );
     mcpServers.xtra = {
       command: xtra.command,
       args: xtra.args,
-      env: mergeMcpSubprocessEnv(
-        xtraMcpEnv({
-          recipeId: agenticRecipe.recipeId,
-          pageLoadWaitTime: browser.pageLoadWaitTime,
-          pageSetup: browser.pageSetup,
-        })
-      ),
+      env: mergeMcpSubprocessEnv(xtraEnv),
     };
   }
 
+  const crawlSession = agentSession?.kind === "crawl";
   const result = await runAgentQuery({
     prompt: options.prompt,
     apiKey,
     model: options.model,
     maxTurns: options.maxTurns,
     maxBudgetUsd: options.maxBudgetUsd,
-    allowedTools: agenticRecipe
-      ? AGENTIC_RECIPE_ALLOWED_TOOLS
-      : PUPPETEER_ALLOWED_TOOLS,
-    canUseTool: agenticRecipe ? allowAgenticRecipeTools : allowPuppeteerTools,
+    allowedTools: crawlSession
+      ? AGENTIC_CRAWL_ALLOWED_TOOLS
+      : agentSession
+        ? AGENTIC_RECIPE_ALLOWED_TOOLS
+        : PUPPETEER_ALLOWED_TOOLS,
+    canUseTool: crawlSession
+      ? allowAgenticCrawlTools
+      : agentSession
+        ? allowAgenticRecipeTools
+        : allowPuppeteerTools,
     mcpServers,
     onEvent: options.onEvent,
   });
@@ -187,7 +218,10 @@ async function runBrowserAgentOnce(
   if (requireBrowserTool && !usedBrowser) {
     throw new Error("Agent finished without calling a Puppeteer MCP tool");
   }
-  if (options.agenticRecipe && !usedXtra) {
+  const requireXtra =
+    options.requireXtraTool ??
+    (agentSession?.kind === "crawl" || agentSession?.kind === "recipe_config");
+  if (requireXtra && agentSession && !usedXtra) {
     throw new Error("Agent finished without calling an xTRA MCP tool");
   }
 
@@ -196,4 +230,19 @@ async function runBrowserAgentOnce(
 
 export function agentTargetUrl(url: string, baseUrl?: string): string {
   return normalizeUrl(url, baseUrl);
+}
+
+function resolveAgentSession(
+  options: RunBrowserAgentOptions
+): AgentSession | undefined {
+  if (options.session) {
+    return options.session;
+  }
+  if (options.agenticRecipe) {
+    return {
+      kind: "recipe_config",
+      recipeId: options.agenticRecipe.recipeId,
+    };
+  }
+  return undefined;
 }
