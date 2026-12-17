@@ -46,6 +46,9 @@ import {
   startExtraction,
 } from "../extraction/startExtraction";
 import { getActiveJobCountsForExtraction } from "../workers";
+import { resolveAgentModel } from "../agentic/types";
+import { toWatchRef } from "../jobWatching";
+import { Queues } from "../workers";
 
 export const extractionsRouter = router({
   create: authenticatedProcedure
@@ -154,6 +157,30 @@ export const extractionsRouter = router({
     )
     .query(async (opts) => {
       return getActiveJobCountsForExtraction(opts.input.id);
+    }),
+  agenticCrawlJobStatus: publicProcedure
+    .input(
+      z.object({
+        extractionId: z.number().int().positive(),
+      })
+    )
+    .query(async (opts) => {
+      const jobId = `agenticCrawl.${opts.input.extractionId}`;
+      const job = await Queues.AgenticCrawl.getJob(jobId);
+      if (!job) {
+        return null;
+      }
+      const state = await job.getState();
+      const progress = job.progress as
+        | import("../workers").AgenticCrawlProgress
+        | undefined;
+      const watch = toWatchRef(Queues.AgenticCrawl, jobId);
+      return {
+        state,
+        progress: progress ?? null,
+        model: resolveAgentModel(job.data.model),
+        ...watch,
+      };
     }),
   destroy: publicProcedure
     .input(

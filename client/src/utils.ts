@@ -36,7 +36,7 @@ export {
   PageStatus,
   RecipeDetectionStatus,
   Step,
-} from "../../common/types";
+} from "@common/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

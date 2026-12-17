@@ -64,10 +64,26 @@ export interface PageSetupConfig {
   steps: PageSetupStep[];
 }
 
+export interface AgenticCrawlConfiguration {
+  enabled: boolean;
+  extraInstructions?: string;
+  maxTurns?: number;
+  maxBudgetUsd?: number;
+  /** Optional prompt fragment; may also be set by agentic recipe configuration. */
+  agenticHints?: string;
+}
+
+export function isAgenticCrawlEnabled(
+  configuration: RecipeConfiguration | null | undefined
+): boolean {
+  return configuration?.agenticCrawl?.enabled === true;
+}
+
 export interface RecipeConfiguration<
   ConfigType extends ApiProvider = ApiProvider,
 > {
   pageType: PageType;
+  agenticCrawl?: AgenticCrawlConfiguration;
   linkRegexp?: string;
   clickSelector?: string;
   clickOptions?: ClickDiscoveryOptions;
@@ -179,6 +195,7 @@ export enum Step {
   FETCH_PAGINATED = "FETCH_PAGINATED",
   FETCH_LINKS = "FETCH_LINKS",
   FETCH_VIA_API = "FETCH_VIA_API",
+  AGENTIC_CRAWL = "AGENTIC_CRAWL",
 }
 
 export interface FetchFailureReason {
@@ -237,6 +254,8 @@ export interface CostCallSite {
   model: ProviderModel;
   totalInputTokens: number;
   totalOutputTokens: number;
+  /** Stored USD cost from the API call log; present when the call reported one. */
+  totalCostUsd?: number;
   estimatedCost: number;
 }
 

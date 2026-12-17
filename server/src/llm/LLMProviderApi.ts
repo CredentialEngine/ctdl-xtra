@@ -31,7 +31,11 @@ async function logCompletion(
     model?: ProviderModel;
     logApiCall?: SimpleToolCompletionOptions["logApiCall"];
   },
-  usage: { inputTokenCount: number; outputTokenCount: number }
+  usage: {
+    inputTokenCount: number;
+    outputTokenCount: number;
+    costUsd?: number;
+  }
 ) {
   if (!options.logApiCall) {
     return;
@@ -46,6 +50,7 @@ async function logCompletion(
     {
       datasetId: options.logApiCall.datasetId,
       crawlPageId: options.logApiCall.crawlPageId,
+      costUsd: usage.costUsd,
     }
   );
 }

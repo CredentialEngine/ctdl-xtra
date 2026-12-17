@@ -17,6 +17,7 @@ export interface XtraMcpSession {
 
 export function xtraMcpEnv(session: XtraMcpSession): Record<string, string> {
   const env: Record<string, string> = {
+    XTRA_MCP_MODE: "recipe",
     [XTRA_RECIPE_ID_ENV]: String(session.recipeId),
   };
   if (session.pageSetup) {

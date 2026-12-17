@@ -94,3 +94,37 @@ export function estimateCost(
   const outputCost = (outputTokens / 1_000_000) * prices.per1MOutput;
   return inputCost + outputCost;
 }
+
+/**
+ * Estimate cost from a raw Anthropic usage payload. The plain Anthropic SDK
+ * does not report cost, so unlike the flat input/output totals this accounts
+ * for cache reads (0.1x input price) and cache writes (1.25x input price).
+ * Returns undefined when the model has no configured pricing or usage is
+ * missing.
+ */
+export function estimateAnthropicUsageCost(
+  model: ProviderModel,
+  usage:
+    | {
+        input_tokens?: number | null;
+        output_tokens?: number | null;
+        cache_creation_input_tokens?: number | null;
+        cache_read_input_tokens?: number | null;
+      }
+    | undefined
+): number | undefined {
+  const prices = ModelPrices[model];
+  if (!prices || !usage) {
+    return undefined;
+  }
+  const inputTokens = usage.input_tokens || 0;
+  const outputTokens = usage.output_tokens || 0;
+  const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
+  const cacheReadTokens = usage.cache_read_input_tokens || 0;
+  const inputCost =
+    ((inputTokens + cacheWriteTokens * 1.25 + cacheReadTokens * 0.1) /
+      1_000_000) *
+    prices.per1MInput;
+  const outputCost = (outputTokens / 1_000_000) * prices.per1MOutput;
+  return inputCost + outputCost;
+}

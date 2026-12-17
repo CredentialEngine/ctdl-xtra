@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   AnyPgColumn,
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -182,9 +183,13 @@ export async function readScreenshot(
     crawlStepId.toString(),
     `${crawlPageId}.webp.gz`
   );
-  const compressedContent = await fs.readFile(filePath);
-  const decompressedContent = await gunzip(compressedContent);
-  return decompressedContent.toString("base64");
+  try {
+    const compressedContent = await fs.readFile(filePath);
+    const decompressedContent = await gunzip(compressedContent);
+    return decompressedContent.toString("base64");
+  } catch {
+    return "";
+  }
 }
 
 export const catalogueTypeEnum = pgEnum(
@@ -341,6 +346,7 @@ const modelApiCalls = pgTable(
     callSite: text("call_site").notNull(),
     input_token_count: integer("input_token_count").notNull(),
     output_token_count: integer("output_token_count").notNull(),
+    costUsd: doublePrecision("cost_usd"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     datasetId: integer("dataset_id").references(() => datasets.id, {
       onDelete: "cascade"

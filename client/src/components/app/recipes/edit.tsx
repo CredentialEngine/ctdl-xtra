@@ -114,16 +114,44 @@ const PageSetupConfigSchema = z
     });
   });
 
-const RecipeConfigurationSchema: z.ZodType<any> = z.object({
-  pageType: z.nativeEnum(PageType),
-  linkRegexp: z.string().optional(),
-  pagination: PaginationSchema.optional(),
-  links: z.lazy(() => RecipeConfigurationSchema).optional(),
-  pageLoadWaitTime: z.number().optional().default(0),
-  exactLinkPatternMatch: z.boolean().optional(),
-  contentSelector: z.string().optional(),
-  pageSetup: PageSetupConfigSchema.optional(),
+const AgenticCrawlSchema = z.object({
+  enabled: z.boolean(),
+  extraInstructions: z.string().optional(),
+  maxTurns: z.number().int().positive().optional(),
+  maxBudgetUsd: z.number().positive().optional(),
+  agenticHints: z.string().optional(),
 });
+
+const RecipeConfigurationSchema: z.ZodType<any> = z
+  .object({
+    pageType: z.nativeEnum(PageType),
+    agenticCrawl: AgenticCrawlSchema.optional(),
+    linkRegexp: z.string().optional(),
+    pagination: PaginationSchema.optional(),
+    links: z.lazy(() => RecipeConfigurationSchema).optional(),
+    pageLoadWaitTime: z.number().optional().default(0),
+    exactLinkPatternMatch: z.boolean().optional(),
+    contentSelector: z.string().optional(),
+    pageSetup: PageSetupConfigSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.agenticCrawl?.enabled) {
+      if (data.pageType !== PageType.DETAIL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Agentic crawl requires page type DETAIL",
+          path: ["pageType"],
+        });
+      }
+      if (data.links) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Agentic crawl cannot use nested recipe levels",
+          path: ["links"],
+        });
+      }
+    }
+  });
 
 const FormSchema = z.object({
   name: z.preprocess(
@@ -465,7 +493,8 @@ export default function EditRecipe() {
                 ) : null}
               </div>
               {/* Add the Test Link Regex component here, after Crawling Configuration, if recipe.status == SUCCESS */}
-              {recipe.status == RecipeDetectionStatus.SUCCESS && (
+              {recipe.status == RecipeDetectionStatus.SUCCESS &&
+                !form.watch("configuration.agenticCrawl.enabled") && (
                 <TestLinkRegex
                   defaultUrl={recipe.url}
                   defaultRegex={getFirstLevelRegex(recipe)}

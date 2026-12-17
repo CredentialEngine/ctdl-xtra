@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  isAgenticCrawlEnabled,
   PageType,
   RecipeConfiguration,
   UrlPatternType,
@@ -73,6 +74,15 @@ export const AgentRecipeConfigurationSchema: z.ZodType<RecipeConfiguration> =
       exactLinkPatternMatch: z.boolean().optional(),
       contentSelector: z.string().optional(),
       pageSetup: PageSetupConfigSchema.optional(),
+      agenticCrawl: z
+        .object({
+          enabled: z.boolean(),
+          extraInstructions: z.string().optional(),
+          maxTurns: z.number().int().positive().optional(),
+          maxBudgetUsd: z.number().positive().optional(),
+          agenticHints: z.string().optional(),
+        })
+        .optional(),
     })
   );
 
@@ -98,4 +108,22 @@ export function assertRecipeConfigurationHasDetailLeaf(
     current = current.links;
   }
   throw new Error("Recipe configuration must end with a DETAIL level");
+}
+
+export function assertAgenticCrawlRecipeConfiguration(
+  configuration: RecipeConfiguration
+): void {
+  if (!isAgenticCrawlEnabled(configuration)) {
+    throw new Error("Agentic crawl is not enabled for this recipe");
+  }
+  if (configuration.pageType !== PageType.DETAIL) {
+    throw new Error(
+      "Agentic crawl recipes must use pageType DETAIL at the root level"
+    );
+  }
+  if (configuration.links) {
+    throw new Error(
+      "Agentic crawl recipes must not define nested link levels"
+    );
+  }
 }

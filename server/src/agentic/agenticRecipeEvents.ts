@@ -12,7 +12,8 @@ export interface ParsedXtraEvent {
     | "verify"
     | "submit"
     | "test_extraction"
-    | "give_up";
+    | "give_up"
+    | "page_registered";
   stage?: AgenticRecipeStage;
   changed?: boolean;
   message?: string;
@@ -21,6 +22,9 @@ export interface ParsedXtraEvent {
   url?: string;
   entryCount?: number;
   configuration?: unknown;
+  registeredCount?: number;
+  crawlPageId?: number;
+  skippedExtract?: boolean;
 }
 
 export type FormattedAgentLog =
@@ -47,6 +51,9 @@ export function parseXtraToolResult(message: string): ParsedXtraEvent | null {
       linkRegexp?: unknown;
       entryCount?: number;
       configuration?: unknown;
+      registeredCount?: number;
+      crawlPageId?: number;
+      skippedExtract?: boolean;
     };
     if (!parsed.xtraEvent || !parsed.kind) {
       return null;
@@ -57,7 +64,8 @@ export function parseXtraToolResult(message: string): ParsedXtraEvent | null {
       parsed.kind !== "verify" &&
       parsed.kind !== "submit" &&
       parsed.kind !== "test_extraction" &&
-      parsed.kind !== "give_up"
+      parsed.kind !== "give_up" &&
+      parsed.kind !== "page_registered"
     ) {
       return null;
     }
@@ -80,6 +88,13 @@ export function parseXtraToolResult(message: string): ParsedXtraEvent | null {
       extracted: parsed.extracted,
       url: typeof parsed.url === "string" ? parsed.url : undefined,
       entryCount: parsed.entryCount,
+      registeredCount:
+        typeof parsed.registeredCount === "number"
+          ? parsed.registeredCount
+          : undefined,
+      crawlPageId:
+        typeof parsed.crawlPageId === "number" ? parsed.crawlPageId : undefined,
+      skippedExtract: parsed.skippedExtract === true,
       ...(parsed.configuration !== undefined
         ? { configuration: parsed.configuration }
         : {}),
@@ -147,6 +162,13 @@ export function formatAgentEventForPublicLog(
     }
     if (parsed.kind === "give_up" && parsed.message) {
       return { kind: "status", message: parsed.message };
+    }
+    if (parsed.kind === "page_registered" && parsed.url) {
+      const skipped = parsed.skippedExtract ? " (already queued)" : "";
+      return {
+        kind: "plain",
+        message: `Registered page ${parsed.registeredCount ?? "?"}: ${parsed.url}${skipped}`,
+      };
     }
   }
   return null;

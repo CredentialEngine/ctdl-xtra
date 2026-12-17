@@ -108,6 +108,15 @@ const RecipeConfigurationSchema = z.object({
   exactLinkPatternMatch: z.boolean().optional(),
   contentSelector: z.string().optional(),
   pageSetup: PageSetupConfigSchema.optional(),
+  agenticCrawl: z
+    .object({
+      enabled: z.boolean(),
+      extraInstructions: z.string().optional(),
+      maxTurns: z.number().int().positive().optional(),
+      maxBudgetUsd: z.number().positive().optional(),
+      agenticHints: z.string().optional(),
+    })
+    .optional(),
 });
 
 export const recipesRouter = router({

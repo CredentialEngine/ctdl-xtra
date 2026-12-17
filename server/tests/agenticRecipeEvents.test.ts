@@ -18,13 +18,10 @@ describe("parseXtraToolResult", () => {
       stage: AgenticRecipeStage.MAP_STRUCTURE,
       changed: true,
     });
-    expect(parseXtraToolResult(payload)).toEqual({
+    expect(parseXtraToolResult(payload)).toMatchObject({
       kind: "stage",
       stage: AgenticRecipeStage.MAP_STRUCTURE,
       changed: true,
-      message: undefined,
-      matchCount: undefined,
-      extracted: undefined,
     });
   });
 

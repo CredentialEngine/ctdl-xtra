@@ -12,6 +12,8 @@ const DetailQuerySchema = z.object({
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
     "MAX_EXTRACTION_BUDGET",
+    "AGENTIC_RECIPE_MAX_TURNS",
+    "AGENTIC_RECIPE_MAX_BUDGET",
     "DEFAULT_EXTRACTION_MODEL",
     "AGENTIC_RECIPE_MODEL",
   ]),
@@ -177,6 +179,38 @@ export const settingsRouter = router({
     .mutation(async (opts) => {
       await createOrUpdate({
         key: "MAX_EXTRACTION_BUDGET",
+        value: opts.input,
+      });
+    }),
+  setAgenticRecipeMaxTurns: publicProcedure
+    .input(
+      z
+        .number()
+        .int()
+        .positive()
+        .describe(
+          "Maximum number of agent turns for agentic recipe configuration."
+        )
+    )
+    .mutation(async (opts) => {
+      await createOrUpdate({
+        key: "AGENTIC_RECIPE_MAX_TURNS",
+        value: opts.input,
+      });
+    }),
+  setAgenticRecipeMaxBudget: publicProcedure
+    .input(
+      z
+        .number()
+        .nonnegative()
+        .finite()
+        .describe(
+          "Maximum USD budget for agentic recipe configuration runs."
+        )
+    )
+    .mutation(async (opts) => {
+      await createOrUpdate({
+        key: "AGENTIC_RECIPE_MAX_BUDGET",
         value: opts.input,
       });
     }),

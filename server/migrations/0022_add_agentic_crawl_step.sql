@@ -1,0 +1,1 @@
+DO $$ BEGIN ALTER TYPE "step" ADD VALUE 'AGENTIC_CRAWL'; EXCEPTION WHEN duplicate_object THEN null; END $$;

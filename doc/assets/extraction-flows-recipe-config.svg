@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="380" viewBox="0 0 940 380" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#44403c"/>
+    </marker>
+  </defs>
+  <rect width="940" height="380" fill="#ffffff"/>
+
+  <rect x="40" y="40" width="150" height="50" rx="8" fill="#dbeafe" stroke="#44403c"/>
+  <text x="115" y="70" font-size="16" font-weight="600" text-anchor="middle" fill="#1c1917">User</text>
+  <rect x="330" y="40" width="150" height="50" rx="8" fill="#dcfce7" stroke="#44403c"/>
+  <text x="405" y="70" font-size="16" font-weight="600" text-anchor="middle" fill="#1c1917">UI</text>
+  <rect x="620" y="40" width="150" height="50" rx="8" fill="#fef3c7" stroke="#44403c"/>
+  <text x="695" y="70" font-size="16" font-weight="600" text-anchor="middle" fill="#1c1917">Catalogue</text>
+
+  <rect x="40" y="180" width="150" height="50" rx="8" fill="#ffe4e6" stroke="#44403c"/>
+  <text x="115" y="210" font-size="16" font-weight="600" text-anchor="middle" fill="#1c1917">Browser</text>
+  <rect x="330" y="180" width="150" height="50" rx="8" fill="#fae8ff" stroke="#44403c"/>
+  <text x="405" y="210" font-size="16" font-weight="600" text-anchor="middle" fill="#1c1917">AI</text>
+  <rect x="620" y="180" width="150" height="50" rx="8" fill="#ede9fe" stroke="#44403c"/>
+  <text x="695" y="210" font-size="16" font-weight="600" text-anchor="middle" fill="#1c1917">Worker</text>
+
+  <line x1="190" y1="65" x2="330" y2="65" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="260" y="57" font-size="12" text-anchor="middle" fill="#57534e">creates recipe</text>
+
+  <line x1="480" y1="65" x2="620" y2="65" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="550" y="57" font-size="12" text-anchor="middle" fill="#57534e">stores it</text>
+
+  <line x1="695" y1="90" x2="695" y2="180" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="685" y="135" font-size="12" text-anchor="end" fill="#57534e">detect the recipe for me</text>
+
+  <line x1="620" y1="200" x2="480" y2="200" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="550" y="192" font-size="12" text-anchor="middle" fill="#57534e">work out the site structure</text>
+
+  <line x1="480" y1="225" x2="620" y2="225" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="550" y="242" font-size="11" text-anchor="middle" fill="#57534e">navigation, pagination, selectors</text>
+
+  <line x1="330" y1="200" x2="190" y2="200" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="260" y="192" font-size="12" text-anchor="middle" fill="#57534e">browses the site</text>
+
+  <line x1="190" y1="225" x2="330" y2="225" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="260" y="242" font-size="12" text-anchor="middle" fill="#57534e">pages it sees</text>
+
+  <polyline points="770,205 880,205 880,65 770,65" fill="none" stroke="#44403c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="868" y="140" font-size="12" text-anchor="middle" fill="#57534e" transform="rotate(-90 868 140)">saves the finished recipe</text>
+</svg>

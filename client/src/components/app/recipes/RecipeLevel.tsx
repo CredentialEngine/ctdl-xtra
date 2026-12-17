@@ -35,8 +35,17 @@ import { cn } from "@/utils";
 import { ExpandableRecipeSection } from "./ExpandableRecipeSection";
 import { PageSetupSection } from "./PageSetupSection";
 
+export type FormAgenticCrawlConfiguration = {
+  enabled: boolean;
+  extraInstructions?: string;
+  maxTurns?: number;
+  maxBudgetUsd?: number;
+  agenticHints?: string;
+};
+
 export type FormRecipeConfiguration = {
   pageType: PageType;
+  agenticCrawl?: FormAgenticCrawlConfiguration;
   linkRegexp?: string;
   pagination?: PaginationConfiguration;
   links?: FormRecipeConfiguration;
@@ -52,6 +61,7 @@ export type FormRecipeConfiguration = {
 interface RecipeLevelProps {
   path: string;
   control: any;
+  disabled?: boolean;
   onDetectUrlRegexp: (
     rootUrl: string,
     context: {
@@ -73,6 +83,7 @@ interface RecipeLevelProps {
 export function RecipeLevel({
   path,
   control,
+  disabled = false,
   onDetectUrlRegexp,
   onDetectPagination,
 }: RecipeLevelProps) {
@@ -126,7 +137,14 @@ export function RecipeLevel({
 
   return (
     <TooltipProvider>
-      <div className={cn("mt-4", recipeLevelDepth > 0 && "pl-6")}>
+      <div
+        className={cn(
+          "mt-4",
+          recipeLevelDepth > 0 && "pl-6",
+          disabled && "pointer-events-none opacity-50"
+        )}
+        aria-disabled={disabled}
+      >
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <CornerDownRight

@@ -155,6 +155,20 @@
       "when": 1791763200000,
       "tag": "0021_add_latest_provider_models",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1791859200000,
+      "tag": "0022_add_agentic_crawl_step",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797346150836,
+      "tag": "0023_woozy_namor",
+      "breakpoints": true
     }
   ]
 }

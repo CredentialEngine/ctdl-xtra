@@ -882,6 +882,7 @@ export async function getApiCallSummary(extractionId: number) {
       model: modelApiCalls.model,
       totalInputTokens: sql<number>`SUM(${modelApiCalls.input_token_count})`,
       totalOutputTokens: sql<number>`SUM(${modelApiCalls.output_token_count})`,
+      totalCostUsd: sql<number | null>`SUM(${modelApiCalls.costUsd})`,
     })
     .from(modelApiCalls)
     .$dynamic();
@@ -912,7 +913,7 @@ export async function createModelApiCallLog(
   callSite: string,
   inputTokenCount: number,
   outputTokenCount: number,
-  options?: { datasetId?: number; crawlPageId?: number }
+  options?: { datasetId?: number; crawlPageId?: number; costUsd?: number }
 ) {
   const result = await db
     .insert(modelApiCalls)
@@ -923,6 +924,7 @@ export async function createModelApiCallLog(
       callSite,
       input_token_count: inputTokenCount,
       output_token_count: outputTokenCount,
+      costUsd: options?.costUsd ?? null,
       datasetId: options?.datasetId,
       crawlPageId: options?.crawlPageId,
     })
