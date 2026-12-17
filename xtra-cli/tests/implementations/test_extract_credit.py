@@ -13,10 +13,12 @@ from extract_doubles import fixture_page, program_page
 from implementations.discover_dom import parse
 from implementations.extract_course import course_code, course_occurrences
 from implementations.extract_credit import (
+    REASON_CLOCK_HOURS,
     REASON_RANGE,
     REASON_SINGLE,
     STRATEGY_AMOUNT_HOURS,
     STRATEGY_AMOUNT_UNIT,
+    STRATEGY_CLOCK_HOURS,
     STRATEGY_LABEL,
     STRATEGY_PLATFORM_SPOT,
     STRATEGY_REQUIRED_TOTAL,
@@ -380,11 +382,30 @@ def test_a_number_and_total_in_neighbouring_cells_are_not_a_statement() -> None:
     assert reading.strategy == STRATEGY_TOTAL_LINE
 
 
-def test_clock_hours_are_not_a_credit_total() -> None:
-    reading, _, _ = one_learning_program(
+def test_clock_hours_give_the_unit_and_no_credit_amount() -> None:
+    # A noncredit certificate's table counts HOURS: "Total : 1020.0".
+    reading, occurrence, page = one_learning_program(
         "<div>HOURS</div><div>Total : 1020.0</div>"
     )
-    assert reading is None
+    assert _parts(reading) == (None, None, None, "HOURS")
+    assert reading.strategy == STRATEGY_CLOCK_HOURS
+    assert read_part(occurrence, page, "unit").value == "HOURS"
+    value = read_part(occurrence, page, "value")
+    assert (value.value, value.reason) == (None, REASON_CLOCK_HOURS)
+
+
+def test_a_clock_hour_range_is_no_credit_amount_either() -> None:
+    reading, _, _ = one_learning_program(
+        "<div>HOURS</div><div>Total : 175.0- 350.0</div>"
+    )
+    assert _parts(reading) == (None, None, None, "HOURS")
+
+
+def test_a_credit_total_outranks_clock_hours() -> None:
+    reading, _, _ = one_learning_program(
+        "<div>UNITS</div><div>Total : 9.5</div><div>Total : 1020.0</div>"
+    )
+    assert _parts(reading) == (9.5, None, None, "UNITS")
 
 
 def test_a_semester_total_is_not_a_total_line() -> None:
@@ -403,3 +424,27 @@ def test_each_part_of_a_learning_programs_credits_is_read() -> None:
     assert read_part(occurrence, page, "min").value == 121
     assert read_part(occurrence, page, "max").value == 123
     assert read_part(occurrence, page, "unit").value == "hours"
+
+
+def test_hours_of_courses_are_the_whole() -> None:
+    reading, _, _ = one_learning_program(
+        "<p>A minor in Criminal Justice consists of 15 credit hours of "
+        "courses that include CJ 200.</p>"
+    )
+    assert _parts(reading) == (15, None, None, "credit hours")
+
+
+def test_a_required_minimum_takes_the_total_range_that_starts_there() -> None:
+    reading, _, _ = one_learning_program(
+        "<p>A minimum of 120 hours is required for graduation.</p>"
+        "<table><tr><td>Total Credit Hours</td><td>120-124</td></tr></table>"
+    )
+    assert _parts(reading) == (None, 120, 124, "Credit Hours")
+
+
+def test_a_required_minimum_stands_when_no_range_starts_there() -> None:
+    reading, _, _ = one_learning_program(
+        "<p>A minimum of 120 credit hours are required for this major.</p>"
+        "<table><tr><td>Total Credit Hours</td><td>121-123</td></tr></table>"
+    )
+    assert _parts(reading) == (120, None, None, "credit hours")

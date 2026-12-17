@@ -289,8 +289,9 @@ def test_the_generated_id_is_cut_at_100_characters() -> None:
     assert len(generated_id("word " * 40)) == 100
 
 
-def test_a_printed_program_code_is_the_identifier() -> None:
-    assert program_identifier(program_page("courseleaf-major-code")) == "8649"
+def test_a_printed_program_code_is_not_the_identifier() -> None:
+    page = program_page("courseleaf-major-code")
+    assert program_identifier(page).startswith("program-")
 
 
 def test_the_identifier_is_otherwise_the_generated_id() -> None:

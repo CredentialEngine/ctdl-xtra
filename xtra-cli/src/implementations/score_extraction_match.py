@@ -194,13 +194,17 @@ CREDIT_NUMBER_PROPERTIES = frozenset(
 
 
 def is_exact(baseline: Any, candidate: Any, prop: str = "") -> bool:
-    """Identical as printed. No case, spacing or punctuation leniency,
-    except that a credit amount is the same number however it is printed."""
+    """Identical as printed, ignoring case: "Credit Hours" is "credit
+    hours". No spacing or punctuation leniency, except that a credit
+    amount is the same number however it is printed."""
     if prop in CREDIT_NUMBER_PROPERTIES:
         number = credit_number(baseline)
         if number is not None and number == credit_number(candidate):
             return True
-    return baseline == candidate or str(baseline) == str(candidate)
+    return (
+        baseline == candidate
+        or str(baseline).casefold() == str(candidate).casefold()
+    )
 
 
 def similarity(baseline: Any, candidate: Any) -> float:

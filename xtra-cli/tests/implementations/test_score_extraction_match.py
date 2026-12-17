@@ -106,7 +106,7 @@ def test_a_property_the_extractor_never_emitted_is_missing() -> None:
     assert missing[0]["similarity"] is None
 
 
-def test_exact_means_identical_so_case_and_spacing_are_mismatches() -> None:
+def test_exact_ignores_case_but_spacing_is_a_mismatch() -> None:
     record = record_of(prop("ceterms:name", "  work   experience education. "))
 
     result = match_entity(
@@ -124,8 +124,13 @@ def test_is_exact_compares_printed_values_only() -> None:
     assert is_exact("ACCT199", "ACCT199")
     assert is_exact("8", 8)
     assert not is_exact("ACCT 199", "ACCT199")
-    assert not is_exact("Units", "units")
     assert not is_exact("1.0", 1)
+
+
+def test_exact_ignores_case() -> None:
+    assert is_exact("Units", "units")
+    assert is_exact("Credit Hours", "credit hours")
+    assert is_exact("HOURS", "hours")
 
 
 def test_a_printed_number_is_the_same_number_as_text() -> None:

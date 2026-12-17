@@ -66,6 +66,9 @@ STRATEGY_AMOUNT_HOURS = "amount_hours"
 # a single value has no min or max.
 REASON_RANGE = "credits_are_a_range"
 REASON_SINGLE = "credits_are_one_value"
+# A noncredit program's total is clock hours: its unit is read, and no
+# amount is a credit value.
+REASON_CLOCK_HOURS = "total_is_clock_hours"
 
 # CurriQunet prints "(3.0)" with no word; its golden unit is "credit".
 UNIT_WITHOUT_WORD = {"curriqunet": "credit"}
@@ -184,7 +187,9 @@ def read_part(occurrence: Occurrence, page: Page, part: str) -> Reading:
         return Reading(None, None, "", occurrence.css_path, REASON_NO_CANDIDATE)
     value = getattr(credits, part)
     reason = ""
-    if value is None:
+    if value is None and credits.strategy == STRATEGY_CLOCK_HOURS:
+        reason = REASON_CLOCK_HOURS
+    elif value is None:
         reason = REASON_RANGE if part == "value" else REASON_SINGLE
     return Reading(
         value, credits.printed, credits.strategy, occurrence.css_path, reason
@@ -273,11 +278,11 @@ _PROGRAM_AMOUNT = (
     rf"(?:\s*(?:-|–|—|\bto\b)\s*{_PROGRAM_NUMBER})?(?![\d.])"
 )
 # A unit that counts a part: "9 hours of art history", "6 hours in the
-# major", "400 hours in an internship". Not "17-20 hours of coursework",
-# which is the whole.
+# major", "400 hours in an internship". Not "17-20 hours of coursework" or
+# "15 credit hours of courses", which are the whole.
 _NOT_A_PART = (
     r"(?!\s+(?:(?:of|in|from|at|with|chosen|selected)\b"
-    r"(?!\s+(?:graduate\s+)?(?:coursework|course\s+work|study)\b)))"
+    r"(?!\s+(?:graduate\s+)?(?:coursework|course\s+work|courses|study)\b)))"
 )
 
 # A program's total is never this big; a bigger number is a count of
@@ -362,6 +367,7 @@ STRATEGY_REQUIRED_TOTAL = "required_total"
 STRATEGY_TOTAL_STATEMENT = "total_statement"
 STRATEGY_TOTAL_LINE = "total_line"
 STRATEGY_REQUIRES_STATEMENT = "requires_statement"
+STRATEGY_CLOCK_HOURS = "clock_hours"
 
 # A credit total found: its strategy, the text as printed, the amount and
 # the unit.
@@ -390,6 +396,8 @@ def learning_program_credits(
     candidates = _statements(
         blocks, REQUIRED_TOTAL_RES, STRATEGY_REQUIRED_TOTAL
     )
+    if candidates:
+        candidates = [_full_range(candidates[0], _total_lines(blocks))]
     if not candidates:
         totals = (
             _statements(blocks, TOTAL_STATEMENT_RES, STRATEGY_TOTAL_STATEMENT)
@@ -400,7 +408,7 @@ def learning_program_credits(
         )
         candidates = [_largest(totals)] if totals else []
     if not candidates:
-        return None
+        return _clock_hours(blocks)
     strategy, printed, amount, unit = candidates[0]
     numbers = [credit_number(n) for n in re.findall(_PROGRAM_NUMBER, amount)]
     single = len(numbers) == 1
@@ -480,6 +488,50 @@ def _total_lines(blocks: list[str]) -> list[_Found]:
         unit = match.group("unit") or _unit_heading(blocks[:number])
         found.append((STRATEGY_TOTAL_LINE, block, match.group("amount"), unit))
     return found
+
+
+def _full_range(required: _Found, lines: list[_Found]) -> _Found:
+    """ "A minimum of 120 hours is required" is the low end of a total the
+    plan prints in full ("Total Credit Hours 120-124"): the range, when a
+    total line starts where the sentence's minimum is."""
+    low = re.findall(_PROGRAM_NUMBER, required[2])
+    for line in lines:
+        numbers = re.findall(_PROGRAM_NUMBER, line[2])
+        if (
+            len(low) == 1
+            and len(numbers) > 1
+            and credit_number(numbers[0]) == credit_number(low[0])
+        ):
+            return line
+    return required
+
+
+def _clock_hours(blocks: list[str]) -> CreditReading | None:
+    """A noncredit program counts clock hours, a total too big to be
+    credits ("Total : 1020.0" under an "HOURS" column). Its unit is read;
+    the hours are not a credit value, so value, min and max stay empty."""
+    for number, block in enumerate(blocks):
+        match = TOTAL_LINE_RE.match(block)
+        if match is None or not _clock_hour_total(match.group("amount")):
+            continue
+        unit = match.group("unit") or _unit_heading(blocks[:number])
+        if unit:
+            return CreditReading(
+                printed=block,
+                value=None,
+                min=None,
+                max=None,
+                unit=" ".join(unit.split()),
+                strategy=STRATEGY_CLOCK_HOURS,
+            )
+    return None
+
+
+def _clock_hour_total(amount: str) -> bool:
+    numbers = [credit_number(n) for n in re.findall(_PROGRAM_NUMBER, amount)]
+    return bool(numbers) and any(
+        n is not None and n > MAX_PROGRAM_CREDITS for n in numbers
+    )
 
 
 def _unit_heading(blocks: list[str]) -> str | None:
