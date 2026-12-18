@@ -177,7 +177,7 @@ def _catalog_row(src: Root, catalog: str) -> dict | None:
     name = display_name(catalog, latest["seed_url"], cached_institution(src, catalog, latest["crawl"]))
     return {"catalog": catalog, "name": name, "seed_url": latest["seed_url"],
             "crawl": latest["crawl"], "finished_at": latest["finished_at"], "pages": latest["pages"],
-            "status": latest["status"], "crawls": crawls}
+            "failed": latest["failed"], "status": latest["status"], "crawls": crawls}
 
 
 def _crawl_row(src: Root, catalog: str, crawl: str) -> dict | None:
@@ -187,7 +187,7 @@ def _crawl_row(src: Root, catalog: str, crawl: str) -> dict | None:
         return None
     return {"crawl": crawl, "seed_url": doc.get("seed_url") or doc.get("resolved_seed_url"),
             "finished_at": doc.get("finished_at") or doc.get("updated_at"), "pages": doc.get("pages_saved") or 0,
-            "status": doc.get("status") or "incomplete"}
+            "failed": doc.get("pages_failed") or 0, "status": doc.get("status") or "incomplete"}
 
 
 def cached_institution(src: Root, catalog: str, crawl: str) -> str | None:

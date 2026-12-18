@@ -51,3 +51,4 @@
 .gr-lead { margin: 0 0 10px; color: var(--ink-2); }
 .gr-text { max-height: 58vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
 .cat .gen { white-space: nowrap; }
+.ac-failed { color: var(--red); font-size: 11px; white-space: nowrap; }

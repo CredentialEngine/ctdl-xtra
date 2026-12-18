@@ -24,7 +24,9 @@ export interface FirstRulesPrompt {
 }
 
 export type CrawlStatus = "complete" | "limit_reached" | "incomplete";
-export interface CrawlRun { crawl: string; seed_url: string | null; finished_at: string | null; pages: number; status: CrawlStatus }
+export interface CrawlRun { crawl: string; seed_url: string | null; finished_at: string | null; pages: number;
+  /** pages the crawl tried and failed to fetch (crawl.json pages_failed): not added, they have no HTML */
+  failed: number; status: CrawlStatus }
 /** A catalog xtra-cli has crawled (Add a catalog): its latest crawl, and every crawl newest first. */
 export interface CrawledCatalog extends CrawlRun {
   catalog: string; name: string; crawls: CrawlRun[]; added: boolean; adding: boolean;

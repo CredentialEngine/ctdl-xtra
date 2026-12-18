@@ -95,7 +95,7 @@ function CrawlRow({ c, i, form }: { c: CrawledCatalog; i: number; form: AddForm 
       <td><div className="nm"><Mark text={c.name} query={query} /></div>
         <div className="u"><Mark text={host(c.seed_url)} query={query} /></div></td>
       <td>{day(c.finished_at)}</td>
-      <td className="num">{fmt(c.pages)}</td>
+      <td className="num">{fmt(c.pages)}{c.failed > 0 && <div className="ac-failed">{fmt(c.failed)} failed</div>}</td>
       <td><CrawlChip c={c} /></td>
     </tr>
   );
@@ -126,11 +126,17 @@ function FoundTable({ form, picked }: { form: AddForm; picked: CrawledCatalog })
         <tr><th>Name</th><td>{picked.name}</td></tr>
         <tr><th>Catalog URL</th><td className="mono">{picked.seed_url}</td></tr>
         <tr><th>Crawl</th><td><CrawlSelect form={form} picked={picked} /></td></tr>
-        <tr><th>Pages</th><td>{fmt(run?.pages)}</td></tr>
+        <tr><th>Pages</th><td>{fmt(run?.pages)}<Failed n={run?.failed} /></td></tr>
         <tr><th>Status</th><td>{run && <span className={`ac-chip ${STATUS[run.status].cls}`}>{STATUS[run.status].t}</span>}</td></tr>
       </tbody>
     </table>
   );
+}
+
+function Failed({ n }: { n?: number }) {
+  if (!n) return null;
+  return <span className="ac-failed" title="Pages the crawl tried and failed to fetch. They have no HTML, so they are not added.">
+    {" "}· {fmt(n)} failed to fetch, not added</span>;
 }
 
 function CrawlSelect({ form, picked }: { form: AddForm; picked: CrawledCatalog }) {
