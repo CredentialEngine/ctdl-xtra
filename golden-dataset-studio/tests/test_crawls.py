@@ -118,6 +118,17 @@ def test_add_indexes_and_names_the_catalog_and_reads_the_crawl_in_place(roots):
     crawls.add_catalog(dst, src, "cuesta-curriqunet-com-catalog-iq-27137", log=lambda *a, **k: None)
 
 
+def test_add_skips_the_pages_the_crawl_failed_to_fetch(roots, tmp_path):
+    """xtra-cli keeps a page it failed to fetch in `pages/failed/` (a meta.json and no HTML): not a saved page."""
+    src, dst = roots
+    failed = tmp_path / "xtra-cli-output" / "catalog-ualr-edu" / "2026-10-18T21-05-00Z" / "pages" / "failed"
+    failed.mkdir()
+    (failed / "catalog-ualr-edu-about-x.meta.json").write_text(json.dumps({
+        "requested_url": "https://catalog.ualr.edu/about", "http_status": 503, "error": "timeout"}))
+    out = crawls.add_catalog(dst, src, "catalog-ualr-edu", log=lambda *a, **k: None)
+    assert out["pages"] == 2
+
+
 def test_add_refuses_a_crawl_without_pages(roots):
     from golden_datasets.errors import UserError
 
