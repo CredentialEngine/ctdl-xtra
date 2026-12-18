@@ -1,14 +1,17 @@
-"""ceterms:lifeCycleStatusType, read from a course.
+"""ceterms:lifeCycleStatusType, read from a course or a learning program.
 
 Every course the Golden Dataset Studio's reviewers looked at is Active: a
 catalog lists the courses it offers. The other statuses are read only where
 the course itself prints one.
+
+A learning program has no default: it has a status only where the page
+says one of the program.
 """
 
 from __future__ import annotations
 
 import pytest
-from extract_doubles import fixture_page
+from extract_doubles import fixture_page, program_page
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_lifeCycleStatusType import (
@@ -18,15 +21,16 @@ from implementations.extract.ceterms.ceterms_lifeCycleStatusType import (
     status_of,
 )
 from implementations.extract_course import course_occurrences
-from implementations.extract_run import Page, Reading
+from implementations.extract_learning_program import program_occurrences
+from implementations.extract_run import REASON_NO_CANDIDATE, Page, Reading
 
 
 def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:lifeCycleStatusType"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_it_is_read_from_courses_and_learning_programs() -> None:
+    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
 
 
 def readings(page: Page) -> list[Reading]:
@@ -187,6 +191,8 @@ def test_the_text_it_was_read_from_is_kept() -> None:
         ("temporarily inactive", "Suspended"),
         ("phasing out", "Ceasing"),
         ("in development", "Developing"),
+        ("not currently accepting new applicants", "Suspended"),
+        ("no longer accepting students", "Ceasing"),
         ("Open", None),
         ("Closed", None),
     ],
@@ -195,3 +201,112 @@ def test_the_words_each_status_is_printed_as(
     words: str, expected: str | None
 ) -> None:
     assert status_of(words) == expected
+
+
+# --- read from a learning program ----------------------------------------------
+
+
+def _learning_program(page: Page) -> Reading:
+    (occurrence,) = program_occurrences(page)
+    return read(occurrence, page)
+
+
+def _program_page(heading: str, body: str) -> Page:
+    return Page(
+        stem="s",
+        url="https://catalog.example.edu/programs/reading-phd",
+        soup=parse(
+            f"<html><body><main><h1>{heading}</h1>{body}"
+            "<h2>Program Requirements</h2></main></body></html>"
+        ),
+        platform="",
+        profile={},
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "acalog-program-overview",
+        "courseleaf-major-code",
+        "curriqunet-program-summary",
+        "elumen-program-introtext",
+    ],
+)
+def test_a_learning_program_that_says_nothing_has_no_status(name: str) -> None:
+    reading = _learning_program(program_page(name))
+    assert (reading.value, reading.reason) == (None, REASON_NO_CANDIDATE)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        (
+            "The Reading Ph.D. program is not currently accepting new"
+            " applicants",
+            "Suspended",
+        ),
+        ("This program has been discontinued.", "Ceased"),
+        ("The program will be discontinued after Spring 2027.", "Ceasing"),
+        ("This program is no longer accepting students.", "Ceasing"),
+        ("The program is temporarily suspended.", "Suspended"),
+    ],
+)
+def test_a_sentence_about_the_learning_program(
+    sentence: str, expected: str
+) -> None:
+    reading = _learning_program(
+        _program_page("Reading, Ph.D.", f"<p>{sentence}</p>")
+    )
+    assert (reading.value, reading.strategy) == (
+        expected,
+        "program_statement",
+    )
+
+
+def test_a_program_status_label() -> None:
+    reading = _learning_program(
+        _program_page("Reading, Ph.D.", "<p>Program Status: Inactive</p>")
+    )
+    assert (reading.value, reading.strategy) == ("Ceased", "status_label")
+
+
+def test_a_status_marked_in_the_learning_programs_name() -> None:
+    reading = _learning_program(
+        _program_page("Reading, Ph.D. (Inactive)", "<p>Doctoral study.</p>")
+    )
+    assert (reading.value, reading.strategy) == ("Ceased", "title_marker")
+
+
+def test_the_status_of_a_course_the_learning_program_lists_is_not_its_own() -> (
+    None
+):
+    reading = _learning_program(
+        _program_page(
+            "English, A.A.",
+            "<table>"
+            "<tr><td>ENGL 61 Literature and Film (Historical)</td></tr>"
+            "<tr><td>ENGL 62 Video Games and Literature (Active)</td></tr>"
+            "<tr><td>HUM 7 Comparative Religions</td></tr>"
+            "</table>"
+            "<p>Course Status: Inactive</p>"
+            "<p>This course is no longer offered.</p>",
+        )
+    )
+    assert (reading.value, reading.reason) == (None, REASON_NO_CANDIDATE)
+
+
+def test_a_statement_starts_at_the_words_that_name_the_learning_program() -> (
+    None
+):
+    reading = _learning_program(
+        _program_page(
+            "Chemistry, M.S.",
+            "<p>At this time, the Chemistry program is not accepting"
+            " applications.</p>",
+        )
+    )
+    assert (reading.value, reading.raw_text) == (
+        "Suspended",
+        "the Chemistry program is not accepting applications",
+    )

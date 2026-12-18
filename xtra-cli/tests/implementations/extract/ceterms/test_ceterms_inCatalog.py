@@ -1,10 +1,14 @@
-"""ceterms:inCatalog, read from a course: the catalog page that lists it.
+"""ceterms:inCatalog, read from a course or a learning program: the catalog
+page that lists it.
 
 Every golden value the Golden Dataset Studio's reviewers approved on the
-five academic catalogs is the address the course's page was crawled from.
+five academic catalogs is the address the course's or the learning
+program's page was crawled from.
 """
 
 from __future__ import annotations
+
+from extract_doubles import program_page
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_inCatalog import (
@@ -14,6 +18,7 @@ from implementations.extract.ceterms.ceterms_inCatalog import (
     read,
 )
 from implementations.extract_course import course_occurrences
+from implementations.extract_learning_program import program_occurrences
 from implementations.extract_run import REASON_NO_CANDIDATE, Page
 
 LISTING = """
@@ -35,8 +40,8 @@ def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:inCatalog"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_it_is_read_from_courses_and_learning_programs() -> None:
+    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
 
 
 def test_every_course_on_a_page_is_in_that_page() -> None:
@@ -72,3 +77,11 @@ def test_a_page_with_no_address_has_none() -> None:
     reading = read(occurrence, page)
     assert reading.value is None
     assert reading.reason == REASON_NO_CANDIDATE
+
+
+def test_a_learning_program_is_in_its_own_page() -> None:
+    page = program_page("acalog-program-overview")
+    (occurrence,) = program_occurrences(page)
+    reading = read(occurrence, page)
+    assert reading.value == page.url
+    assert reading.strategy == STRATEGY_PAGE_URL
