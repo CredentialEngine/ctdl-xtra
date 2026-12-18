@@ -63,10 +63,29 @@ def cmd_list(args) -> int:
 
 def cmd_add(args) -> int:
     root, src = _src(args)
-    out = add_catalog(root, src, args.catalog, args.crawl, by=args.by,
+    out = add_catalog(root, src, args.catalog, args.crawl, by=args.by, engineer_only=args.engineer_only,
                       progress=lambda **kw: print(f"  {kw['step']} {kw['done']}/{kw['total']}", file=sys.stderr)
                       if kw["step"] != "copying" or kw["done"] == kw["total"] else None)
     print(" · ".join(f"{k} {v}" for k, v in out.items()))
+    return 0
+
+
+def cmd_flag(args) -> int:
+    """`catalogs flag CATALOG... --engineer-only | --clear [--dry-run]`: set or clear the research flag on catalogs
+    already in the manifest."""
+    root = open_root(args.root)
+    flag = args.engineer_only
+    doc, _ = manifest.load(root)
+    missing = [c for c in args.catalogs if manifest.catalog_entry(doc, c, create=False) is None]
+    if missing:
+        raise UserError(f"not in the manifest: {', '.join(missing)}")
+    changing = [c for c in args.catalogs
+                if manifest.engineer_only(manifest.catalog_entry(doc, c, create=False)) != flag]
+    for c in args.catalogs:
+        print(f"{c}: {'flag' if flag else 'clear'}{'' if c in changing else ' (already so)'}")
+    if changing and not args.dry_run:
+        manifest.update(root, lambda d: [manifest.set_engineer_only(d, c, flag) for c in changing])
+    print(f"{len(changing)} catalog{'' if len(changing) == 1 else 's'} {'would change' if args.dry_run else 'changed'}")
     return 0
 
 
@@ -109,9 +128,10 @@ def added_catalogs(root: Root) -> set[str]:
 
 
 def add_catalog(root: Root, src: Root, catalog: str, crawl: str | None = None, by: str | None = None,
-                progress=lambda **kw: None, log=print) -> dict:
+                progress=lambda **kw: None, log=print, engineer_only: bool = False) -> dict:
     """Add one crawl to the Studio: name the catalog in the manifest with where its crawls are (read in place,
-    never copied: approved item 21), index its pages and archive their assets.
+    never copied: approved item 21), index its pages and archive their assets. `engineer_only` flags a research
+    catalog (manifest.engineer_only); adding again without it leaves an existing flag alone.
 
     `progress(step=…, done=…, total=…)` is called as it goes. Safe to run again."""
     row, chosen = find_crawl(src, catalog, crawl)
@@ -119,7 +139,7 @@ def add_catalog(root: Root, src: Root, catalog: str, crawl: str | None = None, b
     page_count = index_pages(root, src, catalog, chosen, progress, log)
     name = row["name"] if chosen is row["crawls"][0] else display_name(
         catalog, chosen["seed_url"], read_institution(src, catalog, crawl))
-    manifest.update(root, lambda doc: name_catalog(doc, catalog, name, chosen["seed_url"], src.uri, by))
+    manifest.update(root, lambda doc: name_catalog(doc, catalog, name, chosen["seed_url"], src.uri, by, engineer_only))
     progress(step="done", done=page_count, total=page_count)
     return {"catalog": catalog, "crawl": crawl, "pages": page_count}
 
@@ -159,9 +179,12 @@ def archive_assets(root: Root, catalog: str, crawl: str, log) -> None:
         log(f"{catalog}: assets not archived ({exc})", file=sys.stderr)
 
 
-def name_catalog(doc: dict, catalog: str, name: str, seed_url: str | None, crawls_root: str, by: str | None) -> None:
+def name_catalog(doc: dict, catalog: str, name: str, seed_url: str | None, crawls_root: str, by: str | None,
+                 engineer_only: bool = False) -> None:
     cat = manifest.catalog_entry(doc, catalog)
     cat.update(name=name, seed_url=seed_url, crawls_root=crawls_root, added_by=by, added_at=manifest.now_iso())
+    if engineer_only:
+        cat["engineer_only"] = True
     doc["catalogs"].sort(key=lambda c: c["name"].lower())
 
 

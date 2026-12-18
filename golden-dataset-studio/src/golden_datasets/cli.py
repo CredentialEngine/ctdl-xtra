@@ -128,7 +128,24 @@ def add_crawls_commands(sub) -> None:
     p.add_argument("catalog", help="the crawled catalog's folder name")
     p.add_argument("--crawl", default=None, help="crawl id (default: its latest)")
     p.add_argument("--by", default=None, help="who added it (recorded in the manifest)")
+    p.add_argument("--engineer-only", action="store_true",
+                   help="a research catalog: left out of every view until a viewer opts in to research catalogs")
     _cmd(p, "golden_datasets.crawls:cmd_add")
+    add_catalogs_flag_command(sub)
+
+
+def add_catalogs_flag_command(sub) -> None:
+    cats = sub.add_parser("catalogs", help="catalogs in the manifest: flag research catalogs")
+    csub = cats.add_subparsers(dest="catalogs_command", metavar="ACTION", required=True)
+    p = csub.add_parser("flag", help="flag catalogs as research (--engineer-only) or clear it (--clear)")
+    _root_args(p)
+    p.add_argument("catalogs", nargs="+", metavar="catalog", help="catalog folder names, as in the manifest")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--engineer-only", dest="engineer_only", action="store_true", default=None,
+                   help="a research catalog: left out of every view until a viewer opts in")
+    g.add_argument("--clear", dest="engineer_only", action="store_false", help="make it an ordinary catalog again")
+    p.add_argument("--dry-run", action="store_true", help="say what would change; change nothing")
+    _cmd(p, "golden_datasets.crawls:cmd_flag")
 
 
 def add_properties_commands(sub) -> None:

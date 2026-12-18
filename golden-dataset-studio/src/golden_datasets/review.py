@@ -296,7 +296,8 @@ def human_reviewed_counts(root, catalogs: list[str], ctx_of=None) -> Counter:
     key = (root.uri, tuple((c, log.offset) for c, log in logs))
     if key not in _HUMAN_COUNTS:
         counts = _count_human_values(_latest_expert_verdicts(logs, roles(root)))
-        _HUMAN_COUNTS.clear()
+        while len(_HUMAN_COUNTS) >= 4:  # one per view (research catalogs in or out) and a spare, not one at a time
+            _HUMAN_COUNTS.pop(next(iter(_HUMAN_COUNTS)))
         _HUMAN_COUNTS[key] = counts
     return _HUMAN_COUNTS[key]
 

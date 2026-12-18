@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from .. import telemetry
 from . import auth
 from .jobs import ScoreJobs
-from .state import ClassParam, Studio
+from .state import ClassParam, ResearchView, Studio
 
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 ROUTERS = [
@@ -82,6 +82,7 @@ def start_background_loops(app: FastAPI) -> None:
 
 def add_middleware(app: FastAPI) -> None:
     app.add_middleware(GZipMiddleware, minimum_size=2048)  # rows, compare and rendered pages compress ~5-20x
+    app.add_middleware(ResearchView)  # the research-catalogs cookie: what each request may read (state.py)
     app.add_middleware(ClassParam)  # `?class=`: the class every route's context is for (Course by default)
     auth.install(app)  # the shared password, when the environment sets one
 

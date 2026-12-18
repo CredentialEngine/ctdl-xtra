@@ -10,6 +10,7 @@ Routes are declared in the order FastAPI must match them (`agent-runs/current` b
 
 from __future__ import annotations
 
+import functools
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
@@ -20,7 +21,7 @@ from pydantic import BaseModel
 from .. import telemetry
 from ..agent_runs import AGENT_NAME, LIVE, Queue, RunConflict, iso, now, parse
 from ..errors import ConflictError, UserError
-from .state import Studio, not_found, studio
+from .state import REQUEST_RESEARCH, Studio, not_found, studio
 
 router = APIRouter(prefix="/api")
 
@@ -58,14 +59,14 @@ def config(request: Request) -> dict:
 @router.get("/agent-runs/queue")
 def queue(request: Request) -> dict:
     """Working runs and the line, across catalogs, with the estimate (spec §1.7)."""
-    v = studio(request).queue.view()
+    v = studio(request).queue.view(research=REQUEST_RESEARCH.get())
     return {k: v[k] for k in ("cap", "working", "waiting", "median_min", "from_runs", "note", "now")}
 
 
 @router.get("/agent-runs/history")
 def every_history(request: Request, limit: int = 400) -> list[dict]:
     """Every catalog's runs, every class's, newest first: the AI runs panel lists and filters them."""
-    return studio(request).queue.history(limit)
+    return studio(request).queue.history(limit, research=REQUEST_RESEARCH.get())
 
 
 @router.get("/catalogs/{catalog}/agent-runs/current")
@@ -74,7 +75,8 @@ def current(request: Request, catalog: str, since: int = 0) -> dict:
     ended run, and the places across catalogs. `run`, `last`, `notes`, `since`: the shape older Studios poll."""
     st = studio(request)
     ar = st.agent_runs(catalog)
-    v, live, goals, last = _read_at_once(st.queue.view, ar.live_runs, ar.goals, ar.last)
+    view = functools.partial(st.queue.view, research=st.research_view_for(catalog))
+    v, live, goals, last = _read_at_once(view, ar.live_runs, ar.goals, ar.last)
     runs = [dict(r, notes=ar.notes(r["run_id"]), queue=_queue_of(v, r)) for r in live]
     return {"runs": runs, "recent": _recent_runs(goals), "slots": _slots(v), "now": iso(now()),
             **_legacy_view(ar, runs, last, since)}
@@ -96,7 +98,7 @@ def start(request: Request, catalog: str, body: StartBody):
         return _conflict_response(exc, names)
     except UserError as exc:
         raise HTTPException(400, str(exc)) from None
-    return {"run": run, "queue": _place_in_line(st, run)}
+    return {"run": run, "queue": _place_in_line(st, run, catalog)}
 
 
 @router.post("/catalogs/{catalog}/agent-runs/{run_id}/cancel")
@@ -163,7 +165,7 @@ def picker(request: Request, catalog: str) -> dict:
     feedback, held = _rules_with_feedback(rv, goals), _held_rules(ar)
     rows = [_picker_row(rv, rid, names, feedback[rid], held.get(rid), goals.get(rid))
             for rid in ordered_rule_ids(rv.snap.rules)]
-    place = st.queue.next_place()
+    place = st.queue.next_place(research=st.research_view_for(catalog))
     return {"rules": rows, "total_rules": len(rows), "ticked": sum(r["ticked"] for r in rows), "queue": place,
             "note": Queue.note_for(place)}
 
@@ -284,9 +286,9 @@ def _conflict_response(exc: RunConflict, names: dict) -> JSONResponse:
     return JSONResponse({"detail": "a run is in progress on this catalog", "run": exc.run}, status_code=409)
 
 
-def _place_in_line(st: Studio, run: dict) -> dict:
+def _place_in_line(st: Studio, run: dict, catalog: str) -> dict:
     st.queue.forget()
-    v = st.queue.view()
+    v = st.queue.view(research=st.research_view_for(catalog))
     q = _queue_of(v, run)
     free = len(v["working"]) < v["cap"] and q["place"] == 1
     telemetry.set({"ce.agent_run.id": run.get("run_id"), "ce.agent_run.queue_place": q["place"],

@@ -633,10 +633,10 @@ class Queue:
     root: object
     k2: K2 | None
     runs_for: Callable[[str], AgentRuns]          # catalog folder → its AgentRuns (with the prompter)
-    catalogs: Callable[[], list[str]]             # the catalog folders to look at
+    catalogs: Callable[..., list[str]]            # the catalog folders to look at (`research=True`: and the research ones)
     cap: int = DEFAULT_CAP
     clock: Callable[[], datetime] = field(default=now)
-    _view: tuple[float, dict] | None = None
+    _view: dict[bool, tuple[float, dict]] = field(default_factory=dict)  # per view: with research catalogs or not
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     # -- files ---------------------------------------------------------------------------------------------
@@ -687,8 +687,9 @@ class Queue:
         mins = [r["minutes"] for r in runs[-RECENT_RUNS:]]
         return (statistics.median(mins) if mins else float(DEFAULT_MINUTES)), len(mins)
 
-    def live(self) -> list[tuple[AgentRuns, dict]]:
-        """Every live run of every catalog, oldest first."""
+    def live(self, research: bool = False) -> list[tuple[AgentRuns, dict]]:
+        """Every live run of every catalog, oldest first. Research catalogs (manifest.engineer_only) only with
+        `research`: a request's default view never reads their files; the loop passes it, as it must see their runs."""
         from concurrent.futures import ThreadPoolExecutor
 
         from . import telemetry
@@ -699,11 +700,14 @@ class Queue:
         # one live.json per catalog and class, read at once: one after another they took 3-4 s from Azure, longer
         # than the 3 s between the web app's polls of /agent-runs/current
         with ThreadPoolExecutor(max_workers=8) as pool:
-            found = pool.map(telemetry.in_this_request(live_of), self.catalogs())
+            found = pool.map(telemetry.in_this_request(live_of), self._folders(research))
             out = [x for runs in found for x in runs]
         return sorted(out, key=lambda x: x[1]["created_at"])
 
-    def history(self, limit: int = 400) -> list[dict]:
+    def _folders(self, research: bool) -> list:
+        return self.catalogs(research=True) if research else self.catalogs()
+
+    def history(self, limit: int = 400, research: bool = False) -> list[dict]:
         """Every catalog's runs, every class's, newest first (`GET /api/agent-runs/history`): each run with its class,
         its catalog's short name and name, and a name for every rule it had as a goal or also changed."""
         from concurrent.futures import ThreadPoolExecutor
@@ -714,28 +718,30 @@ class Queue:
             ar = self.runs_for(*item) if isinstance(item, tuple) else self.runs_for(item)
             return [_history_row(r, ar.ctx.cls) for r in ar.history(limit)]
         with ThreadPoolExecutor(max_workers=8) as pool:
-            runs = [r for rs in pool.map(telemetry.in_this_request(of), self.catalogs()) for r in rs]
+            runs = [r for rs in pool.map(telemetry.in_this_request(of), self._folders(research)) for r in rs]
         return sorted(runs, key=lambda r: r["created_at"], reverse=True)[:limit]
 
     # -- the view the routes show --------------------------------------------------------------------------
-    def view(self, max_age: float = 2.0) -> dict:
-        """The queue as people see it (`GET /api/agent-runs/queue`), cached for `max_age` seconds."""
+    def view(self, max_age: float = 2.0, research: bool = False) -> dict:
+        """The queue as people see it (`GET /api/agent-runs/queue`), cached for `max_age` seconds, one copy for each
+        view (with research catalogs' runs or without: the default view's copy never reads them)."""
         with self._lock:
-            if self._view and time.monotonic() - self._view[0] < max_age:
-                return self._view[1]
-        v = self.compute()
+            seen = self._view.get(research)
+            if seen and time.monotonic() - seen[0] < max_age:
+                return seen[1]
+        v = self.compute(research)
         with self._lock:
-            self._view = (time.monotonic(), v)
+            self._view[research] = (time.monotonic(), v)
         return v
 
     def forget(self) -> None:
         with self._lock:
-            self._view = None
+            self._view.clear()
 
-    def compute(self) -> dict:
+    def compute(self, research: bool = False) -> dict:
         t = self.clock()
         d, n = self.median()
-        live = self.live()
+        live = self.live(research)
         working = [(ar, r) for ar, r in live if r["state"] in ("sending", "running")]
         waiting = [r for _, r in live if r["state"] == "waiting"]
         so_far = [_minutes_working(r, t) for _, r in working]
@@ -750,9 +756,9 @@ class Queue:
         return (f"Estimates use the last {n} run{'' if n == 1 else 's'}, which took {round(d)} min each (median). "
                 if n else f"Estimates assume {DEFAULT_MINUTES} min per run until runs have ended. ") + f"{at_once} at a time."
 
-    def next_place(self, view: dict | None = None) -> dict:
+    def next_place(self, view: dict | None = None, research: bool = False) -> dict:
         """Where a run started now would stand: {cap, working, waiting, place, start_in_min}."""
-        v = view or self.view()
+        v = view or self.view(research=research)
         _, starts = estimate(self.cap, v["_so_far"], len(v["waiting"]) + 1, v["_d"])
         return {"cap": self.cap, "working": len(v["working"]), "waiting": len(v["waiting"]),
                 "place": len(v["waiting"]) + 1, "start_in_min": round(starts[-1])}
@@ -778,7 +784,7 @@ class Queue:
         if self.k2 is None:
             return
         t = self.clock()
-        for ar, run in self.live():
+        for ar, run in self.live(research=True):  # the loop moves every catalog's runs, research ones too
             try:
                 self._advance(ar, run, t)
             except (UserError, ConflictError):
@@ -819,7 +825,7 @@ class Queue:
 
     def _free(self) -> None:
         """Kill the sessions of runs that ended and give their places back."""
-        live = {r["run_id"]: r for _, r in self.live()}
+        live = {r["run_id"]: r for _, r in self.live(research=True)}
         doc = self.slots()
         ended, learned = self._places_to_free(doc["live"], live)
         killed = [s for s in doc["kill"] if self._kill(s)]
@@ -852,7 +858,7 @@ class Queue:
 
     def _start(self) -> None:
         t = self.clock()
-        for ar, run in self.live():
+        for ar, run in self.live(research=True):
             if run["state"] != "waiting":
                 continue
             if run.get("next_try_at") and t < parse(run["next_try_at"]):

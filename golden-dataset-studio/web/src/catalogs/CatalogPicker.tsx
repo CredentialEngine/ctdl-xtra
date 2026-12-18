@@ -17,6 +17,8 @@ import { api } from "../api/client";
 import type { CatalogCard, CatalogSummary, CatalogsSummary } from "../api/types";
 import { Tip } from "../evals/EvalsTab";
 import { CLASS_NAME, CLASS_SLUGS, href, useRoute, type ClassSlug } from "../shell/router";
+import { setResearch, useResearch } from "../shell/research";
+import { useRole } from "../shell/reviewer";
 import { fmt, fmtDate, Ico } from "../shell/ui";
 import { AddCatalogModal } from "./AddCatalogModal";
 import { GenerateRulesModal } from "./GenerateRulesModal";
@@ -63,7 +65,7 @@ function PickerContent({ state, home, modals, p2, showP2, head }: ContentProps) 
   if (!cats) return <div className="picker-in ctab-page">{head}</div>;
   if (state.view === "score") {
     return (
-      <div className="picker-in ctab-page sv-page">{head}<ScoreViews cats={cats} state={state} />
+      <div className="picker-in ctab-page sv-page">{head}<ScoreViews key={String(home.research)} cats={cats} state={state} />
         <button className="loop-again" onClick={modals.showLoop}>How the Studio works</button></div>
     );
   }
@@ -82,8 +84,22 @@ function PickerHead({ state, sums, onAdd }: { state: HomeState; sums: Summaries;
       {state.view === "golden" && <ClassesMenu picked={state.classes} info={classInfo(sums)} onChange={(c) => goHome({ ...state, classes: c })}
         note="Columns for each ticked class, side by side" />}
       <span className="grow" />
+      <ResearchToggle />
       <button className="btn" onClick={onAdd}>+ Add a catalog</button>
     </div>
+  );
+}
+
+/** Engineers only: include the research catalogs (the server doesn't read them for anyone who hasn't asked). */
+function ResearchToggle() {
+  const on = useResearch();
+  if (useRole() !== "engineer") return null;
+  return (
+    <Tip width={300} tip="Show the research catalogs: AI-drafted rules, no human review. Slower, because the page reads each one.">
+      <label className="rs-toggle">
+        <input type="checkbox" checked={on} onChange={(e) => setResearch(e.target.checked)} />Research catalogs
+      </label>
+    </Tip>
   );
 }
 
@@ -158,7 +174,7 @@ function CatalogRow({ card: c, groups, modals, load }: TableProps & { card: Cata
     <tr className={rowClass(c)}>
       <td className="act"><RowAction card={c} load={load} onGenerate={modals.setGenerate} /></td>
       <td className="logo">{c.logo && <img src={c.logo} alt={`${c.name} logo`} />}</td>
-      <td className="name"><span className="nm">{c.institution}</span></td>
+      <td className="name"><span className="nm">{c.institution}{c.engineer_only && <ResearchTag />}</span></td>
       <td className="date" title={c.pages != null ? `${fmt(c.pages)} pages in this crawl` : undefined}>{c.crawl ? fmtDate(c.crawl) : "—"}</td>
       {!isReady
         ? <td colSpan={groups.reduce((n, g) => n + groupWidth(g), 0)} className="c faint why" title={c.adding?.error ?? undefined}>{whyNotReady(c)}</td>
@@ -166,6 +182,10 @@ function CatalogRow({ card: c, groups, modals, load }: TableProps & { card: Cata
       <td className="cov">{isReady ? groups.map((g) => <ClassCoverage key={g.cls} card={c} group={g} />) : <span className="faint">—</span>}</td>
     </tr>
   );
+}
+
+function ResearchTag() {
+  return <span className="rs-tag" title="A research catalog: AI-drafted rules, no human review">research</span>;
 }
 
 function RowAction({ card: c, load, onGenerate }: { card: CatalogCard; load: () => void; onGenerate: (c: CatalogCard) => void }) {
@@ -221,11 +241,12 @@ function GoldenCell({ column: k, st, edge }: { column: string; st: CatalogSummar
 function useCatalogs() {
   const [cats, setCats] = useState<CatalogCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const research = useResearch();  // the server's answers differ with it: ask again when it changes
   const load = useCallback(() => api.catalogs().then(setCats, (e) => setError(String(e))), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setCats(null); load(); }, [load, research]);
   const added = useFollowAdding(cats, load);
-  const sums = useClassSummaries(added, setError);
-  return { cats, sums, error, load };
+  const sums = useClassSummaries(added, research, setError);
+  return { cats, sums, error, load, research };
 }
 
 // while a catalog is being added, follow its progress; once it's added, its row's summary
@@ -241,15 +262,16 @@ function useFollowAdding(cats: CatalogCard[] | null, load: () => void): number {
 }
 
 // every class's summary: the Classes menu says what each has, the table shows the ticked ones
-function useClassSummaries(added: number, setError: (e: string) => void): Summaries {
+function useClassSummaries(added: number, research: boolean, setError: (e: string) => void): Summaries {
   const [sums, setSums] = useState<Summaries>({});
   useEffect(() => {
     let live = true;
+    setSums({});
     for (const cls of CLASS_SLUGS) {
       api.catalogsSummary("human", cls).then((s) => live && setSums((x) => ({ ...x, [cls]: s })), (e) => live && setError(String(e)));
     }
     return () => { live = false; };
-  }, [added, setError]);
+  }, [added, research, setError]);
   return sums;
 }
 
