@@ -12,11 +12,11 @@ from golden_datasets import crawls, manifest
 from golden_datasets.storage import AzureRoot, LocalRoot
 
 
-def _crawl(base: Path, catalog: str, crawl: str, seed: str, pages: int, status: str = "complete") -> None:
+def _crawl(base: Path, catalog: str, crawl: str, seed: str, pages: int, status: str = "complete", failed: int = 0) -> None:
     d = base / catalog / crawl
     (d / "pages").mkdir(parents=True)
     (d / "crawl.json").write_text(json.dumps({
-        "seed_url": seed, "status": status, "pages_saved": pages, "started_at": "2026-10-01T00:00:00Z",
+        "seed_url": seed, "status": status, "pages_saved": pages, "pages_failed": failed, "started_at": "2026-10-01T00:00:00Z",
         "finished_at": f"{crawl[:10]}T12:00:00Z"}))
     for i in range(pages):
         stem = f"page-{i}"
@@ -33,7 +33,7 @@ def roots(tmp_path):
     _crawl(src, "cuesta-curriqunet-com-catalog-iq-27137", "2026-10-03T10-00-00Z",
            "https://cuesta.curriqunet.com/catalog/iq/27137", 2)
     _crawl(src, "cuesta-curriqunet-com-catalog-iq-27137", "2026-10-21T10-00-00Z",
-           "https://cuesta.curriqunet.com/catalog/iq/27137", 3)
+           "https://cuesta.curriqunet.com/catalog/iq/27137", 3, failed=4)
     _crawl(src, "catalog-ualr-edu", "2026-10-18T21-05-00Z", "https://catalog.ualr.edu/", 2, "limit_reached")
     _crawl(src, "empty-example-com", "2026-10-22T00-00-00Z", "https://empty.example.com/", 0)
     (src / "zz-scratch" / "some-catalog").mkdir(parents=True)  # the Studio's own prefix: no crawls in it
@@ -94,6 +94,7 @@ def test_list_has_one_row_per_catalog_with_its_latest_crawl(roots):
     c = by["cuesta-curriqunet-com-catalog-iq-27137"]
     assert (c["name"], c["crawl"], c["pages"], c["status"]) == ("Cuesta", "2026-10-21T10-00-00Z", 3, "complete")
     assert [k["crawl"] for k in c["crawls"]] == ["2026-10-21T10-00-00Z", "2026-10-03T10-00-00Z"]
+    assert c["failed"] == 4 and [k["failed"] for k in c["crawls"]] == [4, 0]  # crawl.json pages_failed
     assert by["catalog-ualr-edu"]["added"] and by["catalog-ualr-edu"]["status"] == "limit_reached"
     assert [r["catalog"] for r in rows][0] == "empty-example-com"  # newest crawl first
     assert crawls.matches(c, "cuesta 27137") and not crawls.matches(c, "ualr")
