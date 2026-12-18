@@ -317,9 +317,9 @@ def test_help_lists_the_extractors_with_their_class() -> None:
     assert ["ceterms:description", "(class:", "ceterms:Course,"] in lines
     assert ["ceterms:LearningProgram)"] in lines
     assert ["ceterms:identifier", "(class:", "ceterms:Course,"] in lines
-    assert ["ceterms:inCatalog", "(class:", "ceterms:Course)"] in lines
+    assert ["ceterms:inCatalog", "(class:", "ceterms:Course,"] in lines
     assert ["ceterms:creditValue>schema:value"] in lines
-    assert ["ceterms:inLanguage", "(class:", "ceterms:Course)"] in lines
+    assert ["ceterms:inLanguage", "(class:", "ceterms:Course,"] in lines
     assert ["ceterms:name", "(class:", "ceterms:Course,"] in lines
 
 

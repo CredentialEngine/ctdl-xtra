@@ -1,5 +1,5 @@
-"""ceterms:inLanguage, read from a ceterms:Course: the language the course
-is taught in, by its English name ("English", "Spanish").
+"""ceterms:inLanguage, read from a ceterms:Course or a ceterms:LearningProgram:
+the language it is taught in, by its English name ("English", "Spanish").
 
 https://credreg.net/ctdl/terms/inLanguage, "The primary language or
 languages of the entity, even if it makes use of other languages; e.g., a
@@ -22,6 +22,13 @@ wins:
 3. `content_language`: a <meta http-equiv="Content-Language"> header.
 
 Never guessed: a course on a page that declares no language has none.
+
+A learning program is read the same way, except that its statement is
+looked for only in the opening paragraphs, where the program introduces
+itself, and only in a sentence that names the program and no course:
+"The program is taught entirely in Spanish." A program page lists its
+courses, and "One of the courses must be taught in Spanish" says nothing
+of the language of the program.
 """
 
 from __future__ import annotations
@@ -31,6 +38,10 @@ import re
 from bs4 import Comment, NavigableString, Tag
 
 from implementations.discover_rules import collapse
+from implementations.extract_learning_program import (
+    LEARNING_PROGRAM_TERM,
+    opening_prose,
+)
 from implementations.extract_run import (
     REASON_NO_CANDIDATE,
     UNPRINTED,
@@ -41,7 +52,7 @@ from implementations.extract_run import (
 
 PROPERTY = "ceterms:inLanguage"
 # The classes it is read from, each a CTDL class the command knows.
-CLASS = ("ceterms:Course",)
+CLASS = ("ceterms:Course", "ceterms:LearningProgram")
 
 STRATEGY_STATED = "stated"
 STRATEGY_MARKUP_LANG = "markup_lang"
@@ -94,6 +105,13 @@ _PRINTED_NAMES: dict[str, str] = {
 # primarily in Spanish", "conducted 90 percent in Spanish". The verb has to be one that says how the course
 # is given, so "readings in Spanish" or "oral practice in Spanish" don't
 # count: the course can still be taught in English.
+# A sentence about the learning program, not about one of its courses.
+PROGRAM_NOUN_RE = re.compile(
+    r"\b(?:programs?|degrees?|majors?|minors?|certificates?)\b", re.I
+)
+COURSE_NOUN_RE = re.compile(r"\bcourses?\b", re.I)
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+
 _STATED_RE = re.compile(
     r"\b(?:taught|conducted|offered|delivered|instructed)\s+"
     r"(?:(?:entirely|primarily|mainly|mostly|exclusively|solely|fully|"
@@ -159,13 +177,28 @@ def _content_language(page: Page) -> str | None:
     return content.split(",")[0]
 
 
+def _stated_text(occurrence: Occurrence) -> str:
+    """Where the occurrence may say what it is taught in: all of a
+    course, the sentences of a learning program's opening paragraphs that
+    are about the program."""
+    if occurrence.term == LEARNING_PROGRAM_TERM:
+        return " ".join(
+            sentence
+            for paragraph in opening_prose(occurrence.element)
+            for sentence in SENTENCE_END_RE.split(paragraph)
+            if PROGRAM_NOUN_RE.search(sentence)
+            and not COURSE_NOUN_RE.search(sentence)
+        )
+    return _words(occurrence.element)
+
+
 def read(occurrence: Occurrence, page: Page) -> Reading:
-    """The course's language, read from inside one occurrence, else from
-    what the page's markup declares."""
+    """The course's or the learning program's language, read from inside
+    one occurrence, else from what the page's markup declares."""
     match = next(
         (
             found
-            for found in _STATED_RE.finditer(_words(occurrence.element))
+            for found in _STATED_RE.finditer(_stated_text(occurrence))
             if found.group("percent") is None
             or int(found.group("percent")) > 50
         ),

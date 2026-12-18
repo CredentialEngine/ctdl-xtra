@@ -1,10 +1,10 @@
-"""ceterms:inLanguage, read from a course: what it says it is taught in,
-else what the page's markup declares."""
+"""ceterms:inLanguage, read from a course or a learning program: what it
+says it is taught in, else what the page's markup declares."""
 
 from __future__ import annotations
 
 import pytest
-from extract_doubles import fixture_page
+from extract_doubles import fixture_page, program_page
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_inLanguage import (
@@ -14,6 +14,7 @@ from implementations.extract.ceterms.ceterms_inLanguage import (
     tag_language,
 )
 from implementations.extract_course import course_occurrences
+from implementations.extract_learning_program import program_occurrences
 from implementations.extract_run import Page, Reading
 
 
@@ -21,8 +22,8 @@ def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:inLanguage"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_it_is_read_from_courses_and_learning_programs() -> None:
+    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
 
 
 def readings(page: Page) -> list[Reading]:
@@ -157,3 +158,74 @@ def test_a_language_tag_by_its_english_name(
     tag: str, expected: str | None
 ) -> None:
     assert tag_language(tag) == expected
+
+
+# --- read from a learning program ----------------------------------------------
+
+
+def _learning_program(page: Page) -> Reading:
+    (occurrence,) = program_occurrences(page)
+    return read(occurrence, page)
+
+
+def _program_page(body: str) -> Page:
+    return Page(
+        stem="s",
+        url="https://catalog.example.edu/programs/spanish-ba",
+        soup=parse(
+            f'<html lang="en"><body><main><h1>Spanish, B.A.</h1>{body}'
+            "<h2>Program Requirements</h2></main></body></html>"
+        ),
+        platform="",
+        profile={},
+    )
+
+
+@pytest.mark.parametrize(
+    "name", ["acalog-program-overview", "courseleaf-major-code"]
+)
+def test_a_learning_program_on_a_page_that_declares_english_is_english(
+    name: str,
+) -> None:
+    reading = _learning_program(program_page(name))
+    assert (reading.value, reading.strategy) == ("English", "markup_lang")
+
+
+def test_a_learning_program_that_says_what_it_is_taught_in() -> None:
+    reading = _learning_program(
+        _program_page(
+            "<p>The program is taught entirely in Spanish, from the first"
+            " semester to the capstone.</p>"
+        )
+    )
+    assert (reading.value, reading.strategy) == ("Spanish", "stated")
+
+
+def test_a_course_the_learning_program_lists_says_nothing_of_its_language() -> (
+    None
+):
+    reading = _learning_program(
+        _program_page(
+            "<p>Students build fluency in reading, writing and speaking"
+            " across the Spanish-speaking world.</p>"
+            "<p>Graduates go on to careers in teaching and translation"
+            " and to graduate study.</p>"
+            "<p>Students complete a capstone project in their final year"
+            " of study.</p>"
+            "<p>SPAN 301 Advanced Composition. This course is taught"
+            " entirely in Spanish.</p>"
+        )
+    )
+    assert (reading.value, reading.strategy) == ("English", "markup_lang")
+
+
+def test_a_requirement_about_the_learning_programs_courses_is_not_its_language() -> (
+    None
+):
+    reading = _learning_program(
+        _program_page(
+            "<p>Select 6 hours above 204 of the following. One of the"
+            " courses must be taught in Spanish.</p>"
+        )
+    )
+    assert (reading.value, reading.strategy) == ("English", "markup_lang")
