@@ -1,117 +1,177 @@
 from __future__ import annotations
 
+import csv
+import io
 import json
+import shutil
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
+from transform_inputs import (
+    CATALOG,
+    EXTRACTION,
+    OWNER,
+    RUN,
+    TERM,
+    write_extraction,
+)
 
-from common.keys import record_key, run_prefix
+from common.keys import transform_class_prefix, transform_run_prefix
 from common.object_store import open_store
 from xtra.cli import cli
 
-RUN_ID = "2026-09-14T18:12:00Z"
-CATALOG_ID = "example"
+OFFERER = "ce-0a1b2c3d-0000-4000-8000-000000000001"
 
 
-def test_transform_ctdl_writes_jsonld_without_ctid(tmp_path: Path) -> None:
-    store = open_store(str(tmp_path))
-    store.put_json(
-        record_key(CATALOG_ID, RUN_ID, "example-engl101-course"),
-        {
-            "id": "example-engl101-course",
-            "record_id": "example-engl101-course",
-            "catalogue_type": "COURSES",
-            "entity_type": "Course",
-            "source_url": "https://catalog.example.edu/english/engl101",
-            "source_expected": {
-                "fields": [
-                    {
-                        "field_id": "f_001",
-                        "canonical_label": "course_id",
-                        "presence": "present",
-                        "value": "ENGL101",
-                    },
-                    {
-                        "field_id": "f_002",
-                        "canonical_label": "course_name",
-                        "presence": "present",
-                        "value": "Composition I",
-                    },
-                ]
-            },
-        },
-    )
-    result = CliRunner().invoke(
-        cli,
-        [
-            "catalog",
-            "transform",
-            "--with-ctdl",
-            "--source-uri",
-            str(tmp_path),
-            "--target-uri",
-            str(tmp_path),
-            "--catalog-id",
-            CATALOG_ID,
-            "--run-id",
-            RUN_ID,
-        ],
+@pytest.fixture
+def source(tmp_path: Path) -> Path:
+    """An extraction run the command reads and writes beside."""
+    root = tmp_path / "store"
+    write_extraction(open_store(str(root)))
+    return root
+
+
+def _invoke(source: Path, *extra: str):
+    args = [
+        "catalog",
+        "transform",
+        "--source-uri",
+        str(source),
+        "--target-uri",
+        str(source),
+        "--catalog-id",
+        CATALOG,
+        "--run-id",
+        RUN,
+        *extra,
+    ]
+    return CliRunner().invoke(cli, args)
+
+
+def _golden_args(*extra: str) -> list[str]:
+    return [
+        "--owned-by",
+        OWNER,
+        "--extraction-run-id",
+        EXTRACTION,
+        "--transform-run-id",
+        "t1",
+        *extra,
+    ]
+
+
+def _rows(source: Path, run: str = "t1") -> dict[str, dict[str, str]]:
+    """The CSV's first row of each External Identifier."""
+    prefix = transform_class_prefix(CATALOG, RUN, run, TERM)
+    text = (source / prefix / "ceterms_Course.csv").read_text(encoding="utf-8")
+    rows: dict[str, dict[str, str]] = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        rows.setdefault(row["External Identifier"], row)
+    return rows
+
+
+def test_transform_writes_the_bulk_upload_csv(source: Path) -> None:
+    result = _invoke(source, *_golden_args())
+    assert result.exit_code == 0, result.output
+    summary = json.loads(result.output)
+    assert summary["class"] == TERM
+    assert summary["extraction_run_id"] == EXTRACTION
+    assert summary["rows"] == 14
+    assert summary["courses"] == 11
+    assert summary["courses_with_several_rows"] == 2
+    assert summary["courses_without_identifier"] == 0
+    row = _rows(source)["ACCT20003"]
+    assert "CTID" not in row
+    assert row["Owned By"] == OWNER
+    assert row["Coded Notation"] == "ACCT 20003"
+    folder = source / transform_class_prefix(CATALOG, RUN, "t1", TERM)
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "_summary.json",
+        "ceterms_Course.csv",
+    ]
+
+
+def test_the_newest_extraction_run_and_a_new_transform_run_are_default(
+    source: Path,
+) -> None:
+    runs = source / CATALOG / RUN / "extractions"
+    shutil.copytree(runs / EXTRACTION, runs / "2026-12-02T02-11-51Z")
+    result = _invoke(source)
+    assert result.exit_code == 0, result.output
+    summary = json.loads(result.output)
+    assert summary["extraction_run_id"] == "2026-12-02T02:11:51Z"
+    transformations = source / CATALOG / RUN / "transformations"
+    assert len(list(transformations.iterdir())) == 1
+
+
+def test_a_dry_run_writes_nothing(source: Path) -> None:
+    result = _invoke(source, *_golden_args("--dry-run"))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["dry_run"] is True
+    assert not (source / transform_run_prefix(CATALOG, RUN, "t1")).exists()
+
+
+def test_a_transform_run_that_exists_is_refused(source: Path) -> None:
+    assert _invoke(source, *_golden_args()).exit_code == 0
+    result = _invoke(source, *_golden_args())
+    assert result.exit_code == 1
+    assert "already exists" in result.output
+
+
+def test_offerers_are_used(source: Path) -> None:
+    result = _invoke(source, *_golden_args("--offered-by", OFFERER))
+    assert result.exit_code == 0, result.output
+    assert _rows(source)["ACCT20003"]["Offered By"] == OFFERER
+
+
+def test_without_an_owner_the_owner_columns_are_blank(source: Path) -> None:
+    result = _invoke(
+        source, "--extraction-run-id", EXTRACTION, "--transform-run-id", "t1"
     )
     assert result.exit_code == 0, result.output
-    run_dir = tmp_path / run_prefix(CATALOG_ID, RUN_ID)
-    node = json.loads(
-        (run_dir / "jsonld" / "example-engl101-course.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert node["@type"] == "ceterms:Course"
-    assert "ceterms:ctid" not in node
-    assert node["ceterms:codedNotation"] == "ENGL101"
-    expected = json.loads(
-        (run_dir / "expected" / "example-engl101-course.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert expected["catalogue_type"] == "COURSES"
-    assert expected["expected"]["course_id"] == "ENGL101"
+    row = _rows(source)["ACCT20003"]
+    assert (row["Owned By"], row["Offered By"]) == ("", "")
 
 
-def test_transform_requires_strategy(tmp_path: Path) -> None:
-    result = CliRunner().invoke(
-        cli,
-        [
-            "catalog",
-            "transform",
-            "--source-uri",
-            str(tmp_path),
-            "--target-uri",
-            str(tmp_path),
-            "--catalog-id",
-            CATALOG_ID,
-            "--run-id",
-            RUN_ID,
-        ],
-    )
-    assert result.exit_code != 0
-    assert "--with-ctdl" in result.output
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--owned-by", "ce-123"], "is not a CTID"),
+        (["--owned-by", OWNER.removeprefix("ce-")], "is not a CTID"),
+        (["--owned-by", OWNER, "--offered-by", "org"], "is not a CTID"),
+        (["--credit-unit", "x"], "No such option '--credit-unit'"),
+        (["--ctid-map", "ctids.csv"], "No such option '--ctid-map'"),
+        (["--with-ctdl"], "No such option '--with-ctdl'"),
+        (["--with-ai-agent"], "No such option '--with-ai-agent'"),
+        (
+            ["--registry-base-url", "https://x"],
+            "No such option '--registry-base-url'",
+        ),
+    ],
+)
+def test_bad_options_are_refused(
+    source: Path, args: list[str], message: str
+) -> None:
+    result = _invoke(source, *args)
+    assert result.exit_code == 2
+    assert message in result.output
 
 
-def test_transform_ai_agent_is_stub(tmp_path: Path) -> None:
-    result = CliRunner().invoke(
-        cli,
-        [
-            "catalog",
-            "transform",
-            "--with-ai-agent",
-            "--source-uri",
-            str(tmp_path),
-            "--target-uri",
-            str(tmp_path),
-            "--catalog-id",
-            CATALOG_ID,
-            "--run-id",
-            RUN_ID,
-        ],
-    )
-    assert result.exit_code != 0
-    assert "not implemented" in result.output.lower()
+def test_a_class_without_a_transform_is_refused(source: Path) -> None:
+    result = _invoke(source, "ceterms:Credential")
+    assert result.exit_code == 2
+    assert "no transform for ceterms:Credential" in result.output
+
+
+def test_a_run_without_an_extraction_is_refused(tmp_path: Path) -> None:
+    result = _invoke(tmp_path)
+    assert result.exit_code == 1
+    assert "no extraction run" in result.output
+
+
+def test_a_run_without_course_files_is_refused(tmp_path: Path) -> None:
+    (tmp_path / CATALOG / RUN / "extractions" / EXTRACTION).mkdir(parents=True)
+    result = _invoke(tmp_path, "--extraction-run-id", EXTRACTION)
+    assert result.exit_code == 1
+    assert "no ceterms:Course files" in result.output

@@ -1,99 +1,191 @@
 """xtra catalog transform
 
-xtra catalog transform --with-ctdl --source-uri URI --target-uri URI --catalog-id ID --run-id TS
+  xtra catalog transform ceterms:Course --catalog-id ID --run-id TS \
+    [--owned-by CTID]
+
+Turns one class of an extraction run into the Publisher's Bulk Upload CSV.
 """
 
 from __future__ import annotations
 
 import json
+import re
 
 import click
 
-from common.keys import expected_key, jsonld_key, record_key, run_prefix
 from common.object_store import open_store
-from implementations.strategies import unimplemented_message
-from implementations.transform import to_expected, to_jsonld
+from implementations.score_extraction_transform import latest_extraction_run_id
+from implementations.transform_course import Options
+from implementations.transform_run import (
+    CLASSES,
+    READ_CONCURRENCY,
+    TransformError,
+    TransformRun,
+    run_transform,
+)
 from xtra.click import (
     env_option,
-    require_strategy,
+    new_run_folder_name,
+    non_empty_string,
     resolve_connection,
     resolve_uri,
+    run_folder_name,
     source_uri_option,
     storage_connection_options,
-    strategy_options,
     target_uri_option,
 )
+from xtra.version import get_version
+
+SUMMARY_KEYS = (
+    "class",
+    "catalog_folder",
+    "run_id",
+    "extraction_run_id",
+    "transform_run_id",
+    "dry_run",
+    "resource_files",
+    "rows",
+    "courses",
+    "courses_with_several_rows",
+    "courses_without_identifier",
+)
+
+
+# The organization options take a CTID: "ce-" and a GUID. xtra makes none.
+CTID_RE = re.compile(
+    r"ce-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+
+
+def ctid_option(ctx, param, value):
+    if value is None:
+        return value
+    value = value.strip()
+    if not CTID_RE.fullmatch(value):
+        raise click.BadParameter(f"{value!r} is not a CTID, ce-<GUID>")
+    return value.lower()
+
+
+def ctids_option(ctx, param, value):
+    return tuple(ctid_option(ctx, param, item) for item in value or ())
 
 
 @click.command(name="transform")
-@strategy_options("ctdl", "ai-agent")
+@click.argument("term", metavar="CLASS", default="ceterms:Course")
 @env_option()
 @source_uri_option()
 @target_uri_option()
-@click.option("--catalog-id", required=True)
+@click.option("--catalog-id", required=True, callback=non_empty_string)
 @click.option(
-    "--run-id", required=True, help="ISO8601 UTC run id from catalog crawl."
+    "--run-id",
+    required=True,
+    callback=non_empty_string,
+    help="Id of the crawl run whose extractions are read (from catalog crawl).",
 )
+@click.option(
+    "--extraction-run-id",
+    callback=run_folder_name,
+    help="The extraction run to read. Default: the newest one.",
+)
+@click.option(
+    "--transform-run-id",
+    callback=new_run_folder_name,
+    help=(
+        "Id of this transform run, a UTC timestamp, and the name of its "
+        "output folder. Default: now. Not the --run-id, which names the "
+        "crawl run read."
+    ),
+)
+@click.option(
+    "--owned-by",
+    default=None,
+    callback=ctid_option,
+    help=(
+        "CTID of the organization that owns the resources. Default: none "
+        "(Owned By left blank)."
+    ),
+)
+@click.option(
+    "--offered-by",
+    multiple=True,
+    callback=ctids_option,
+    help="CTID of an organization that offers them. Default: the owner.",
+)
+@click.option("--dry-run", is_flag=True, help="Read and map; write nothing.")
 @storage_connection_options()
 def main(
-    strategy: str | None,
+    term: str,
     env_name: str | None,
     source_uri: str | None,
     target_uri: str | None,
     catalog_id: str,
     run_id: str,
+    extraction_run_id: str | None,
+    transform_run_id: str,
+    owned_by: str | None,
+    offered_by: tuple[str, ...],
+    dry_run: bool,
     azure_storage_connection_string: str | None,
 ) -> None:
-    """Map extracted labels to CTDL JSON-LD. Does not invent CTIDs or publish."""
-    strategy = require_strategy(strategy, example="--with-ctdl")
-    if strategy != "ctdl":
-        raise click.ClickException(
-            unimplemented_message("transform", strategy, implemented="ctdl")
-        )
+    """Map one CLASS of an extraction run to the Publisher's Bulk Upload
+    CSV.
 
+    CLASS is a CTDL class: ceterms:Course, written in the Learning
+    Opportunity template's columns with Learning Type Course. Each value
+    goes in its column as extracted. The CSV has no CTID column: xtra
+    makes no CTIDs. Files of one course are rows with one External
+    Identifier. The output goes beside the crawl run's extractions, in
+    transformations/<transform run id>/: the CSV, a summary and a manifest
+    naming the extraction run read. Every resource is written, whatever it
+    lacks or holds.
+    """
+    if term not in CLASSES:
+        raise click.UsageError(
+            f"no transform for {term}. Classes: {', '.join(CLASSES)}"
+        )
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
     target_uri = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
     azure_storage_connection_string = resolve_connection(
         azure_storage_connection_string, env_name=env_name
     )
-
     source = open_store(
         source_uri,
         azure_storage_connection_string=azure_storage_connection_string,
+        concurrency=READ_CONCURRENCY,
     )
     target = open_store(
         target_uri,
         azure_storage_connection_string=azure_storage_connection_string,
     )
-    prefix = f"{run_prefix(catalog_id, run_id)}/records/"
-    written = []
-    for key in source.list_keys(
-        under=f"{run_prefix(catalog_id, run_id)}/records"
-    ):
-        if not key.endswith(".json"):
-            continue
-        record = source.get_json(key)
-        record_id = record.get("record_id") or record.get("id")
-        node = to_jsonld(record)
-        expected = to_expected(record)
-        record["ctdl_expected"] = record.get("ctdl_expected") or {}
-        target.put_json(record_key(catalog_id, run_id, record_id), record)
-        target.put_json(jsonld_key(catalog_id, run_id, record_id), node)
-        target.put_json(expected_key(catalog_id, run_id, record_id), expected)
-        written.append(record_id)
-
-    click.echo(
-        json.dumps(
-            {
-                "strategy": strategy,
-                "catalog_id": catalog_id,
-                "run_id": run_id,
-                "records": written,
-                "scanned_prefix": prefix,
-            },
-            indent=2,
-        )
+    extraction_run_id = extraction_run_id or latest_extraction_run_id(
+        source, catalog_id, run_id
     )
+    if not extraction_run_id:
+        raise click.ClickException(
+            f"no extraction run for {catalog_id} {run_id}. "
+            "Run xtra catalog extract first."
+        )
+    options = Options(owned_by=owned_by, offered_by=offered_by)
+    try:
+        report = run_transform(
+            source,
+            target,
+            TransformRun(
+                catalog_id=catalog_id,
+                run_id=run_id,
+                extraction_run_id=extraction_run_id,
+                transform_run_id=transform_run_id,
+                term=term,
+                dry_run=dry_run,
+            ),
+            options,
+            version=get_version(),
+        )
+    except TransformError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(json.dumps({k: report[k] for k in SUMMARY_KEYS}, indent=2))
 
 
 if __name__ == "__main__":

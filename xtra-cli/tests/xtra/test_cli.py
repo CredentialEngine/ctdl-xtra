@@ -80,11 +80,11 @@ def test_every_etl_command_accepts_env(args: list[str]) -> None:
     assert "--env" in result.output
 
 
-def test_catalog_transform_help_lists_strategies() -> None:
+def test_catalog_transform_takes_no_strategy() -> None:
+    """There is one way to write the CSV, so nothing to choose."""
     result = CliRunner().invoke(cli, ["catalog", "transform", "--help"])
     assert result.exit_code == 0
-    assert "--with-ctdl" in result.output
-    assert "--with-ai-agent" in result.output
+    assert "--with-" not in result.output
 
 
 def test_page_download_is_gone() -> None:
