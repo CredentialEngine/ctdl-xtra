@@ -8,15 +8,19 @@ from xtra.click import (
     DEFAULT_MAX_INTERVAL_SECONDS,
     DEFAULT_MAX_RETRIES,
     DEFAULT_MIN_INTERVAL_SECONDS,
+    baseline_uri_option,
     crawl_pacing_options,
     env_option,
     limit_option,
     non_empty_string,
+    openai_options,
+    openai_reader,
     require_strategy,
     resolve_baseline,
     resolve_connection,
     resolve_uri,
     source_uri_option,
+    storage_connection_options,
     strategy_options,
     target_uri_option,
 )
@@ -133,18 +137,81 @@ def test_resolve_uri_reports_the_missing_flag_as_a_usage_error() -> None:
         resolve_uri(None, env_name="sandbox", flag="--source-uri")
 
 
-def test_resolve_connection_prefers_the_flag(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "uri",
+    [
+        UNIT_TEST_URI,
+        "azure://https://account.blob.core.windows.net/data",
+        "https://account.blob.core.windows.net/data",
+    ],
+)
+def test_azure_requires_explicit_connection(uri, monkeypatch):
     monkeypatch.setenv("AZURE_STORAGE_CONNECTION_STRING", "from-env")
-    save_config(StoredConfig(env_name="prod", data_uri=UNIT_TEST_URI))
-    assert resolve_connection("from-flag", env_name=None) == "from-flag"
-    assert resolve_connection(None, env_name=None) == "from-env"
+    monkeypatch.setenv("CUSTOM_STORAGE_SECRET", "also-ignored")
+    save_config(
+        StoredConfig(
+            env_name="dev",
+            data_uri=UNIT_TEST_URI,
+            connection_string_env="CUSTOM_STORAGE_SECRET",
+        )
+    )
+    with pytest.raises(
+        click.UsageError, match="--azure-storage-connection-string"
+    ):
+        resolve_connection(None, uri)
+    with pytest.raises(
+        click.UsageError, match="--azure-storage-connection-string"
+    ):
+        resolve_connection("  ", "./local", uri)
+    assert resolve_connection("explicit", "./local", uri) == "explicit"
 
 
-def test_resolve_connection_is_none_when_nothing_is_configured(
-    monkeypatch,
-) -> None:
-    monkeypatch.delenv("AZURE_STORAGE_CONNECTION_STRING", raising=False)
-    assert resolve_connection(None, env_name=None) is None
+@pytest.mark.parametrize("uri", ["./cache", "file:///tmp/cache", r"D:\data"])
+def test_local_needs_no_connection(uri, monkeypatch):
+    monkeypatch.setenv("AZURE_STORAGE_CONNECTION_STRING", "from-env")
+    assert resolve_connection(None, uri) is None
+
+
+def test_cli_options_do_not_read_environment_variables(monkeypatch):
+    monkeypatch.setenv("AZURE_STORAGE_CONNECTION_STRING", "from-env")
+    monkeypatch.setenv("OPENAI_API_KEY", "from-env")
+    monkeypatch.setenv("OPENAI_MODEL", "from-env")
+    monkeypatch.setenv("XTRA_ENV", "dev")
+    monkeypatch.setenv("XTRA_BASELINE_URI", UNIT_TEST_URI)
+
+    @click.command()
+    @storage_connection_options()
+    @openai_options(strategies=("openai", "naive"))
+    @env_option()
+    @baseline_uri_option()
+    def cmd(
+        azure_storage_connection_string,
+        strategy,
+        openai_api_key,
+        openai_model,
+        openai_timeout,
+        env_name,
+        baseline_uri,
+    ):
+        click.echo(
+            str(
+                (
+                    azure_storage_connection_string,
+                    openai_api_key,
+                    openai_model,
+                    env_name,
+                    baseline_uri,
+                )
+            )
+        )
+        openai_reader(strategy, openai_api_key, openai_model, openai_timeout)
+
+    result = CliRunner().invoke(cmd, ["--with-naive"])
+    assert result.exit_code == 0
+    assert result.output.strip() == "(None, None, None, None, None)"
+    result = CliRunner().invoke(cmd, ["--with-openai"])
+    assert result.exit_code == 2
+    assert "--with-openai requires --openai-api-key" in result.output
 
 
 def test_resolve_baseline_prefers_the_flag_and_reports_a_missing_one() -> None:
@@ -156,3 +223,54 @@ def test_resolve_baseline_prefers_the_flag_and_reports_a_missing_one() -> None:
     )
     with pytest.raises(click.UsageError, match="--baseline-uri is required"):
         resolve_baseline(None, env_name="test")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [
+            "catalog",
+            "crawl",
+            "--with-playwright",
+            "--url",
+            "https://example.edu",
+            "--target-uri",
+            UNIT_TEST_URI,
+        ],
+        [
+            "catalog",
+            "crawl",
+            "status",
+            "--url",
+            "https://example.edu",
+            "--run-id",
+            "2026-09-17T14-20-01Z",
+            "--target-uri",
+            UNIT_TEST_URI,
+        ],
+        ["catalog", "clean", "--with-site-chrome-removal"],
+        ["catalog", "markdown"],
+        ["catalog", "image"],
+        ["catalog", "discover", "--with-naive"],
+        ["catalog", "extract", "--with-naive", "--class", "ceterms:Course"],
+    ],
+)
+def test_azure_cli_commands_require_connection(args, tmp_path, monkeypatch):
+    from xtra.cli import cli
+
+    monkeypatch.setenv("AZURE_STORAGE_CONNECTION_STRING", "must-not-be-used")
+    if args[1] != "crawl":
+        args = [
+            *args,
+            "--catalog-id",
+            "catalog-example-edu",
+            "--crawl-run-id",
+            "2026-09-17T14-20-01Z",
+            "--source-uri",
+            str(tmp_path),
+            "--target-uri",
+            UNIT_TEST_URI,
+        ]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 2, result.output + str(result.exception)
+    assert "--azure-storage-connection-string is required" in result.output

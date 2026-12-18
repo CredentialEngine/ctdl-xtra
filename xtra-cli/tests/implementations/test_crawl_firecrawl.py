@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
-import urllib.error
 
+import httpx2
 import pytest
 
 from implementations.crawl_browser import FetchError
@@ -28,35 +28,21 @@ OK = {
 }
 
 
-class FakeResponse:
-    def __init__(self, payload) -> None:
-        self._payload = payload
-
-    def read(self):
-        return json.dumps(self._payload).encode("utf-8")
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return None
-
-
-def answering(payload, seen=None):
-    def open_url(request, timeout=None):
+def answering(payload, seen=None, *, status=200):
+    def post(url, *, json, headers, timeout, follow_redirects):
+        assert follow_redirects is False
         if seen is not None:
-            seen["url"] = request.full_url
-            seen["method"] = request.get_method()
-            seen["auth"] = request.get_header("Authorization")
-            seen["body"] = json.loads(request.data.decode("utf-8"))
+            seen["url"] = url
+            seen["auth"] = headers["Authorization"]
+            seen["body"] = json
             seen["timeout"] = timeout
-        return FakeResponse(payload)
+        return httpx2.Response(status, json=payload)
 
-    return open_url
+    return post
 
 
-def fetcher(open_url, **overrides) -> FirecrawlFetcher:
-    options = {"api_key": KEY, "user_agent": "xtra-test", "open_url": open_url}
+def fetcher(post, **overrides) -> FirecrawlFetcher:
+    options = {"api_key": KEY, "user_agent": "xtra-test", "post": post}
     options.update(overrides)
     return FirecrawlFetcher(**options)
 
@@ -75,7 +61,6 @@ def test_the_request_asks_for_raw_html_at_the_scrape_endpoint() -> None:
     seen: dict = {}
     fetcher(answering(OK, seen)).fetch(URL)
     assert seen["url"] == "https://api.firecrawl.dev/v1/scrape"
-    assert seen["method"] == "POST"
     assert seen["body"]["url"] == URL
     assert seen["body"]["formats"] == ["rawHtml"]
     assert seen["body"]["onlyMainContent"] is False
@@ -135,48 +120,36 @@ def test_a_refused_scrape_is_not_retried() -> None:
 
 
 def test_rate_limiting_is_waited_out() -> None:
-    def open_url(request, timeout=None):
-        raise urllib.error.HTTPError(URL, 429, "Too Many Requests", None, None)
-
     with pytest.raises(FetchError) as caught:
-        fetcher(open_url).fetch(URL)
+        fetcher(answering({}, status=429)).fetch(URL)
     assert caught.value.retryable is True
 
 
 def test_a_rejected_key_fails_fast_instead_of_burning_the_budget() -> None:
     """Six retries a page on a bad key would spend a whole crawl's money."""
 
-    def open_url(request, timeout=None):
-        raise urllib.error.HTTPError(URL, 401, "Unauthorized", None, None)
-
     with pytest.raises(FetchError) as caught:
-        fetcher(open_url).fetch(URL)
+        fetcher(answering({}, status=401)).fetch(URL)
     assert caught.value.retryable is False
     assert "401" in str(caught.value)
 
 
 def test_a_network_fault_is_worth_another_try() -> None:
-    def open_url(request, timeout=None):
-        raise TimeoutError("timed out")
+    def post(*args, **kwargs):
+        raise httpx2.ReadTimeout("timed out")
 
     with pytest.raises(FetchError) as caught:
-        fetcher(open_url).fetch(URL)
+        fetcher(post).fetch(URL)
     assert caught.value.retryable is True
 
 
 def test_a_reply_that_is_not_json_says_so() -> None:
-    class NotJson:
-        def read(self):
-            return b"<html>gateway error</html>"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return None
-
     with pytest.raises(FetchError, match="not JSON"):
-        fetcher(lambda request, timeout=None: NotJson()).fetch(URL)
+        fetcher(
+            lambda *a, **k: httpx2.Response(
+                200, content=b"<html>gateway error</html>"
+            )
+        ).fetch(URL)
 
 
 def test_a_fetcher_without_a_key_is_refused_at_construction() -> None:
@@ -198,3 +171,32 @@ def test_the_factory_builds_one_fetcher_per_call() -> None:
 def test_a_forgotten_fake_hits_the_no_network_guard() -> None:
     with pytest.raises(AssertionError, match="tried to open"):
         FirecrawlFetcher(api_key=KEY, user_agent="xtra-test").fetch(URL)
+
+
+def test_real_http_transport_uses_post_and_does_not_follow_redirect(
+    monkeypatch,
+):
+    calls = []
+
+    def redirect(transport, request):
+        calls.append(str(request.url))
+        assert request.method == "POST"
+        assert json.loads(request.content)["url"] == URL
+        return httpx2.Response(
+            307, headers={"Location": "https://example.invalid/redirect"}
+        )
+
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", redirect)
+    with pytest.raises(FetchError, match="HTTP 307") as caught:
+        FirecrawlFetcher(api_key=KEY, user_agent="xtra-test").fetch(URL)
+    assert caught.value.retryable is False
+    assert calls == ["https://api.firecrawl.dev/v1/scrape"]
+
+
+@pytest.mark.parametrize("api_url", ["file:///tmp/file", "ftp://example.edu"])
+def test_non_http_endpoint_is_refused(api_url):
+    with pytest.raises(FetchError, match="Invalid Firecrawl API URL") as caught:
+        FirecrawlFetcher(
+            api_key=KEY, user_agent="xtra-test", api_url=api_url
+        ).fetch(URL)
+    assert caught.value.retryable is False

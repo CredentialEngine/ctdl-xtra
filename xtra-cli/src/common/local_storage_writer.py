@@ -6,11 +6,14 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
 
+from common.storage_cache import LocalCacheOverflow, is_path_length_error
+
 
 class LocalStorageWriter:
     def __init__(self, *, root_path: str, write_concurrency: int) -> None:
         self.root_path = Path(root_path)
         self.root_path.mkdir(parents=True, exist_ok=True)
+        self.overflow = LocalCacheOverflow(self.root_path)
         self.write_concurrency = write_concurrency
         self.prefix_path = ""
 
@@ -29,6 +32,7 @@ class LocalStorageWriter:
             if isinstance(content, str):
                 content = content.encode("utf-8")
             path.write_bytes(content)
+            self.overflow.delete(key)
             return key
 
         with ThreadPoolExecutor(max_workers=self.write_concurrency) as executor:
@@ -55,6 +59,8 @@ class LocalStorageWriter:
         if isinstance(content, str):
             content = content.encode("utf-8")
         path.parent.mkdir(parents=True, exist_ok=True)
+        if self.overflow.exists(key):
+            raise FileExistsError(key)
         try:
             with path.open("xb") as stream:
                 stream.write(content)
@@ -73,6 +79,7 @@ class LocalStorageWriter:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as stream:
             yield stream
+        self.overflow.delete(key)
 
     def delete_batch(
         self,
@@ -83,7 +90,12 @@ class LocalStorageWriter:
         deleted_keys: list[str] = []
 
         def delete_one(key: str) -> str:
-            (self.root_path / key).unlink(missing_ok=True)
+            try:
+                (self.root_path / key).unlink(missing_ok=True)
+            except OSError as exc:
+                if not is_path_length_error(exc):
+                    raise
+            self.overflow.delete(key)
             return key
 
         with ThreadPoolExecutor(max_workers=self.write_concurrency) as executor:

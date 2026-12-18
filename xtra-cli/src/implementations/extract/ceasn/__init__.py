@@ -4,5 +4,4 @@ https://credreg.net/ctdlasn/terms. Each module is named the way CE's split schem
 names its files (Schema-Development, Split/properties/ceasn_name.jsonld):
 ceasn:name is ceasn_name.py.
 
-this is a placeholder for the ceasn modules to demonstrate preferred extraction directory structure
 """

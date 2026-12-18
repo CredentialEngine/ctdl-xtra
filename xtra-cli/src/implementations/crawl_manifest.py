@@ -5,6 +5,8 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from common.clock import run_id_for_path
+
 MANIFEST_SCHEMA = "xtra-crawl-manifest-1"
 
 
@@ -69,9 +71,9 @@ def manifest_doc(
     return {
         "schema": MANIFEST_SCHEMA,
         "catalog_folder": catalog_folder,
-        "run_id": run_id,
+        "run_id": run_id_for_path(run_id),
         "created_at": created_at,
-        "from_run_id": from_run_id,
+        "from_run_id": run_id_for_path(from_run_id) if from_run_id else None,
         "crawl_schema": crawl_schema,
         "locked": locked_json,
         "locked_sha256": locked_sha256(locked_json),

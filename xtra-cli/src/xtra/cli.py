@@ -23,6 +23,18 @@ CATALOG_COMMAND_SPECS: tuple[CommandSpec, ...] = (
         module_path="xtra.catalog.crawl",
     ),
     CommandSpec(
+        module_name="clean",
+        module_path="xtra.catalog.clean",
+    ),
+    CommandSpec(
+        module_name="image",
+        module_path="xtra.catalog.image",
+    ),
+    CommandSpec(
+        module_name="markdown",
+        module_path="xtra.catalog.markdown",
+    ),
+    CommandSpec(
         module_name="discover",
         module_path="xtra.catalog.discover",
     ),
@@ -111,7 +123,7 @@ def cli() -> None:
 
 @cli.group(name="catalog")
 def catalog_group() -> None:
-    """Crawl, discover, extract, and transform one catalog of any size."""
+    """Crawl, clean, convert, discover, extract, and transform one catalog."""
 
 
 @cli.group(name="score")

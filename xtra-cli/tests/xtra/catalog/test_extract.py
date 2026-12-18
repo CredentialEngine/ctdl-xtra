@@ -15,7 +15,7 @@ from extract_doubles import (
     fixture_url,
 )
 
-from common.clock import is_iso8601_utc, run_id_for_json
+from common.clock import is_iso8601_utc, run_id_for_path
 from common.keys import (
     baseline_record_key,
     extract_resource_key,
@@ -35,6 +35,9 @@ from xtra.catalog.extract import (
     choose_classes,
     choose_extractor,
     extractors,
+    property_filters,
+    property_registry,
+    supported_properties,
 )
 from xtra.cli import cli
 
@@ -51,7 +54,7 @@ LEARNING_PROGRAM = "ceterms:LearningProgram"
 
 def test_the_registry_finds_the_name_extractor() -> None:
     extractor = extractors()[NAME]
-    assert [c.term for c in extractor.classes] == [COURSE, LEARNING_PROGRAM]
+    assert [c.term for c in extractor.classes] == [COURSE]
     assert extractor.classes[0].page_label == "Course"
 
 
@@ -65,8 +68,9 @@ def test_every_class_is_keyed_by_its_own_term() -> None:
         assert ctdl_class.term == term
 
 
-READS = "def read(occurrence, page):\n    return None\n"
-COURSE_NAME = f"PROPERTY = 'ceterms:name'\nCLASS = ('ceterms:Course',)\n{READS}"
+READS = "def bind(prop, ctdl_class, context):\n    return None\n"
+DECLARATION = "READERS = {'ceterms:Course': {'naive': bind}}\n"
+COURSE_NAME = f"PROPERTY = 'ceterms:name'\n{READS}{DECLARATION}"
 
 
 def _package(root: Path, name: str, files: dict[str, str]) -> None:
@@ -88,7 +92,7 @@ def _registry(
 ) -> dict:
     _package(tmp_path, name, files)
     monkeypatch.syspath_prepend(str(tmp_path))
-    return extractors(name)
+    return property_registry(name)
 
 
 def test_a_property_file_lives_in_its_vocabulary_folder(
@@ -178,7 +182,7 @@ def test_a_declared_property_has_to_be_a_ctdl_property(
 def test_a_property_file_has_to_declare_its_class(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with pytest.raises(RegistryError, match="declares no CLASS"):
+    with pytest.raises(RegistryError, match="declares no READERS"):
         _registry(
             tmp_path,
             monkeypatch,
@@ -190,21 +194,23 @@ def test_a_property_file_has_to_declare_its_class(
 @pytest.mark.parametrize(
     ("declared", "message"),
     [
-        ("'ceterms:Course'", "is not a tuple of CTDL classes"),
-        ("()", "is not a tuple of CTDL classes"),
+        ("'ceterms:Course'", "must map classes to strategy readers"),
+        ("{}", "must map classes to strategy readers"),
         (
-            "('ceterms:Nope',)",
-            "names ceterms:Nope. Classes: ceterms:Course, ceterms:LearningProgram",
+            "{'ceterms:Nope': {'naive': bind}}",
+            "names unknown class ceterms:Nope",
+        ),
+        ("{'ceterms:Course': {}}", "must map strategies to reader factories"),
+        (
+            "{'ceterms:Course': {'naive': 3}}",
+            "must map strategies to reader factories",
         ),
     ],
 )
-def test_its_class_is_a_tuple_of_known_classes(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    declared: str,
-    message: str,
-) -> None:
-    body = f"PROPERTY = 'ceterms:name'\nCLASS = {declared}\n{READS}"
+def test_readers_map_known_classes_to_strategy_factories(
+    tmp_path, monkeypatch, declared, message
+):
+    body = f"PROPERTY = 'ceterms:name'\n{READS}READERS = {declared}\n"
     with pytest.raises(RegistryError, match=message):
         _registry(
             tmp_path,
@@ -223,12 +229,12 @@ def test_a_property_path_is_named_with_double_underscores(
         "paths",
         {
             "ceterms/ceterms_creditValue__schema_value.py": (
-                "PROPERTY = 'ceterms:creditValue > schema:value'\n"
-                f"CLASS = ('ceterms:Course',)\n{READS}"
+                "PROPERTY = 'ceterms:creditValue.schema:value'\n"
+                f"{READS}{DECLARATION}"
             )
         },
     )
-    assert list(registry) == ["ceterms:creditValue > schema:value"]
+    assert list(registry) == ["ceterms:creditValue.schema:value"]
 
 
 # --- choosing from the command line ----------------------------------------
@@ -245,8 +251,8 @@ def test_a_registered_property_is_chosen() -> None:
         (
             "ceterms:nope",
             "Properties: ceterms:codedNotation, "
-            "ceterms:creditValue>ceterms:creditUnitType, ceterms:creditValue>schema:maxValue, "
-            "ceterms:creditValue>schema:minValue, ceterms:creditValue>schema:value, "
+            "ceterms:creditValue.ceterms:creditUnitType, ceterms:creditValue.schema:maxValue, "
+            "ceterms:creditValue.schema:minValue, ceterms:creditValue.schema:value, "
             "ceterms:description, ceterms:identifier, "
             "ceterms:inCatalog, ceterms:inLanguage, ceterms:lifeCycleStatusType, ceterms:name",
         ),
@@ -259,68 +265,146 @@ def test_an_unknown_property_names_what_there_is(
         choose_extractor(extractors(), prop)
 
 
-def _terms(extractor) -> list[str]:
-    return [c.term for c in extractor.classes]
+def test_single_property_without_class_selects_all_supported_classes():
+    pairs = choose_classes(property_registry(), (), "naive", DESCRIPTION)
+    assert [(term, prop) for term, prop, _ in pairs] == [
+        (COURSE, DESCRIPTION),
+        (LEARNING_PROGRAM, DESCRIPTION),
+    ]
 
 
-def test_without_a_class_every_class_the_property_declares_is_read() -> None:
-    extractor = choose_extractor(extractors(), DESCRIPTION)
-    assert _terms(choose_classes(extractor, ())) == [COURSE, LEARNING_PROGRAM]
+@pytest.mark.parametrize("strategy", ["naive", "openai"])
+def test_no_filters_select_every_registered_pair(strategy):
+    registry = property_registry()
+    pairs = choose_classes(registry, (), strategy)
+    assert {(term, prop) for term, prop, _ in pairs} == {
+        (term, prop)
+        for prop, classes in registry.items()
+        for term, strategies in classes.items()
+        if strategy in strategies
+    }
+
+
+def test_multiple_class_and_property_filters_select_supported_pairs():
+    pairs = choose_classes(
+        property_registry(),
+        (COURSE, LEARNING_PROGRAM),
+        "naive",
+        (NAME, CODED_NOTATION, DESCRIPTION),
+    )
+    assert {(term, prop) for term, prop, _ in pairs} == {
+        (COURSE, NAME),
+        (COURSE, CODED_NOTATION),
+        (COURSE, DESCRIPTION),
+        (LEARNING_PROGRAM, NAME),
+        (LEARNING_PROGRAM, DESCRIPTION),
+    }
+
+
+def test_property_filter_parses_repeated_and_comma_separated_options():
+    assert property_filters(None, (NAME + "," + DESCRIPTION, NAME)) == (
+        NAME,
+        DESCRIPTION,
+    )
+    with pytest.raises(click.UsageError, match="not both"):
+        property_filters(NAME, (DESCRIPTION,))
 
 
 @pytest.mark.parametrize("term", [COURSE, LEARNING_PROGRAM])
-def test_a_class_narrows_the_run_to_it(term: str) -> None:
-    extractor = choose_extractor(extractors(), DESCRIPTION)
-    chosen = choose_classes(extractor, (term,))
-    assert _terms(chosen) == [term]
-    assert chosen.prop == DESCRIPTION
-    assert chosen.read is extractor.read
+def test_a_class_narrows_the_run_to_it(term):
+    pairs = choose_classes(property_registry(), (term,), "naive", DESCRIPTION)
+    assert [(cls, prop) for cls, prop, _ in pairs] == [(term, DESCRIPTION)]
 
 
-def test_classes_are_read_in_the_order_the_property_declares_them() -> None:
-    extractor = choose_extractor(extractors(), DESCRIPTION)
-    chosen = choose_classes(extractor, (LEARNING_PROGRAM, COURSE, COURSE))
-    assert _terms(chosen) == [COURSE, LEARNING_PROGRAM]
+def test_repeated_class_options_are_deduplicated():
+    pairs = choose_classes(
+        property_registry(),
+        (LEARNING_PROGRAM, COURSE, COURSE),
+        "naive",
+        DESCRIPTION,
+    )
+    assert [(term, prop) for term, prop, _ in pairs] == [
+        (LEARNING_PROGRAM, DESCRIPTION),
+        (COURSE, DESCRIPTION),
+    ]
 
 
-@pytest.mark.parametrize(
-    ("prop", "term", "message"),
-    [
-        (
-            CODED_NOTATION,
-            LEARNING_PROGRAM,
-            "ceterms:codedNotation is not read from ceterms:LearningProgram. "
-            "Classes: ceterms:Course",
-        ),
-        (
-            DESCRIPTION,
-            "ceterms:Nope",
-            "ceterms:description is not read from ceterms:Nope. "
-            "Classes: ceterms:Course, ceterms:LearningProgram",
-        ),
-    ],
-)
-def test_a_class_the_property_is_not_read_from_names_what_there_is(
-    prop: str, term: str, message: str
-) -> None:
-    extractor = choose_extractor(extractors(), prop)
-    with pytest.raises(click.UsageError, match=re.escape(message)):
-        choose_classes(extractor, (term,))
+def test_unsupported_property_class_pair_is_rejected():
+    with pytest.raises(click.UsageError, match="does not support --with-naive"):
+        choose_classes(
+            property_registry(), (LEARNING_PROGRAM,), "naive", CODED_NOTATION
+        )
 
 
 def test_help_lists_the_extractors_with_their_class() -> None:
     result = CliRunner().invoke(cli, ["catalog", "extract", "--help"])
     assert result.exit_code == 0
-    assert "[OPTIONS] PROPERTY" in result.output
-    lines = [line.split() for line in result.output.splitlines()]
-    assert ["ceterms:codedNotation", "(class:", "ceterms:Course)"] in lines
-    assert ["ceterms:description", "(class:", "ceterms:Course,"] in lines
-    assert ["ceterms:LearningProgram)"] in lines
-    assert ["ceterms:identifier", "(class:", "ceterms:Course,"] in lines
-    assert ["ceterms:inCatalog", "(class:", "ceterms:Course)"] in lines
-    assert ["ceterms:creditValue>schema:value"] in lines
-    assert ["ceterms:inLanguage", "(class:", "ceterms:Course)"] in lines
-    assert ["ceterms:name", "(class:", "ceterms:Course,"] in lines
+    assert "[OPTIONS] [PROPERTY]" in result.output
+    assert "--with-naive" in result.output
+    assert "--properties" in result.output
+    assert "--with-deterministic" not in result.output
+    assert "Additional OpenAI-only extractors" not in result.output
+    assert "ceterms:requires" in result.output
+    assert "ceterms:LearningProgram" in result.output
+    assert "ceasn:competencyText" in result.output
+    assert "strategies: naive, openai" in " ".join(result.output.split())
+
+
+def test_registry_selects_properties_by_class_and_strategy():
+    registry = property_registry()
+    naive = supported_properties(registry, "ceterms:Course", "naive")
+    openai = supported_properties(registry, "ceterms:Course", "openai")
+    assert len(naive) == 11
+    assert set(openai) == set(naive) | {"ceterms:requires"}
+    assert set(
+        supported_properties(registry, "ceterms:Credential", "openai")
+    ) == {
+        "ceterms:name",
+        "ceterms:description",
+        "ceterms:inLanguage",
+        "ceterms:inCatalog",
+    }
+    assert not supported_properties(registry, "ceterms:Credential", "naive")
+    program_naive = supported_properties(registry, LEARNING_PROGRAM, "naive")
+    assert set(program_naive) == {
+        NAME,
+        DESCRIPTION,
+        "ceterms:identifier",
+        "ceterms:creditValue.schema:value",
+        "ceterms:creditValue.schema:minValue",
+        "ceterms:creditValue.schema:maxValue",
+        "ceterms:creditValue.ceterms:creditUnitType",
+    }
+    assert set(supported_properties(registry, LEARNING_PROGRAM, "openai")) == (
+        set(program_naive) | {CODED_NOTATION, "ceterms:inCatalog"}
+    )
+
+
+def test_removed_deterministic_strategy_is_not_an_alias():
+    result = CliRunner().invoke(
+        cli, ["catalog", "extract", "--with-deterministic"]
+    )
+    assert result.exit_code == 2
+    assert "No such option" in result.output
+    assert "--with-deterministic" in result.output
+
+
+def test_unsupported_property_strategy_is_reported_before_storage():
+    result = CliRunner().invoke(
+        cli,
+        [
+            "catalog",
+            "extract",
+            "ceterms:requires",
+            "--with-naive",
+            "--catalog-id",
+            FOLDER,
+            "--crawl-run-id",
+            RUN,
+        ],
+    )
+    assert result.exit_code == 2
+    assert "does not support --with-naive" in result.output
 
 
 # --- end to end --------------------------------------------------------------
@@ -351,14 +435,14 @@ def _invoke(tmp_path: Path, *args: str):
             str(tmp_path),
             "--catalog-id",
             FOLDER,
-            "--run-id",
+            "--crawl-run-id",
             RUN,
         ],
     )
 
 
 def _extract_names(tmp_path: Path):
-    return _invoke(tmp_path, "extract", NAME)
+    return _invoke(tmp_path, "extract", NAME, "--class", COURSE)
 
 
 @pytest.fixture
@@ -421,7 +505,7 @@ def test_each_extraction_gets_a_run_folder_named_for_when_it_started(
 
 def test_a_passed_extraction_run_id_names_the_run(discovered: Path) -> None:
     result = _invoke(
-        discovered, "extract", NAME, "--extraction-run-id", "trial-1"
+        discovered, "extract", NAME, "--class", COURSE, "--run-id", "trial-1"
     )
     assert result.exit_code == 0, result.output
     assert _run_ids(discovered) == ["trial-1"]
@@ -436,7 +520,9 @@ def test_a_passed_timestamp_gets_the_hyphen_form(discovered: Path) -> None:
         discovered,
         "extract",
         NAME,
-        "--extraction-run-id",
+        "--class",
+        COURSE,
+        "--run-id",
         "2026-12-01T09:00:00Z",
     )
     assert result.exit_code == 0, result.output
@@ -447,7 +533,7 @@ def test_a_passed_timestamp_gets_the_hyphen_form(discovered: Path) -> None:
 def test_an_extraction_run_id_that_cannot_name_a_folder_is_refused(
     discovered: Path, run_id: str
 ) -> None:
-    result = _invoke(discovered, "extract", NAME, "--extraction-run-id", run_id)
+    result = _invoke(discovered, "extract", NAME, "--run-id", run_id)
     assert result.exit_code == 2
     assert "can't name a folder" in result.output
     assert _run_ids(discovered) == []
@@ -461,7 +547,7 @@ def test_stdout_is_one_json_summary(discovered: Path) -> None:
     assert summary["not_found_by_reason"] == {"empty_title": 1}
     assert summary["no_resource_id"] == 0
     (run_id,) = _run_ids(discovered)
-    assert summary["extraction_run_id"] == run_id_for_json(run_id)
+    assert summary["extraction_run_id"] == run_id_for_path(run_id)
     assert summary["summary_keys"] == [
         extraction_summary_key(FOLDER, RUN, run_id, COURSE, NAME)
     ]
@@ -495,10 +581,18 @@ def test_the_class_option_extracts_only_that_class(
     )
 
 
-def test_without_the_class_option_every_class_is_extracted(
-    discovered: Path,
-) -> None:
-    summary = json.loads(_invoke(discovered, "extract", DESCRIPTION).stdout)
+def test_repeated_class_options_extract_both_classes(discovered: Path) -> None:
+    result = _invoke(
+        discovered,
+        "extract",
+        DESCRIPTION,
+        "--class",
+        COURSE,
+        "--class",
+        LEARNING_PROGRAM,
+    )
+    assert result.exit_code == 0, result.output
+    summary = json.loads(result.stdout)
     assert summary["class"] == [COURSE, LEARNING_PROGRAM]
     assert len(summary["summary_keys"]) == 2
 
@@ -510,8 +604,9 @@ def test_a_class_the_property_is_not_read_from_is_a_usage_error(
         discovered, "extract", CODED_NOTATION, "--class", LEARNING_PROGRAM
     )
     assert result.exit_code == 2
-    assert "ceterms:codedNotation is not read from ceterms:LearningProgram" in (
-        result.output
+    assert (
+        "does not support --with-naive for ceterms:LearningProgram"
+        in result.output
     )
     assert _run_ids(discovered) == []
 
@@ -596,7 +691,7 @@ def test_scoring_reads_the_extraction_report(
             "score",
             "extraction",
             "match",
-            "--scoring-run-id",
+            "--run-id",
             "s1",
             "--source-uri",
             str(discovered),
@@ -604,14 +699,16 @@ def test_scoring_reads_the_extraction_report(
             str(baseline),
             "--catalog-id",
             FOLDER,
-            "--run-id",
+            "--crawl-run-id",
             RUN,
         ],
     )
     assert result.exit_code == 0, result.output
     (run_id,) = _run_ids(discovered)
     score = open_store(str(discovered)).get_json(
-        extraction_score_key(FOLDER, RUN, run_id, "s1", NAME, "golden")
+        extraction_score_key(
+            FOLDER, RUN, run_id, "s1", "ceterms:Course", NAME, "golden"
+        )
     )
     assert score["exact"]["by_property"]["ceterms:name"]["match"] == 3
     assert score["exact"]["by_property"]["ceterms:name"]["mismatch"] == 0
@@ -671,3 +768,95 @@ def test_no_extraction_code_names_a_catalog_it_was_tested_on() -> None:
             if re.search(rf"\b{re.escape(word.lower())}\b", text)
         )
         assert named == [], f"{path.name} names {named}"
+
+
+@pytest.mark.parametrize("strategy", ["naive", "openai"])
+def test_class_wide_learning_program(tmp_path, monkeypatch, strategy):
+    from implementations.openai_llm import OpenAIReader
+
+    calls = []
+
+    def complete(self, task, data, schema, **kwargs):
+        calls.append(data["property"])
+        return {"value": None, "evidence": None}
+
+    monkeypatch.setattr(OpenAIReader, "complete", complete)
+    store = open_store(str(tmp_path))
+    name = "acalog-program-overview"
+    url = fixture_url(name, PROGRAM_FIXTURES)
+    seed_crawl_page(
+        store,
+        FOLDER,
+        RUN,
+        page_stem(url),
+        fixture_html(name, PROGRAM_FIXTURES),
+        url,
+    )
+    course = "elumen-course"
+    course_url = fixture_url(course)
+    seed_crawl_page(
+        store,
+        FOLDER,
+        RUN,
+        page_stem(course_url),
+        fixture_html(course),
+        course_url,
+    )
+    discovery = _invoke(tmp_path, "discover")
+    assert discovery.exit_code == 0, discovery.output
+    options = (
+        ["--with-naive"]
+        if strategy == "naive"
+        else ["--with-openai", "--openai-api-key", "test-key"]
+    )
+    result = _invoke(tmp_path, "extract", "--class", LEARNING_PROGRAM, *options)
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert report["class"] == [LEARNING_PROGRAM]
+    assert report["properties"] == list(
+        supported_properties(property_registry(), LEARNING_PROGRAM, strategy)
+    )
+    assert all(
+        row["resources_written"] == 1 for row in report["property_reports"]
+    )
+    assert len(report["summary_keys"]) == len(report["properties"])
+    if strategy == "openai":
+        assert set(calls) == set(report["properties"])
+        assert len(calls) == len(report["properties"])
+    else:
+        assert calls == []
+    resource_ids = set()
+    for key in report["index_keys"]:
+        rows = [json.loads(line) for line in store.get_bytes(key).splitlines()]
+        assert len(rows) == 1
+        resource_ids.add(Path(rows[0]["resource"]).stem)
+    assert len(resource_ids) == 1
+
+
+def test_cli_multiple_classes_and_properties(discovered: Path):
+    result = _invoke(
+        discovered,
+        "extract",
+        "--class",
+        COURSE,
+        "--class",
+        LEARNING_PROGRAM,
+        "--properties",
+        NAME + "," + DESCRIPTION,
+        "--properties",
+        CODED_NOTATION,
+    )
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert set(report["properties"]) == {NAME, DESCRIPTION, CODED_NOTATION}
+    assert {
+        (row["class"][0], row["property"]) for row in report["property_reports"]
+    } == {
+        (COURSE, NAME),
+        (COURSE, DESCRIPTION),
+        (COURSE, CODED_NOTATION),
+        (LEARNING_PROGRAM, NAME),
+        (LEARNING_PROGRAM, DESCRIPTION),
+    }
+    assert len(report["summary_keys"]) == 5
+    assert len(_run_ids(discovered)) == 1

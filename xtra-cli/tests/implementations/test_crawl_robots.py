@@ -43,8 +43,11 @@ def test_robots_and_sitemap_urls_are_derived_from_the_seed() -> None:
     )
 
 
-def test_the_user_agent_comes_from_the_shared_config() -> None:
-    assert "Mozilla/5.0" in browser_user_agent()
+def test_the_user_agent_remains_desktop_chrome() -> None:
+    assert browser_user_agent().startswith(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    )
+    assert "Chrome/156.0.0.0" in browser_user_agent()
 
 
 def test_rules_crawl_delay_and_sitemaps_are_read() -> None:

@@ -17,8 +17,7 @@ WORKDIR /app
 COPY pyproject.toml README.md /app/
 COPY src /app/src
 
-# Editable on purpose: implementations/engine.py puts src/lib/ on sys.path,
-# and src/lib/ is not in the wheel, so `pip install .` cannot start the CLI.
+# Install the active CLI directly from the source tree.
 # Browsers go to PLAYWRIGHT_BROWSERS_PATH so the runtime user sees them.
 ## libatomic1 is for the Node.js, cannot build without it
 RUN apt-get update \
@@ -39,7 +38,7 @@ RUN useradd --uid 1001 --gid 0 --create-home --home-dir /home/xtra xtra \
 USER 1001
 WORKDIR /data
 
-# Fail the build, not the first crawl, when src/lib/ cannot be imported or
+# Fail the build, not the first crawl, when the CLI cannot be imported or
 # a browser the image carries does not start. Each one is started the way
 # the crawler starts it, with no fallback from one to the other.
 RUN xtra --version && python - <<'PY'

@@ -4,7 +4,7 @@ A hosted crawler renders the page and absorbs the blocking that a college
 site sometimes does to a browser we drive ourselves. It costs money per page
 and it sends every URL to a third party, so it is never the default.
 
-Only the HTTP shape is coded here, with no SDK, so this adds no dependency.
+Only the HTTP shape is coded here, using the existing httpx2 client.
 The endpoint, the payload format, and the response keys are all overridable,
 because a hosted API changes on its own schedule and a crawl should not need
 a new release to follow it.
@@ -12,14 +12,12 @@ a new release to follow it.
 
 from __future__ import annotations
 
-import http.client
-import json
 import logging
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from typing import Any
+
+import httpx2
 
 from implementations.crawl_browser import FetchError, FetchResult
 from implementations.crawl_robots import browser_user_agent
@@ -48,7 +46,7 @@ class FirecrawlFetcher:
         user_agent: str,
         timeout: int = DEFAULT_TIMEOUT_SECONDS,
         scrape_format: str = DEFAULT_FORMAT,
-        open_url: Callable[..., Any] | None = None,
+        post: Callable[..., httpx2.Response] | None = None,
     ) -> None:
         if not api_key:
             raise ValueError("Firecrawl needs an API key")
@@ -57,36 +55,43 @@ class FirecrawlFetcher:
         self._user_agent = user_agent
         self._timeout = timeout
         self._format = scrape_format
-        self._open_url = open_url
+        self._post = post
 
     def fetch(self, url: str) -> FetchResult:
-        opener = self._open_url or urllib.request.urlopen
-        body = json.dumps(
-            {
-                "url": url,
-                "formats": [self._format],
-                "onlyMainContent": False,
-            }
-        ).encode("utf-8")
-        request = urllib.request.Request(
-            self._endpoint,
-            data=body,
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {self._api_key}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "User-Agent": self._user_agent,
-            },
-        )
+        post = self._post or httpx2.post
+        body = {
+            "url": url,
+            "formats": [self._format],
+            "onlyMainContent": False,
+        }
         started = time.perf_counter()
         try:
-            with opener(request, timeout=self._timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            raise self._api_error(int(exc.code)) from None
-        except (OSError, http.client.HTTPException) as exc:
-            raise FetchError(str(exc) or exc.__class__.__name__) from exc
+            endpoint = httpx2.URL(self._endpoint)
+            if endpoint.scheme not in {"http", "https"} or not endpoint.host:
+                raise FetchError("Invalid Firecrawl API URL", retryable=False)
+            response = post(
+                self._endpoint,
+                json=body,
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "User-Agent": self._user_agent,
+                },
+                timeout=self._timeout,
+                follow_redirects=False,
+            )
+            if not 200 <= response.status_code < 300:
+                raise self._api_error(response.status_code)
+            payload = response.json()
+        except (httpx2.RequestError, TimeoutError) as exc:
+            raise FetchError(
+                f"Firecrawl connection or timeout failure ({type(exc).__name__})"
+            ) from None
+        except httpx2.InvalidURL:
+            raise FetchError(
+                "Invalid Firecrawl API URL", retryable=False
+            ) from None
         except ValueError as exc:
             raise FetchError(
                 f"Firecrawl sent something that is not JSON: {exc}"

@@ -1,7 +1,7 @@
 """xtra catalog crawl navigation
 
   xtra catalog crawl navigation --url https://catalog.example.edu
-      --run-id 2026-11-04T19:30:22Z
+      --run-id 2026-11-04T19-30-22Z
 
 Writes navigation.json into the run folder: every URL the run found, Built from the pages the run saved.
 """

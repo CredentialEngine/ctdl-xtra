@@ -59,7 +59,7 @@ def test_normalize_leaves_every_other_uri_alone() -> None:
         "https://example.edu/not-storage",
         "https://blob.core.windows.net.example.com/xtra",
         "file:///tmp/xtra",
-        "./xtra-cache",
+        "./.cache",
         "",
     ):
         assert normalize_storage_uri(uri) == uri
@@ -96,7 +96,6 @@ KEY = "c/r/pages/x.html"
             "azure://http://127.0.0.1:10000/devstoreaccount1/data",
             "azure://http://127.0.0.1:10000/devstoreaccount1/data/c/r/pages/x.html",
         ),
-        ("file:///tmp/crawls", "/tmp/crawls/c/r/pages/x.html"),
     ],
 )
 def test_an_object_uri_is_the_store_uri_the_cli_takes_plus_the_key(
@@ -112,3 +111,7 @@ def test_a_relative_store_is_written_as_an_absolute_path(
     assert object_uri("./crawls", KEY) == str(
         tmp_path.resolve() / "crawls" / KEY
     )
+
+
+def test_file_store_object_uri_uses_the_native_absolute_path(tmp_path):
+    assert object_uri(tmp_path.as_uri(), KEY) == str(tmp_path / KEY)

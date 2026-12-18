@@ -10,10 +10,10 @@ Seth listed these in Slack on 2026-12-01. All four are in PR 2:
 
 | Seth's list | Property path (sheet + golden data) | Extractor file |
 |---|---|---|
-| `ceterms:creditValue>schema:value` | same | `ceterms_creditValue__schema_value.py` |
-| `ceterms:creditValue>schema:minValue` | same | `ceterms_creditValue__schema_minValue.py` |
-| `ceterms:creditValue>schema:maxValue` | same | `ceterms_creditValue__schema_maxValue.py` |
-| `ceterms:creditValue>schema:creditUnitType` | **`ceterms:creditValue>ceterms:creditUnitType`**: the unit type is a `ceterms:` term, not a `schema:` one | `ceterms_creditValue__ceterms_creditUnitType.py` |
+| `ceterms:creditValue.schema:value` | same | `ceterms_creditValue__schema_value.py` |
+| `ceterms:creditValue.schema:minValue` | same | `ceterms_creditValue__schema_minValue.py` |
+| `ceterms:creditValue.schema:maxValue` | same | `ceterms_creditValue__schema_maxValue.py` |
+| `ceterms:creditValue.schema:creditUnitType` | **`ceterms:creditValue.ceterms:creditUnitType`**: the unit type is a `ceterms:` term, not a `schema:` one | `ceterms_creditValue__ceterms_creditUnitType.py` |
 
 Two PRs from `main`, one after the other. Build in today's layout (`xtra-cli/src/implementations/extract/ceterms/`).
 Send Seth the file list, since he's reorganizing these folders.
@@ -68,7 +68,7 @@ those values score partial. Leave it as is and note it on #451.
 |---|---|
 | `src/implementations/extract_credit.py` | **new, the shared reader.** `course_credits(occurrence, page) -> CreditReading \| None`. `CreditReading` has `printed` (the credit text, e.g. `"1-4 Credit hours"`), `value`, `min`, `max` (numbers or None), `unit` (the unit word as printed) and `strategy`. |
 | `src/implementations/extract_platform.py` | `CREDIT_SELECTORS`: the credit element each platform prints, next to the existing `COURSE_BLOCK_SELECTORS` |
-| `extract/ceterms/ceterms_creditValue__schema_value.py` | `PROPERTY = "ceterms:creditValue>schema:value"` → `reading.value` |
+| `extract/ceterms/ceterms_creditValue__schema_value.py` | `PROPERTY = "ceterms:creditValue.schema:value"` → `reading.value` |
 | `extract/ceterms/ceterms_creditValue__schema_minValue.py` | → `reading.min` |
 | `extract/ceterms/ceterms_creditValue__schema_maxValue.py` | → `reading.max` |
 | `extract/ceterms/ceterms_creditValue__ceterms_creditUnitType.py` | → `reading.unit` |
@@ -118,7 +118,7 @@ Guards, each from a real miss in the prototype:
 ### Scoring change
 
 Today `is_exact()` compares strings, so 3 against golden "3.0" or "Three" isn't exact. For the three number paths
-(`ceterms:creditValue>schema:value|minValue|maxValue`), convert both sides with the same word/number conversion,
+(`ceterms:creditValue.schema:value|minValue|maxValue`), convert both sides with the same word/number conversion,
 then compare: equal numbers are exact. `creditUnitType` stays a text comparison.
 
 Also check the older credit code path in the scorer (`CREDIT_PROFILE_KEYS`, `_add_profile`), which treats a single

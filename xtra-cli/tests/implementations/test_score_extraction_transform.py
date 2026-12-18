@@ -19,6 +19,7 @@ from common.object_store import open_store
 from implementations.score_extraction_transform import (
     ExtractionReportError,
     css_from_notes,
+    extracted_class_properties,
     extracted_properties,
     extraction_records,
     latest_extraction_run_id,
@@ -192,10 +193,30 @@ def test_a_property_is_read_from_every_class_it_was_extracted_from(
         "c_LAW604",
         "c_PLAW",
     ]
+    assert extracted_class_properties(store, FOLDER, RUN, EXTRACTION_RUN) == [
+        (COURSE, NAME),
+        ("ceterms:LearningProgram", NAME),
+    ]
+    records = extraction_records(
+        store, FOLDER, RUN, EXTRACTION_RUN, NAME, ctdl_class=COURSE
+    )
+    assert [
+        records.get_json(key)["record_id"] for key in records.list_keys()
+    ] == ["c_LAW604"]
 
 
+@pytest.mark.parametrize(
+    "source_path",
+    [
+        "/store/pages/{stem}.html",
+        r"D:\ctdl-xtra\pages\{stem}.html",
+        "file:///store/pages/{stem}.html",
+        "azure://https://account.blob.core.windows.net/container/pages/{stem}.html",
+    ],
+    ids=["posix", "windows", "file-uri", "azure-uri"],
+)
 def test_two_saved_copies_of_one_address_stay_two_pages(
-    tmp_path: Path,
+    tmp_path: Path, source_path: str
 ) -> None:
     # A crawl can save one address twice, under two stems; each copy's
     # resource belongs to the page it was read from.
@@ -205,7 +226,7 @@ def test_two_saved_copies_of_one_address_stay_two_pages(
             store,
             {
                 **_value(resource_id, NAME, "Law"),
-                "source_html": f"file:///store/pages/{stem}.html",
+                "source_html": source_path.format(stem=stem),
             },
         )
     assert sorted(_records(store)) == [

@@ -9,8 +9,10 @@ This CLI does not invent CTIDs and does not publish to the Credential Registry.
 > **Architecture and ETL pipeline:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) —
 > how the five stages (crawl → discover → extract → transform → score) fit together,
 > with flow charts, the storage layout, the data contracts between stages, and what
-> lives in `src/common/` versus `src/lib/`. Read that first if you are new to the repo;
+> lives in `src/common/` versus `src/implementations/`. Read that first if you are new to the repo;
 > this README is the operator's reference for the flags.
+
+The retired Python engine, its tests, and earlier OpenAI implementation are preserved in [`archive/`](archive/README.md). They are not part of the active CLI or its default test suite.
 
 ## Install
 
@@ -51,7 +53,7 @@ python -m pip install -e ".\xtra-cli[dev]"
 python -m playwright install chromium
 
 xtra --version
-xtra environment set dev --data-uri .\xtra-cache
+xtra environment set dev --data-uri .\.cache
 xtra catalog crawl --with-playwright --url https://catalog.brookdalecc.edu --limit 5 --min-interval-in-seconds 10
 ```
 
@@ -62,7 +64,6 @@ Environment variables are set per shell:
 
 ```powershell
 $env:AZURE_STORAGE_CONNECTION_STRING = "UseDevelopmentStorage=true"
-$env:XTRA_ENV = "test"
 $env:XTRA_CONFIG_DIR = "C:\ci\xtra-config"
 $env:LOG_LEVEL = "DEBUG"
 ```
@@ -76,12 +77,12 @@ One Windows difference to expect:
   holds no secret, only the name of the variable that does, but do not treat its
   permissions as equivalent to POSIX.
 
-Local paths work in both forms: `.\xtra-cache`, `C:\xtra-cache`, or
-`file:///C:/xtra-cache`.
+Local paths work in both forms: `.\.cache`, `C:\.cache`, or
+`file:///C:/.cache`.
 
 ## Environments
 
-An xTRA environment names *where a run is written*: the storage container and the variable holding its secret. Same verbs as `ceops environment`:
+An xTRA environment names *where a run is written*: the storage container and a suggested shell variable name for passing its secret. Same verbs as `ceops environment`:
 
 ```bash
 xtra environment list
@@ -89,54 +90,56 @@ xtra environment set prod --data-uri azure://https://ACCOUNT.blob.core.windows.n
 xtra environment show
 ```
 
-`set` saves the active environment to `~/.xtra/config.json` (`XTRA_CONFIG_DIR` relocates it for CI and containers). Only the *name* of the secret variable is stored; the connection string itself never touches disk. Running `set` again for the environment that is already active keeps its saved `--data-uri` and `--connection-string-env` unless you pass new ones.
+`set` saves the active environment to `~/.xtra/config.json` (`XTRA_CONFIG_DIR` relocates it for CI and containers). Only a suggested secret variable name is stored; it is not read automatically, and the connection string itself never touches disk. Running `set` again for the environment that is already active keeps its saved `--data-uri` and `--connection-string-env` unless you pass new ones.
 
 `dev` is the only environment with a built-in container (Azurite at `127.0.0.1:10000`). `test`, `sandbox`, and `prod` ship blank on purpose so nobody guesses a real account name; give each one a `--data-uri` once.
 
-Once an environment is active, the ETL commands no longer need URIs:
+Once an environment is active, explicit storage URIs are optional. However,
+every command using Azure must pass its connection string through the CLI.
+Shell variables may be used to supply the argument:
 
 ```bash
 export AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=...;AccountKey=..."
-xtra catalog crawl --with-playwright --url https://catalog.brookdalecc.edu --limit 5
+xtra catalog crawl --with-playwright --url https://catalog.brookdalecc.edu --limit 5 \
+  --azure-storage-connection-string "$AZURE_STORAGE_CONNECTION_STRING"
 ```
 
-To run one command elsewhere without changing the active environment, pass `--env` (or set `XTRA_ENV`):
-
-```bash
-xtra catalog crawl --with-playwright --env sandbox --url https://catalog.brookdalecc.edu --limit 5
-XTRA_ENV=test xtra catalog extract ceterms:name --catalog-id brookdalecc --run-id 2026-09-14T18:12:00Z
-```
-
-Resolution order for every run, highest first:
+To select another environment, pass `--env NAME` explicitly. The CLI does
+not read `XTRA_ENV`, `XTRA_BASELINE_URI`, or credential/model environment
+variables as command arguments.
 
 | Source | Storage URI | Azure secret |
 | --- | --- | --- |
 | Command flag | `--target-uri` / `--source-uri` | `--azure-storage-connection-string` |
-| `--env NAME` or `XTRA_ENV` | that environment's data URI | that environment's secret variable |
-| Active environment | saved data URI | saved secret variable |
+| `--env NAME` | that environment's data URI | explicit flag required |
+| Active environment | saved data URI | explicit flag required |
 
-An explicit URI always wins, so `--target-uri ./xtra-cache` keeps working with no environment configured at all. When nothing resolves, the command fails with the exact `xtra environment set` line to run.
+An explicit URI always wins. Local filesystem URIs require no connection
+string. Azure URIs (including pasted Azure portal URLs and Azurite) require
+the argument even when their blobs are cached. For Azurite, pass
+`--azure-storage-connection-string UseDevelopmentStorage=true`.
 
-Per-environment secrets in one shell, without repeated exports:
-
-```bash
-xtra environment set prod \
-  --data-uri azure://https://ACCOUNT.blob.core.windows.net/xtra \
-  --connection-string-env CE_PROD_STORAGE
-export CE_PROD_STORAGE="DefaultEndpointsProtocol=https;AccountName=...;AccountKey=..."
-```
-
-Scoring reads the baseline it compares against from its own container. The
-scorer does not care whether the baseline is verified. Save it per environment
-the same way, with `--baseline-uri` (or pass `--baseline-uri` or
-`XTRA_BASELINE_URI` on the command). By default it uses the same connection
-string as the data URI; pass `--baseline-azure-storage-connection-string` when
-the baseline lives in a different storage account:
+Scoring uses independent `--source-azure-storage-connection-string` and
+`--baseline-azure-storage-connection-string` options, required individually
+when the corresponding URI is Azure. Pass both if both are Azure, even
+when they share a storage account. Save the baseline URI per environment
+or pass `--baseline-uri`:
 
 ```bash
 xtra environment set test \
   --baseline-uri azure://https://ACCOUNT.blob.core.windows.net/xtra-golden-sets-verified
 ```
+
+In Windows CMD, for example:
+
+```cmd
+--azure-storage-connection-string "%AZURE_STORAGE_CONNECTION_STRING%"
+--openai-api-key "%OPENAI_API_KEY%"
+```
+
+These arguments are expanded by the shell, not inferred by the CLI.
+Local cache, logging and other application configuration settings remain
+optional configuration, separate from command parameters.
 
 ## Commands
 
@@ -173,6 +176,7 @@ extraction, which read what the crawler saved.
 xtra catalog crawl --with-playwright \
   --url https://catalog.brookdalecc.edu \
   --target-uri azure://https://ACCOUNT.blob.core.windows.net/xtra-golden-sets \
+  --azure-storage-connection-string "$AZURE_STORAGE_CONNECTION_STRING" \
   --limit 40 \
   --concurrency-limit 1 \
   --min-interval-in-seconds 180 \
@@ -182,7 +186,7 @@ xtra catalog crawl --with-playwright \
 | Flag | Default | What it does |
 | --- | --- | --- |
 | `--url` | required | The catalog URL the crawl starts from. |
-| `--run-id` | now | UTC run id, `yyyy-MM-ddTHH:mm:ssZ` or `yyyy-MM-ddTHH-mm-ssZ`. A run id is used once. |
+| `--run-id` | now | UTC run id, `yyyy-MM-ddTHH-mm-ssZ`. A run id is used once. |
 | `--from-run-id` | none | An earlier run to continue from. The pages it saved are copied instead of fetched. See [Continuing a run](#continuing-a-run). |
 | `--limit` | none | Stop after this many pages are saved in the run, copied pages included. |
 | `--concurrency-limit` | `1` | Workers, each with its own browser and its own pacing clock. Only `1` for now. |
@@ -288,10 +292,10 @@ happened on this run.
 
 ```bash
 export FIRECRAWL_API_KEY="fc-..."
-xtra catalog crawl --with-firecrawl --url "$CATALOG" --target-uri "$TARGET" --limit 5
+xtra catalog crawl --with-firecrawl --url "$CATALOG" --target-uri "$TARGET" --limit 5 --firecrawl-api-key "$FIRECRAWL_API_KEY"
 ```
 
-The key comes from `--firecrawl-api-key` or `FIRECRAWL_API_KEY` and is sent
+The key is passed explicitly using `--firecrawl-api-key` and is sent
 in one header. It is never logged and never written to `crawl.json`.
 `--firecrawl-api-url` points at a self-hosted instance, which is the way to
 use Firecrawl without a key at all.
@@ -368,7 +372,7 @@ also keeps `catoid=130`; the `;` covers links written with a stray `&amp;`:
 xtra catalog crawl --with-playwright \
   --url "https://catalog.bergen.edu/content.php?catoid=13&navoid=664" \
   --include-regex '[?&;]catoid=13(?!\d)' \
-  --target-uri ./xtra-cache
+  --target-uri ./.cache
 ```
 
 Start URLs skip the regex, but the links that lead to the catalog have to
@@ -433,7 +437,7 @@ stops, by `--limit`, Ctrl+C, a `STOP` or a crash, carry on with a **new run**
 that names it:
 
 ```bash
-xtra catalog crawl --with-playwright --url https://catalog.example.edu --from-run-id 2026-09-17T14:20:01Z
+xtra catalog crawl --with-playwright --url https://catalog.example.edu --from-run-id 2026-09-17T14-20-01Z
 ```
 
 The new run gets its own run id (now, unless `--run-id` gives one) and
@@ -482,7 +486,7 @@ same. `crawl.json` records `from_run_id`, `pages_copied` and
 #### Seeing what a run has crawled
 
 ```bash
-xtra catalog crawl status --url https://catalog.example.edu --run-id 2026-09-17T14:20:01Z
+xtra catalog crawl status --url https://catalog.example.edu --run-id 2026-09-17T14-20-01Z
 ```
 
 ```text
@@ -498,8 +502,8 @@ written when the run ends; until then the line ends
 `run=running (crawl.json is written when it ends)`.
 
 ```bash
-xtra catalog crawl summary --url https://catalog.example.edu --run-id 2026-09-17T14:20:01Z
-xtra catalog crawl summary --url https://catalog.example.edu --run-id 2026-09-17T14:20:01Z --failed
+xtra catalog crawl summary --url https://catalog.example.edu --run-id 2026-09-17T14-20-01Z
+xtra catalog crawl summary --url https://catalog.example.edu --run-id 2026-09-17T14-20-01Z --failed
 xtra catalog crawl summary --url https://catalog.example.edu --run-id 2026-09-17T14-20-01Z --format csv > crawl.csv
 ```
 
@@ -517,7 +521,7 @@ takes a minute or so; `status` gives the counts at once.
 | Flag | Command | What it does |
 | --- | --- | --- |
 | `--url` | both | The catalog URL the crawl started from. Required. |
-| `--run-id` | both | The run, in either form: with colons as `crawl.json` writes it, or with hyphens as the folder is named. Required. |
+| `--run-id` | both | The run ID, with hyphens as used in the folder and JSON. Required. |
 | `--saved` / `--failed` / `--skipped` | summary | Show only those rows. They combine; with none, every row is shown. `--failed` includes `failed-retryable`. |
 | `--format` | summary | `table` (default) or `csv`, for Excel. The totals line is printed with `table` only. |
 | `--target-uri`, `--env`, `--azure-storage-connection-string` | both | Where the run lives, resolved the same way as for the crawl. |
@@ -568,7 +572,7 @@ naming this one.
 ```bash
 xtra catalog discover \
   --catalog-id catalog-brookdalecc-edu \
-  --run-id 2026-09-17T14:20:01Z \
+  --crawl-run-id 2026-09-17T14-20-01Z \
   --source-uri "$TARGET" --target-uri "$TARGET" \
   --sample-size 30
 ```
@@ -582,7 +586,9 @@ be found by looking at the first ten.
 | Flag | Default | What it does |
 | --- | --- | --- |
 | `--catalog-id` | required | The catalog folder the crawl wrote. |
-| `--run-id` | required | The crawl run to read. |
+| `--crawl-run-id` | required | The crawl run to read. |
+| `--cleaning-run-id` | latest | Select a cleaning by its short ID, or `raw`. |
+| `--run-id` | now | New discovery timestamp. |
 | `--stem` | none | Repeatable. Read only this saved page, by the stem the crawl wrote it under. |
 | `--sample-label` | `Course` | Which label the golden sample is drawn from. |
 | `--sample-size` | `30` | How many pages the sample should reach. |
@@ -595,13 +601,13 @@ then counted over those pages alone. A stem the run never saved is an error
 rather than a report about nothing.
 
 ```bash
-xtra catalog discover --catalog-id catalog-atlanticcape-edu   --run-id 2026-09-18T08:25:01Z --stem catalog-atlantic-edu-biology-21d07fde95
+xtra catalog discover --catalog-id catalog-atlanticcape-edu   --crawl-run-id 2026-09-18T08-25-01Z --stem catalog-atlantic-edu-biology-21d07fde95
 ```
 
 The stem is the `stem` field of the page's `.meta.json`, and `html_path`
 there is the whole path to the page it describes.
 
-Text is normalized in memory with the engine's normalizer in `src/lib/`.
+Text is normalized in memory with `src/implementations/normalize_html.py`.
 No normalized file is written; only its SHA-256 is kept, which is what
 identifies two copies of one page.
 
@@ -632,7 +638,7 @@ What only the tree can say:
 
 #### What a page gets labelled
 
-Four labels, one per entity `src/lib/mapping.py` can write CTDL for. They are
+Four labels, one per entity `src/implementations/ctdl_mapping.py` can write CTDL for. They are
 tried in this order, and the first three are exclusive: a page has one
 subject, and only a competency list rides along with it.
 
@@ -886,26 +892,106 @@ pages are bot-challenge pages, or the golden sample is empty or short.
 
 ### Extract
 
-`xtra catalog extract` reads one CTDL property, named by its Shorthand URI, and
+`xtra catalog extract` reads a CTDL property, named by its Shorthand URI, and
 writes one file per resource into an extraction run under `extractions/`,
 beside `records/`. The property file declares the classes it is read from,
-and the command reads every page discovery labelled with each of them, or,
-for a class no label names, every page discovery profiled:
+and the command reads the selected classes and properties for the strategy.
+Both filters are optional: omit `--class` for all classes, omit
+`--properties` (and the positional property) for all properties. Repeat
+`--class` or `--properties` to select several; property options also accept
+comma-separated names. A class without a discovery label examines the
+profiled pages to identify its resources.
 
 ```bash
 xtra catalog extract ceterms:name \
-  --catalog-id catalog-wvu-edu --run-id 2026-10-20T13:19:46Z \
-  --extraction-run-id wvu-2026-12-01
+  --catalog-id catalog-wvu-edu --crawl-run-id 2026-10-20T13-19-46Z \
+  --run-id wvu-2026-12-01
 ```
 
-It takes `--extraction-run-id` (below), `--discovery-run-id` (default: the
+It takes `--run-id` (below), `--discovery-run-id` (default: the
 newest), `--only-golden-sample`, `--limit`, `--env`, `--source-uri` and
 `--target-uri` the way `discover` does.
 `xtra catalog extract --help` lists every property that has an extractor,
 with its class.
 
+Select multiple classes and properties in one extraction run:
+
+```bash
+xtra catalog extract --with-openai --openai-api-key "$OPENAI_API_KEY" \
+  --catalog-id catalog-wvu-edu --crawl-run-id 2026-10-20T13-19-46Z \
+  --class ceterms:Course --class ceterms:LearningProgram \
+  --properties ceterms:name,ceterms:description
+```
+
+Only implemented class/property pairs for the selected strategy run.
+A requested property not supported by any selected class is an error;
+unsupported combinations are skipped when the property is implemented
+for another selected class. Omit both filters to extract every supported
+pair. The positional property remains a shorthand for a single-property
+filter. The same selection (including `--only-golden-sample` and
+`--limit`) applies to every property. With `--with-openai`, the property readers run in sequence
+and each course occurrence is sent in a separate request for one property.
+The existing per-property files, prompts and scoring are unchanged. The command
+reports `properties`, `property_reports`, one run ID, and combined OpenAI usage
+with links to individual property audit summaries. The existing scorer can
+read all property folders from that run. Nested paths use dots; legacy baseline
+and extraction paths are normalized on read without rewriting stored data. The explicit-property
+form still extracts only that property. Class-wide mode works for any supported
+class: it selects every implemented property for the requested strategy.
+Extraction defaults to `--with-naive`; use `--with-openai` for model extraction.
+LearningProgram supports name, description, identifier and the four
+creditValue parts with either strategy; codedNotation and inCatalog are
+available with OpenAI only. Course requires is OpenAI-only. No naive reader
+is called to produce OpenAI property values, including identifier. Shared
+occurrence selection and record identity are independent of property readers;
+the program identifier prompt asks the model to follow the existing
+generated identifier convention, and its response is written directly. A program reader uses saved HTML to identify the occurrence;
+OpenAI reads the selected representation for its extracted fields. For
+`--only-golden-sample`, every selected class uses the sample selected by
+that discovery run, intersected with its eligible pages. A class with no
+eligible sample pages produces an empty report, not a different sample.
+Choose the discovery sample label and pages accordingly.
+
+Each property has exactly one implementation file under
+`src/implementations/extract/<vocabulary>/`, for example
+`ceterms/ceterms_name.py`. The file declares the property and its supported
+class/strategy pairs:
+
+```python
+PROPERTY = "ceterms:name"
+
+READERS = {
+    "ceterms:Course": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            "The course title without course code or credit amount. Do not paraphrase."
+        ),
+    },
+    "ceterms:LearningProgram": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            "The complete printed learning program name verbatim."
+        ),
+    },
+}
+```
+
+The registry discovers these declarations automatically. Add a strategy to the
+same property file, not a second property module. Use the same
+`openai_reader(...)` factory for every class; it chooses the request shape
+from the shared entity locator. Only implemented strategies
+are selectable. `implementations/extract_entities.py` lists every CTDL
+class once, using the common `CtdlClass` type. Property readers bind to the
+same class object regardless of strategy. A class supplies its shared
+resource ID function and, when available, its shared occurrence locator.
+For named entities without a shared locator, a reader may supply its own
+occurrence locator; it still uses the same class and identity function.
+Adding another provider does not require registering another CTDL class. A matching test file goes under `tests/implementations/extract/`
+with the same vocabulary folder and `test_` prefix.
+
+
 - **An extraction run holds every property extracted under its id.** Pass
-  the same `--extraction-run-id` to extract several properties into one run.
+  the same `--run-id` to extract several properties into one run.
   Without it, the command starts a new run named for when it started, in
   the hyphen form, `2026-11-30T14-05-09Z`, as discovery runs are. A
   timestamp passed with colons gets hyphens too. A passed id is one folder
@@ -986,7 +1072,7 @@ To add a property, add its file to its prefix's folder, declaring
 registered by hand: the registry walks the folders and refuses a file not
 named for the property it declares, a file outside its prefix's folder,
 anything nested deeper, and a class it doesn't know. A path of
-properties, `ceterms:creditValue > schema:value`, is named
+properties, `ceterms:creditValue.schema:value`, is named
 `ceterms/ceterms_creditValue__schema_value.py`. A new class is defined once
 in `implementations/` and added to `CLASSES`.
 
@@ -1083,18 +1169,18 @@ its own `score` noun. Folders are nouns and files are verbs, so this one is
 ```bash
 # every property of the newest extraction run
 xtra score extraction match \
-  --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --run-id 2026-10-12T20:59:13Z
+  --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --crawl-run-id 2026-10-12T20-59-13Z
 
 # one named extraction run, into a named scoring run
 xtra score extraction match \
-  --extraction-run-id avc-2026-12-01 --scoring-run-id avc-golden-1 \
-  --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --run-id 2026-10-12T20:59:13Z
+  --extraction-run-id avc-2026-12-01 --run-id avc-golden-1 \
+  --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --crawl-run-id 2026-10-12T20-59-13Z
 
 # several properties, a score each: repeat --property
 xtra score extraction match \
   --property ceterms:description \
   --property ceterms:name \
-  --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --run-id 2026-10-12T20:59:13Z
+  --catalog-id avc-elumenapp-com-catalog-2026-27-welcome --crawl-run-id 2026-10-12T20-59-13Z
 ```
 
 It reads an extraction run `xtra catalog extract` has already written, so a
@@ -1107,13 +1193,108 @@ property in the run is scored, each into its own score.
 `--extraction-run-id` picks the run; without it, the newest run named for
 when it started is scored, the last to start, whether or not it finished.
 A run given its own name is scored only when it is named.
-`--scoring-run-id` names the scoring run; without it, a new one is named for
+`--run-id` names the scoring run; without it, a new one is named for
 when it started.
 
 `--baseline-uri` has to end in `golden` or `silver`, as the baselines in
 `xtra-golden-sets/catalogs/<catalog>/versions/ruleset-vN/` do: that is the
 tier the score file is named for, so golden and silver scores in one
 scoring run are kept apart.
+
+### Persistent Azure storage cache (enabled by default)
+
+All Azure blob downloads made through the shared storage provider are cached
+locally, regardless of command or file type: HTML, Markdown, metadata, images,
+reports, extraction results, JSONL, and baseline files. A subsequent read of
+the same blob with the same storage account and container uses the saved
+bytes without downloading it again. Successful ordinary uploads update the
+cache; streaming uploads and deletes invalidate the affected entry. Local
+filesystem storage is already local and is read directly.
+
+When `--source-uri` names Azure and `--target-uri` is that container's
+local cache mirror (including the same prefix), discovery writes reports
+and references the original cached page keys. It does not copy pages into
+the discovery run, nor issue one Azure audit existence check per page.
+Later extraction can use the local store and the discovery run reference
+without credentials or network calls. Markdown and image conversion also
+reuse the cached source HTML; only the new representation and its metadata
+are written. Truly separate stores, or disabled caching, retain the
+standalone snapshot behavior with explicit copy progress.
+
+
+The cache defaults to the Git repository root (or the CLI checkout root if unpacked without Git). It mirrors Azure at `.cache/<account>/<container>/<blob-path>`
+(or `$XTRA_CACHE_DIR/<account>/<container>/<blob-path>`). Ordinary filenames
+and bytes are preserved. Credentials are not stored in cache paths; credential
+rotation does not create a new cache. Protect the local cache as original data.
+Names that cannot be safely represented on Windows bypass the object cache.
+Old hashed caches are not automatically migrated.
+
+To avoid Windows MAX_PATH and Linux filename/path limits, mirrored files
+use a conservative 240-byte and 240-UTF-16-unit absolute path budget.
+Long paths (including long baseline snapshot paths) are stored in
+`.cache/.xtra-overflow.sqlite3`, with the full original
+`account/container/blob-path` in the `cache.azure_path` column and original
+bytes in `cache.content`. Local reads using the mirrored container path
+can also resolve these overflow entries without contacting Azure. The `kind` column distinguishes blobs and baseline
+snapshots. No filename truncation or hashing is used. Inspect the mapping
+with any SQLite viewer, or query `SELECT kind, azure_path FROM cache`.
+If the checkout/cache root itself is too deep for the overflow database,
+set `XTRA_CACHE_DIR` to a shorter absolute path (e.g. `D:\.cache` on
+Windows). Cache failures do not prevent remote reads.
+
+The CLI checkout ignores `.cache/`; if it is nested inside a larger Git repository, make sure that repository’s root `.gitignore` also ignores `.cache/`. Outside a checkout, the default is
+`.cache/` in the working directory. Old home-directory caches are not
+automatically migrated. Caching is on by default, with no automatic expiration.
+All commands using Azure storage check the local cache before downloading a
+blob or checking its existence. Cached files (including empty and overflow
+blobs) need no remote request. A cache miss falls back to Azure. Opening a
+read-only Azure source does not attempt to create a container. On Windows,
+cache lookups check the exact stored filename without enumerating directories.
+
+Azure listings remain live to discover new files and avoid treating a
+partially cached crawl as complete. Use a fully populated local mirror as
+the source URI for entirely local operations. Azure targets still write to
+Azure and update or invalidate the relevant cache entries.
+Changes made remotely by another machine or with another connection identity
+are not automatically detected for already-cached blobs. Use
+`XTRA_STORAGE_CACHE=0` to bypass both persistent caches; unset the variable
+(or set it to `1`) to re-enable them. Bypassing does not erase previous cache
+entries. To discard old object contents, remove the `.cache` directory
+when no CLI processes are using it. No automatic size limit or eviction is
+applied. For updated baselines, use `--refresh-baseline`.
+
+Windows CMD (optional):
+
+```bat
+set "XTRA_STORAGE_CACHE=0"
+```
+
+Re-enable with `set "XTRA_STORAGE_CACHE=1"`. Clear any old `XTRA_CACHE_DIR`
+override with `set "XTRA_CACHE_DIR="` to use the repository default.
+
+For an entirely local workflow, point both storage URIs at the same local
+data root inside the repository cache. If the original crawl was downloaded
+from Azure, use its existing mirrored account/container (and prefix, if
+applicable) inside `.cache` as the data root. Do not copy the downloaded
+catalog directory into another local store just to run cleaning.
+
+### Baseline snapshots
+
+Azure baseline JSON files for the original crawl run are downloaded once,
+in parallel, and cached as `.xtra-baseline.zip` in the mirrored Azure baseline
+crawl-run directory. Individual downloaded blobs also remain in the shared
+cache; the ZIP preserves the complete offline scoring snapshot. The complete baseline
+URI, including its ruleset version and tier, and original crawl prefix
+identify the snapshot. All properties and exact/partial scoring reuse the
+same snapshot. Later scoring runs use it without listing or downloading
+anything from Azure, even without baseline credentials. Local baseline URIs
+are read directly. The cache has no automatic expiration or remote checks;
+use `--refresh-baseline` to explicitly replace a snapshot if its contents
+change. The refresh also bypasses and updates the underlying object cache.
+Only baseline JSON files are included in the scoring snapshot; all other blob
+content uses the general storage cache. When `XTRA_STORAGE_CACHE=0`, baseline
+files are loaded once per scoring command into memory without reading or
+writing the disk caches. Failed downloads do not publish incomplete snapshots.
 
 The run's resource files are turned into records in memory first, and
 nothing is written to `records/`:
@@ -1128,15 +1309,20 @@ nothing is written to `records/`:
 
 | Flag | What it does |
 | --- | --- |
-| `--run-id` | The crawl run whose extraction is scored. The baseline files are filed under the same run id. |
-| `--catalog-id` | The catalog folder. Together with `--run-id` it locates the extractions and the baseline. |
+| `--crawl-run-id` | The crawl run whose extraction is scored. The baseline files are filed under the same run id. |
+| `--catalog-id` | The catalog folder. Together with `--crawl-run-id` it locates the extractions and the baseline. |
 | `--extraction-run-id` | The extraction run to score. Default: the newest run named for when it started. |
-| `--scoring-run-id` | The scoring run to write into. Default: a new run, named for when it started. |
-| `--property` | Score only this property, e.g. `ceterms:description`. Repeat it to score several, each into its own score. Default: every property in the extraction run. Only the baseline's fields of that property are matched; its entities keep their order, so the pairing with resources does not change. |
+| `--run-id` | The scoring run to write into. Default: a new run, named for when it started. |
+| `--class` | Score only this CTDL class. Repeat to score several. Default: all extracted classes. |
+| `--properties` (also `--property`) | Score selected properties. Repeat or separate with commas. Default: all properties of the selected classes. |
+| `--exact` | Run exact scoring only. |
+| `--partial` | Run similarity scoring only, excluding exact matches. |
+| `--json` | Print the machine-readable JSON summary instead of the default aligned property table. |
+| `--refresh-baseline` | Re-download the Azure baseline snapshot instead of reusing the persistent local cache. |
 | `--source-uri` | Where the extractions live. The scores are written there too. Default: the environment's data URI. |
 | `--baseline-uri` | Where the baseline lives, ending in `golden` or `silver`. Default: the environment's baseline URI. |
-| `--source-azure-storage-connection-string` | Connection string for `--source-uri`. Default: `AZURE_STORAGE_CONNECTION_STRING`, then the environment's secret. |
-| `--baseline-azure-storage-connection-string` | Connection string for `--baseline-uri`, which may be a different storage account. Same default. |
+| `--source-azure-storage-connection-string` | Connection string for `--source-uri`. Required when the source URI uses Azure. |
+| `--baseline-azure-storage-connection-string` | Connection string for `--baseline-uri`, which may be a different storage account. Required when the baseline URI uses Azure. |
 
 The baseline container is filed by the same catalog folder and run id as the
 extraction, one folder per page, and the baseline file is named for its page:
@@ -1209,18 +1395,24 @@ Each baseline page falls in one of four groups:
   or is still writing), so the page may simply not have been asked for. It
   is listed and not counted.
 
-Each property's score is written under the scoring run, in its extractor's
-folders, named for the tier:
-`extractions/{extraction-run-id}/scoring/{scoring-run-id}/ceterms/ceterms_name/golden-score.json`.
+Each class/property score is written under the scoring run, mirroring
+the extraction's class and property folders, named for the tier:
+`extractions/{extraction-run-id}/scoring/{scoring-run-id}/ceterms_Course/ceterms_name/golden-score.json`.
 It holds `exact`, the exact match report, and `partial`, the partial one or
-`null` when every value matched, beside `ctdl_property`,
+`null` when every value matched, beside `ctdl_class`, `ctdl_property`,
 `extraction_run_id`, `scoring_run_id`, `baseline_uri` and `tier`. Scoring
 into the same scoring run again overwrites it. Earlier reports, in
 `extraction_report/…/scoring/` and `extraction-match-*-report.json`, are
-left where they are. The stdout JSON is one document with a short summary
-per property under `scores`, and a table of the counts and the worst
-outliers per match goes to stderr. A baseline with no files for the
-run, or one that cannot be reached, exits non-zero. A malformed baseline file
+left where they are. By default stdout prints a separate aligned table
+for every class, with a row per property, including properties with no baseline fields (exact
+rate `n/a`). Each baseline entity should declare `ctdl_class` (e.g.
+`ceterms:LearningProgram`). Legacy untyped Course baselines are treated
+as `ceterms:Course`. Entities of other classes are excluded from each
+class's counts and out-of-scope pages.
+Use `--json` for the machine-readable summary under `scores` instead. Full
+scores and outliers are always written to the same JSON score files. A
+baseline with no files for the run, or one that cannot be reached, exits
+non-zero. A malformed baseline file
 is listed in the report under `malformed` and skipped.
 
 ## Object layout (not packs)
@@ -1242,7 +1434,7 @@ is listed in the report under `malformed` and skipped.
   extractions/{extraction-run-id}/ceterms_Course/ceterms_name/_index.jsonl
   extractions/{extraction-run-id}/ceterms_Course/ceterms_name/_summary.json
   extractions/{extraction-run-id}/ceterms_Course/ceterms_name/{resource-id}.json
-  extractions/{extraction-run-id}/scoring/{scoring-run-id}/ceterms/ceterms_name/{golden|silver}-score.json
+  extractions/{extraction-run-id}/scoring/{scoring-run-id}/ceterms_Course/ceterms_name/{golden|silver}-score.json
   transformations/{transform-run-id}/_manifest.json
   transformations/{transform-run-id}/ceterms_Course/ceterms_Course.csv
   transformations/{transform-run-id}/ceterms_Course/_summary.json
@@ -1256,7 +1448,7 @@ Downstream commands take that folder name as `--catalog-id`.
 
 The run folder is the run id with hyphens instead of colons, the same on
 every operating system, so a Windows machine and a Linux machine write the
-same keys. JSON keeps the colon form in `run_id`.
+same keys. JSON reports and CLI output also use the hyphen form for every run ID. Legacy colon-form input is normalized when read; event timestamps such as `created_at` and `retrieved_at` remain standard ISO 8601.
 
 Runs crawled before `--from-run-id` may also hold `checkpoints/`,
 `state.json`, `outcomes/`, `quarantine/` or `failed.jsonl`. Nothing reads
@@ -1278,7 +1470,7 @@ file:///absolute/path
 
 The container URL the Azure portal shows, `https://account.blob.core.windows.net/container/prefix`, is read as the `azure://https://` form above.
 
-Pass `--azure-storage-connection-string` or set `AZURE_STORAGE_CONNECTION_STRING`. Production reads and writes Azure Blob containers. Tests use `file://` plus mocked Blob clients; set the connection string to `UseDevelopmentStorage=true` to exercise Azurite (`pytest -m integration`).
+Pass `--azure-storage-connection-string` explicitly for an Azure URI (or the two separate scoring options). Production reads and writes Azure Blob containers. Tests use `file://` plus mocked Blob clients; set the connection string to `UseDevelopmentStorage=true` to exercise Azurite (`pytest -m integration`).
 
 
 
@@ -1290,6 +1482,29 @@ python3 -m pytest tests -q
 ```
 
 Network is not required. Playwright harvest is monkeypatched. Azurite tests are marked `integration` and skip unless `AZURE_STORAGE_CONNECTION_STRING` is set.
+
+For local development, run pytest from the `xtra-cli` project directory
+after installing the project with `python -m pip install -e ".[dev,azure]"`.
+
+The Course pipeline tests use the same five saved fixture pages for every
+property, independently of optional preprocessing. In
+`tests/xtra/catalog/test_cleaning_pipeline.py`, the `course_input` fixture
+selects raw HTML, cleaned HTML, Markdown directly from raw HTML, Markdown
+after chrome removal, or a fake saved image. The `assert_course_request`
+helper checks the selected representation; `inCatalog` always uses only
+the source URL and property name. Add input cases in the fixture rather than
+copying the extraction test.
+
+Run only the class-wide extraction test, for all input options:
+
+```bash
+python -m pytest tests/xtra/catalog/test_cleaning_pipeline.py -k class_wide
+```
+
+Use e.g. `-k "class_wide and raw-html"` to run one input option. Model calls
+and image rendering are faked; these tests check CLI behavior, not live model
+accuracy.
+
 
 CI runs these checks, and fails when coverage of `src/` drops under 80 percent:
 
@@ -1307,20 +1522,369 @@ The report lands in `htmlcov/index.html`. Without the `azure` extra the Blob tes
 ```bash
 docker build -t xtra-cli .
 docker run --rm xtra-cli --version
-docker run --rm -e AZURE_STORAGE_CONNECTION_STRING xtra-cli catalog crawl \
+docker run --rm xtra-cli catalog crawl \
   --with-playwright --url https://catalog.brookdalecc.edu --limit 5 \
-  --target-uri azure://https://ACCOUNT.blob.core.windows.net/xtra
+  --target-uri azure://https://ACCOUNT.blob.core.windows.net/xtra \
+  --azure-storage-connection-string "$AZURE_STORAGE_CONNECTION_STRING"
 ```
 
-The entrypoint is `xtra`. The image carries Chrome, Playwright's chromium, and the `azure` extra, but not `crawl4ai`. It runs as uid 1001 in `/data`, so a relative `--target-uri ./xtra-cache` lands in a volume mounted there. An environment saved with `xtra environment set` lives only as long as the container unless `/home/xtra/.xtra` is mounted, so prefer `--target-uri`.
+The entrypoint is `xtra`. The image carries Chrome, Playwright's chromium, and the `azure` extra, but not `crawl4ai`. It runs as uid 1001 in `/data`, so a relative `--target-uri ./.cache` lands in a volume mounted there. An environment saved with `xtra environment set` lives only as long as the container unless `/home/xtra/.xtra` is mounted, so prefer `--target-uri`.
 
-The CLI is installed editable from the source tree on purpose: `src/lib/` is not a package, so a wheel cannot import the engine discovery and crawl use. On arm64 build with `--build-arg PLAYWRIGHT_BROWSERS=chromium`, because Google ships Chrome for amd64 only.
+The CLI is installed editable from the active source tree. On arm64 build with `--build-arg PLAYWRIGHT_BROWSERS=chromium`, because Google ships Chrome for amd64 only.
 
 ## Non-goals
 
 - Invent `expected` values, CTIDs, or `human_signed`
 - Publish to the Credential Registry
-- LLM classification or extraction (the `--with-ai-agent` flags are stubs)
+- Agentic classification or extraction through the old `--with-ai-agent` stubs (use `--with-openai` for the implemented LLM strategy)
 - Zip or pack a catalog run
 - Normalize, classify, or template-match inside the crawler
-- Decide what a page is with a model: discovery is rules in one file
+- Run a model during crawling: semantic discovery happens separately
+
+## OpenAI discovery and extraction (opt-in)
+
+Discovery and extraction both default to `--with-naive` (the existing
+rule-based implementations) and also accept `--with-openai`. Neither has a
+`--with-deterministic` alias.
+Crawl is unchanged. Neither OpenAI strategy fetches a catalog page: both read
+only the page artifacts and metadata already saved under the requested input run, using
+the same local/Azure storage interfaces as the deterministic commands.
+
+Pass `--openai-api-key KEY` explicitly (`--api-key KEY` is an alias).
+A shell variable can supply the value but is never read automatically. The key is not saved in
+configuration, reports, or logs. Passing a secret on the command line can put
+it in shell history or process listings. `--openai-model` / `--model` selects the model; the default is `gpt-5-mini`. Use a model that supports strict JSON
+structured outputs on the OpenAI Chat Completions API. `--openai-timeout`
+controls the per-request timeout (120 seconds by default).
+
+```sh
+# Set your key in the shell or secret manager before running these commands.
+export OPENAI_API_KEY=your-key
+
+# Select an existing crawl. Use --stem to try a single saved page first.
+xtra catalog discover --with-openai --openai-api-key "$OPENAI_API_KEY" \
+  --catalog-id catalog-example-edu --crawl-run-id 2026-09-17T14-20-01Z \
+  --source-uri ./.cache --target-uri ./.cache
+
+# Use discovery_run_id returned by the command above.
+xtra catalog extract ceterms:name --with-openai --openai-api-key "$OPENAI_API_KEY" \
+  --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --discovery-run-id YOUR-DISCOVERY-RUN-ID \
+  --source-uri ./.cache --target-uri ./.cache \
+  --only-golden-sample
+
+# A range is read into separate min/max properties, not a single value.
+xtra catalog extract 'ceterms:creditValue.schema:minValue' --with-openai --openai-api-key "$OPENAI_API_KEY" \
+  --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --discovery-run-id YOUR-DISCOVERY-RUN-ID \
+  --source-uri ./.cache --target-uri ./.cache --limit 5
+```
+
+Discovery keeps the existing `pages.jsonl`, `labels.json`, `patterns.json`,
+`patterns.md`, `field-labels.csv`, `entities.csv`, golden sample and
+`summary.json` contracts under `discovery/<discovery-run-id>/`. The model
+classifies described courses, programs, credentials and competencies rather
+than links-only/category pages, citing visible evidence. Structural measurements,
+platform detection, markers, pattern grouping, duplicate detection and sample
+selection still use the current code. OpenAI profiles additionally record
+`openai_page_shape`; the summary identifies the strategy, model and prompt
+version. `--sample-label` continues to select the sample population; use
+`LearningOpportunity`, `Credential` or `Competency` for those entities.
+
+Extraction still writes one property of one resource to
+`extractions/<extraction-run-id>/<class-key>/<property-key>/<resource-id>.json`,
+plus `_index.jsonl` and `_summary.json`. The same course occurrence boundaries,
+IDs, provenance, and null-value conventions apply. With `--with-openai`, every
+registered Course property, including `inCatalog` and `identifier`, is sent to
+the model independently; deterministic resource identity is unchanged. Reports identify the model and
+strategy; the model’s returned evidence goes into `raw_text` unchanged. Course
+property values are written directly, with no source matching or semantic retry.
+A model-returned null is written as null; golden/silver scoring measures accuracy.
+Course prompt version `xtra-openai-course-3` requires the entire description,
+including former course numbers and other historical references even when
+repeated in the title. For `ceterms:inCatalog`, only the saved source URL and
+property name are submitted; the model is instructed to copy the exact URL
+into both value and evidence. No extraction result is corrected or replaced
+before scoring.
+Transport, refusal and schema failures stop the run rather than being treated as absences.
+
+The naive strategy supports eleven Course properties. The OpenAI strategy
+supports those eleven plus `ceterms:requires` (explicit prerequisite/advised-course text, mapped as the
+existing library's condition-profile value). Additional classes are selected via
+`--class` with `--with-openai`. Omit the property to extract all supported
+properties of the selected class and strategy:
+
+| Class | Available properties | Discovery label |
+| --- | --- | --- |
+| `ceterms:Course` | All naive properties, plus `ceterms:requires` | `Course` |
+| `ceterms:LearningProgram` | `ceterms:name`, `ceterms:description`, `ceterms:identifier`, `ceterms:codedNotation`, `ceterms:inCatalog` | `LearningOpportunity` |
+| `ceterms:Credential` | `ceterms:name`, `ceterms:description`, `ceterms:inLanguage`, `ceterms:inCatalog` | `Credential` |
+| `ceasn:Competency` | `ceasn:competencyText`, `ceasn:inLanguage` | `Competency` |
+| `ceasn:CompetencyFramework` | `ceasn:name` | `Competency` |
+
+For example:
+
+```sh
+xtra catalog extract ceasn:competencyText --with-openai --openai-api-key "$OPENAI_API_KEY" --class ceasn:Competency \
+  --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --discovery-run-id YOUR-DISCOVERY-RUN-ID \
+  --source-uri ./.cache --target-uri ./.cache --limit 5
+```
+
+Non-Course resource IDs hash the class, saved page stem and model-returned printed
+name/text. These are local extraction identities, not CTIDs. The same exact
+name on the same saved page produces the same ID; model differences in naming
+or entity boundaries across property runs may still affect matching. The
+naive extraction rules and resource identities are unchanged. Use separate timestamped
+extraction runs to compare strategies; explicitly reusing an extraction run ID
+has the existing overwrite semantics. When crawl/discovery are in different
+stores, point extraction at a source that contains both, as before.
+
+OpenAI requests send visible catalog text, URL and (for discovery) saved links
+to OpenAI. Run only on content you are allowed to send, and use `--stem`,
+`--only-golden-sample` and `--limit` to control cost. The current implementation
+calls the model synchronously per page for discovery and per occurrence/property
+for Course extraction; non-Course extraction calls per page/property. Very large
+inputs are rejected at a 180,000-character safety limit, not silently truncated.
+There is no live browser, screenshot collection, follow-link tool, or fallback
+crawl. Review outputs before publishing. The model's semantic interpretations
+(including language, status, and classification) are not guaranteed correct.
+
+The legacy source and migration inventory are retained under
+[`archive/legacy-openai/`](archive/legacy-openai/README.md). That archive documents
+which behaviors were adapted and which are reference-only rather than
+silently changing the new CLI's contracts.
+
+## Independent page-processing stages
+
+Cleaning, image rendering, and Markdown conversion are separately executable stages.
+No discovery or extraction command implicitly cleans or converts a page. The
+previous `--clean-with-*` flags have been removed: run `catalog clean` first
+instead. Crawling itself is unchanged. All new page stages use the same
+`--catalog-id`, `--run-id`, `--source-uri`, `--target-uri`, `--env`, storage
+connection, and (where applicable) OpenAI credential options as other commands.
+
+| Command | Accepted input representation | Strategy | Output |
+| --- | --- | --- | --- |
+| `catalog clean` | HTML | `--with-site-chrome-removal` (default), `--with-openai` | Cleaned HTML and deletion audit |
+| `catalog clean` | HTML | `--with-markdown` | Compact Markdown referencing its source HTML |
+| `catalog image` | HTML | `--with-playwright` (default; `--with-deterministic` alias) | PNG image |
+| `catalog markdown` | HTML | `--with-deterministic` (default), `--with-openai` | Markdown |
+| `catalog markdown` | PNG image | `--with-openai` | Markdown transcribed from the actual saved PNG |
+| `catalog discover` | HTML, Markdown, PNG | `--with-naive` (default), `--with-openai` | Discovery reports and page references |
+| `catalog extract [PROPERTY]` | Discovery run | `--with-naive` (default), `--with-openai` | Existing per-property records and reports |
+
+Every processing command takes the original `--crawl-run-id`. Select a
+numbered cleaning with `--cleaning-run-id`, or omit it to select the highest
+number. Use `--cleaning-run-id raw` to select the original HTML. Discovery,
+extraction and scoring use `--run-id` only to name the current invocation;
+omitting it assigns a timestamp. Extraction selects discovery with
+`--discovery-run-id`; scoring selects extraction with `--extraction-run-id`.
+
+```sh
+xtra catalog clean --with-site-chrome-removal --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
+xtra catalog clean --with-markdown --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
+xtra catalog discover --with-openai --openai-api-key "$OPENAI_API_KEY" --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
+xtra catalog extract --with-openai --openai-api-key "$OPENAI_API_KEY" --class ceterms:Course --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --discovery-run-id DISCOVERY-RUN-ID --source-uri ./.cache --target-uri ./.cache
+```
+
+Subsequent discovery and extraction should be rerun if a cleaning they used is
+replaced. Discovery, extraction and scores are not deleted by cleaning.
+Standalone image and Markdown commands also accept `--input-run-id` for explicit
+representation references (e.g. an image used as the source for OCR).
+
+### Two practical cleaning passes
+
+The recommended sequence is `--with-site-chrome-removal`, followed by
+`--with-markdown`. The former groups asset, landmark, control, and empty
+container removal with the original chrome rules into one pass. The former
+individual flags and the `catalog clean --with-deterministic` alias have
+been removed. Discovery and extraction use `--with-naive`; image and Markdown strategy names are unchanged.
+
+| Flag | Responsibility |
+| --- | --- |
+| `--with-site-chrome-removal` | Remove recognizable global menus, headers, footers, tracking and presentation assets, controls, inactive catalog choices, and empty wrappers. Keep educational text, useful links, data tables, headings, and structured metadata. |
+| `--with-markdown` | Convert the selected HTML to Markdown, flatten presentation-only nested tables, and preserve meaningful headings, data tables, lists, and links. No model call. |
+| `--with-openai` | Optional chrome rules plus model-selected block deletion for ambiguous site furniture. This does not generate replacement HTML or rewrite text. |
+
+Windows CMD (use your actual crawl ID and storage root):
+
+```bat
+xtra catalog clean --with-site-chrome-removal --catalog-id catalog-ualr-edu --crawl-run-id 2026-10-18T21-05-00Z --source-uri D:\ctdl-xtra\.cache --target-uri D:\ctdl-xtra\.cache
+xtra catalog clean --with-markdown --catalog-id catalog-ualr-edu --crawl-run-id 2026-10-18T21-05-00Z --source-uri D:\ctdl-xtra\.cache --target-uri D:\ctdl-xtra\.cache
+```
+
+```text
+2026-10-18T21-05-00Z/
+  pages/
+  cleaned/
+    00_chrome/
+      pages/
+    01_md/
+      pages/
+```
+
+A new filter appends a numbered stage. Repeating a filter replaces its previous
+step and deletes later numbered stages, because their input has changed.
+Starting with `raw` explicitly rebuilds from the original pages and removes
+earlier derived cleanings in the target. Cleaning never deletes the original
+crawl. A failed replacement leaves an incomplete stage, not a new usable output.
+The short `cleaning_run_id` is returned in the command JSON.
+
+Use repeatable `--stem` in the first invocation to restrict processing to
+selected pages. Later runs inherit that subset. Inspect `pages/*.html`,
+`pages/*.cleaning.json`, `pages/*.md`, and `stage.json`. Each HTML deletion audit
+refers to the immediate input/output of that pass, and the parent run retains
+its audit. Markdown conversion is deterministic, with no model rewriting;
+Markdown escaping and formatting can change whitespace and markup, not the
+intended educational wording. Markdown and images reference the HTML they came from for occurrence detection and scoring provenance. Avoid deleting the source HTML or its lineage manifest. OpenAI
+Course extraction receives the selected saved Markdown directly, without HTML-derived
+text. Existing DOM-based occurrence detection and resource IDs are retained for scoring.
+
+No particular filter sequence is mandatory. `catalog markdown` is still
+available as a separate transformation command (including vision transcription
+from PNG), and deterministic HTML conversion uses the same converter.
+`--content-selector` is supported only by HTML chrome removal and OpenAI
+cleaning. Inspect a sample before processing a full catalog: generic heuristics
+can retain or remove the wrong block. Content that exists only in scripts or
+external assets may be lost from the cleaned view. No crawler, deterministic
+extraction rules or scoring algorithms have been changed.
+
+### Storage and lineage
+
+When using one local or Azure store:
+
+```text
+<CATALOG>/
+  <CRAWL-RUN>/
+    crawl.json
+    pages/<STEM>.html               # original, preserved once
+    pages/<STEM>.meta.json
+    cleaned/
+      00_chrome/
+        stage.json
+        pages/<STEM>.html           # changed HTML
+        pages/<STEM>.cleaning.json
+        pages/<STEM>.meta.json
+      01_md/
+        stage.json
+        pages/<STEM>.md             # Markdown only
+        pages/<STEM>.meta.json      # points to the chrome HTML
+      img/
+        stage.json
+        pages/<STEM>.png            # image only
+        pages/<STEM>.meta.json      # points to original HTML
+    discovery/
+      <DISCOVERY-RUN>/
+        stage.json
+        pages.jsonl
+        summary.json
+        openai/
+    extractions/
+      <EXTRACTION-RUN>/
+        stage.json
+        <CLASS>/<PROPERTY>/<RESOURCE>.json
+        openai/
+        scoring/<SCORING-RUN>/
+```
+
+No discovery or extraction stage contains duplicate page artifacts when the
+store is shared. Discovery reports have a single location under the root
+crawl. Markdown and image metadata reference the HTML owner through
+`html_source_run_id`, while discovery manifests use `page_source_run_id`
+and `page_stems` to refer to the exact selected representation. Source HTML
+paths in extraction records point to the real evidence file, not a copy.
+
+When explicitly moving between different stores, page preprocessing and
+discovery copy only the selected artifacts needed by the destination.
+Extraction writes records and reports without copying any source pages.
+Keep the original source URI available if you need to inspect evidence.
+
+Manifests retain command, strategy, input and output IDs, root crawl ID,
+source and target URIs, representation, timestamps, scope, and model/settings
+when used. Incomplete stages cannot be consumed. Existing flat preprocessing
+folders from earlier CLI versions are not migrated automatically; run the
+cleaning from the original crawl again to create the new layout.
+
+### Strategy details and limitations
+
+- Cleaning uses consolidated DOM chrome rules or rules plus OpenAI-selected deletion
+  IDs. `--content-selector '#main-content'` is optional on `catalog clean`;
+  it must match exactly one nonempty body element. It preserves HTML structure,
+  metadata, headings and tables. The deletion audit records the exact input
+  HTML hash and removal paths; the resulting HTML is the evidence source for
+  downstream CSS paths, with the original crawl path retained in metadata.
+- Image rendering uses Playwright Chromium (`playwright install chromium` or
+  `--browser-executable /path/to/chromium`). The browser is offline with scripts
+  disabled, routes blocked and meta refresh removed. Full-page PNGs have size
+  limits; oversized pages fail rather than crop. Styles/fonts/images that were
+  not saved inline may not render. These are renderings of saved HTML, not
+  historical screenshots of the live website. No image generation model is used.
+- Deterministic Markdown uses Markdownify, retaining headings, links, lists and
+  tables. It removes nonprinted tags for the text representation only; it does
+  not modify the HTML. OpenAI conversion transcribes HTML or PNG and may omit
+  or misread content; review it before broad extraction. The original evidence
+  HTML remains available to check model claims.
+- OpenAI Course extraction consumes the selected saved Markdown or PNG directly;
+  without those it reads the HTML occurrence. OpenAI discovery and non-Course
+  extraction still use their existing representation handling. Course identity and
+  occurrence boundaries remain the existing DOM-based ones. Deterministic readers intentionally use the retained
+  HTML and report `analysis_representation: html`. They do not parse pixels or
+  Markdown. This preserves the deterministic contracts rather than changing them.
+- `xtra score extraction match --crawl-run-id CRAWL-RUN-ID --extraction-run-id EXTRACTION-RUN-ID`
+  scores the selected extraction beneath the original crawl. Use `--exact` or
+  `--partial` to select one mode; without either flag both are evaluated. The
+  existing CTDL `catalog transform` still expects its historical `records/`
+  format; no implicit per-property aggregation or CTDL publishing was added.
+- Large representations fail explicit size checks rather than being silently
+  truncated. Review cleaned/converted views and remember that OpenAI strategies
+  send saved content to the provider; use only authorized content.
+
+See [remaining legacy capabilities](archive/legacy-openai/REMAINING-CAPABILITIES.md)
+for other migration choices. They are not all part of this stage refactor.
+
+### Reuse discovery after cleaning
+
+When extracting from a completed cleaning, Markdown, or image run, pass `--discovery-run-id` for an existing discovery report nested under the original crawl. The extractor uses that report's labels and optional golden sample, reads the selected preprocessing run's page artifacts, and writes an extraction run beneath the original crawl for scoring. With `--only-golden-sample`, all selected sample pages must be available in the preprocessing run. No new discovery is performed. Extraction from raw crawl or discovery also uses the original crawl folder.
+
+### OpenAI request logging and cost metrics
+
+OpenAI catalog extraction automatically records each HTTP attempt (including
+transport retries) in the target store, separate from property results. No extra
+CLI flag is required. Discovery and OpenAI preprocessing also write their own
+logs; deterministic commands make no OpenAI requests or request logs.
+
+For extraction, look in
+`<catalog>/<crawl_run_id>/extractions/<extraction_run_id>/openai/<class_key>/<property_key>/calls/`.
+For discovery, look in
+`<catalog>/<crawl_run_id>/discovery/<discovery_run_id>/openai/calls/`.
+The command JSON and completed stage manifest include `openai_usage` and its
+`summary_key`. Each `summary-<invocation_id>.json` covers that invocation only.
+Calls are saved individually so prior attempts remain available if the command
+fails. A failed write is warned about and counted; logging does not change the
+property values or the scoring algorithm.
+
+Each call JSON contains the complete request body (system prompt, actual saved
+page content, response schema, and image data if applicable), response JSON,
+source URL when supplied, property, model, elapsed milliseconds, HTTP status,
+API-reported token usage, and estimated USD cost. Authorization headers and API
+keys are not intentionally logged. Logs contain full page content: protect them
+as you would the underlying source data. The `response_received` status indicates
+an HTTP response, not a judgement about the returned property's correctness.
+The console logs a compact usage line, not the full prompt.
+
+Pricing defaults use published standard synchronous prices for `gpt-6-luna`
+($0.10 input, $0.01 cached input, $0.50 output per million tokens, with documented
+long-context and cache-write rates) and `gpt-5-mini` ($0.25, $0.025, $2.00).
+Source: https://developers.openai.com/api/docs/pricing (checked 2026-12-15).
+Reasoning tokens are part of completion tokens, not a second charge. Actual
+billing may differ; no billing API is called. When usage or pricing is unknown,
+cost is null, not zero. Aggregate token fields sum reported counts; the summary
+includes counts of attempts without usage and a known-cost subtotal. An
+incomplete cost total is null. Rates are recorded with each estimate and may
+be overridden by model using an environment JSON object, for example in CMD:
+
+```bat
+set OPENAI_PRICES_JSON={"gpt-6-luna":{"input":0.10,"cached_input":0.01,"output":0.50,"cache_write_30m":0.125,"cache_write_12h":0.25}}
+```
+
+Override rates are USD per million tokens for the actual applicable tier and
+context. Unknown models and unsupported service tiers are not assigned guessed
+prices. Properties resolved without a model request have zero calls.

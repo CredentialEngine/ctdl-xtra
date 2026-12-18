@@ -4,6 +4,7 @@ import json
 import logging
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 from discovery_doubles import seed_crawl_manifest, seed_crawl_page
 
@@ -56,7 +57,7 @@ def invoke(tmp_path: Path, *extra: str):
             str(tmp_path),
             "--catalog-id",
             FOLDER,
-            "--run-id",
+            "--crawl-run-id",
             RUN,
             *extra,
         ],
@@ -72,22 +73,30 @@ def summary_of(result) -> dict:
     return json.loads(result.output.split("\n\n", 1)[1])
 
 
+@pytest.mark.parametrize(
+    "strategy", [(), ("--with-naive",)], ids=["default", "explicit"]
+)
 def test_discover_profiles_the_run_and_writes_a_report(
-    tmp_path: Path, fixture_html_dir
+    tmp_path: Path, fixture_html_dir, strategy
 ) -> None:
     seed(tmp_path, fixture_html_dir)
-    result = invoke(tmp_path)
+    result = invoke(tmp_path, *strategy)
     assert result.exit_code == 0, result.output
 
     summary = summary_of(result)
+    assert summary["strategy"] == "naive"
     assert summary["schema"] == "xtra-discovery-1"
     assert summary["pages"] == len(FIXTURES)
     assert summary["catalog_folder"] == FOLDER
-    assert summary["run_id"] == RUN
+    assert summary["run_id"] == RUN.replace(":", "-")
     assert summary["patterns_total"] >= 5
 
     runs = discovery_runs(tmp_path)
     assert len(runs) == 1
+    for filename in ("stage.json", "summary.json"):
+        assert (
+            json.loads((runs[0] / filename).read_text())["strategy"] == "naive"
+        )
     assert sorted(path.name for path in runs[0].iterdir()) == [
         "entities.csv",
         "field-labels.csv",
@@ -96,6 +105,7 @@ def test_discover_profiles_the_run_and_writes_a_report(
         "pages.jsonl",
         "patterns.json",
         "patterns.md",
+        "stage.json",
         "summary.json",
     ]
 
@@ -128,7 +138,8 @@ def test_a_second_run_lands_beside_the_first(
     seed(tmp_path, fixture_html_dir)
     stamps = iter(["2026-09-18T09:00:00Z", "2026-09-19T09:00:00Z"])
     monkeypatch.setattr(
-        "xtra.catalog.discover.utc_timestamp", lambda: next(stamps)
+        "xtra.catalog.discover.new_run_id",
+        lambda: next(stamps).replace(":", "-"),
     )
     assert invoke(tmp_path).exit_code == 0
     assert invoke(tmp_path).exit_code == 0
@@ -143,7 +154,7 @@ def test_running_twice_in_the_same_second_is_refused(
 ) -> None:
     seed(tmp_path, fixture_html_dir)
     monkeypatch.setattr(
-        "xtra.catalog.discover.utc_timestamp", lambda: "2026-09-18T09:00:00Z"
+        "xtra.catalog.discover.new_run_id", lambda: "2026-09-18T09-00-00Z"
     )
     assert invoke(tmp_path).exit_code == 0
     again = invoke(tmp_path)
@@ -195,12 +206,12 @@ def test_a_run_id_that_is_not_a_timestamp_is_rejected(tmp_path: Path) -> None:
             str(tmp_path),
             "--catalog-id",
             FOLDER,
-            "--run-id",
+            "--crawl-run-id",
             "yesterday",
         ],
     )
     assert result.exit_code != 0
-    assert "2026-09-17T14:20:01Z" in result.output
+    assert "2026-09-17T14-20-01Z" in result.output
 
 
 def test_discover_uses_the_active_environment(
@@ -210,7 +221,7 @@ def test_discover_uses_the_active_environment(
     save_config(StoredConfig(env_name="dev", data_uri=str(tmp_path)))
     result = CliRunner().invoke(
         cli,
-        ["catalog", "discover", "--catalog-id", FOLDER, "--run-id", RUN],
+        ["catalog", "discover", "--catalog-id", FOLDER, "--crawl-run-id", RUN],
     )
     assert result.exit_code == 0, result.output
     assert discovery_runs(tmp_path)
@@ -222,7 +233,7 @@ def test_discover_help_lists_its_flags() -> None:
     )
     for flag in (
         "--catalog-id",
-        "--run-id",
+        "--crawl-run-id",
         "--stem",
         "--sample-label",
         "--sample-size",
@@ -328,3 +339,18 @@ def test_the_saved_pages_are_read_with_several_downloads_at_once(
     assert result.exit_code == 0, result.output
     # The source the pages are read from is opened first.
     assert asked[0] == READ_CONCURRENCY > 1
+
+
+def test_discover_help_uses_naive_strategy():
+    result = CliRunner().invoke(cli, ["catalog", "discover", "--help"])
+    assert result.exit_code == 0
+    assert "--with-naive" in result.output
+    assert "--with-openai" in result.output
+    assert "--with-deterministic" not in result.output
+
+
+def test_discover_rejects_removed_deterministic_flag(tmp_path):
+    result = invoke(tmp_path, "--with-deterministic")
+    assert result.exit_code == 2
+    assert "No such option" in result.output
+    assert "--with-deterministic" in result.output

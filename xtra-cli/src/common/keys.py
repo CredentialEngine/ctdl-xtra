@@ -10,7 +10,7 @@ import hashlib
 import re
 from urllib.parse import urlsplit
 
-from common.clock import run_id_for_path
+from common.clock import is_iso8601_utc, run_id_for_path
 
 _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*://")
 _NOT_ALNUM_RE = re.compile(r"[^a-z0-9]+")
@@ -68,8 +68,41 @@ def page_stem(url: str) -> str:
     return f"{slug}-{digest}" if slug else digest
 
 
+def stage_run_ref(root: str, command: str, stage_id: str) -> str:
+    """CLI reference to a stage stored beneath its original crawl."""
+    return f"{run_id_for_path(root)}__{command}-{run_id_for_path(stage_id)}"
+
+
+def split_stage_run_ref(run_id: str) -> tuple[str, str, str] | None:
+    root, sep, suffix = run_id_for_path(run_id).partition("__")
+    command, _, stage_id = suffix.partition("-")
+    if (
+        sep
+        and command in {"discover", "extract"}
+        and is_iso8601_utc(root)
+        and is_iso8601_utc(stage_id)
+    ):
+        return root, command, stage_id
+    return None
+
+
 def run_prefix(catalog_folder: str, run_id: str) -> str:
-    return f"{catalog_folder.strip('/')}/{run_id_for_path(run_id)}"
+    run_id = run_id_for_path(run_id)
+    ref = split_stage_run_ref(run_id)
+    if ref:
+        root, command, stage_id = ref
+        folder = "discovery" if command == "discover" else "extractions"
+        return f"{catalog_folder.strip('/')}/{root}/{folder}/{stage_id}"
+    root, separator, filters = run_id.partition("__")
+    # Keep the short, lineage-bearing run ID in the CLI, but store derived
+    # page representations beneath their original crawl.
+    if separator and re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z", root
+    ):
+        if not re.fullmatch(r"[A-Za-z0-9-]+(?:_{1,2}[A-Za-z0-9-]+)*", filters):
+            raise ValueError("Invalid preprocessing run ID")
+        return f"{catalog_folder.strip('/')}/{root}/cleaned/{filters}"
+    return f"{catalog_folder.strip('/')}/{run_id}"
 
 
 def crawl_key(catalog_folder: str, run_id: str) -> str:
@@ -135,19 +168,24 @@ def discovery_key(
     )
 
 
+def normalize_property_path(prop: str) -> str:
+    """Canonical dotted path; accept legacy separators at read boundaries."""
+    return ".".join(step.strip() for step in re.split(r"[.>]", prop))
+
+
 def property_key(prop: str) -> str:
     """A property, or a class, as a file or key name: "ceterms:name" is
     ceterms_name, "ceterms:Course" is ceterms_Course.
     This is the same as the extractor module name, so the extractor can be found by the property.
     """
-    steps = [step.strip() for step in prop.split(">")]
+    steps = normalize_property_path(prop).split(".")
     return "__".join(step.replace(":", "_", 1) for step in steps)
 
 
 def property_from_key(key: str) -> str:
     """The property a key names: ceterms_name is "ceterms:name"."""
     steps = [step.replace("_", ":", 1) for step in key.split("__")]
-    return " > ".join(steps)
+    return ".".join(steps)
 
 
 EXTRACTIONS_DIR = "extractions"
@@ -155,6 +193,9 @@ EXTRACTIONS_DIR = "extractions"
 
 def extractions_root(catalog_folder: str, run_id: str) -> str:
     """Where every extraction run of one crawl run lives, side by side."""
+    ref = split_stage_run_ref(run_id)
+    if ref:
+        run_id = ref[0]
     return f"{run_prefix(catalog_folder, run_id)}/{EXTRACTIONS_DIR}"
 
 
@@ -291,19 +332,20 @@ def extraction_score_key(
     run_id: str,
     extraction_run_id: str,
     scoring_run_id: str,
+    term: str,
     prop: str,
     tier: str,
 ) -> str:
-    """One property's score against one baseline: golden or silver.
+    """One class/property score against golden or silver.
 
-    ceterms:name scored against golden is ceterms/ceterms_name/
-    golden-score.json, the folders of its extractor.
+    The class and property folders mirror extraction's own layout.
     """
     scoring = scoring_run_prefix(
         catalog_folder, run_id, extraction_run_id, scoring_run_id
     )
-    prefix = prop.split(":", 1)[0].strip()
-    return f"{scoring}/{prefix}/{property_key(prop)}/{tier}-score.json"
+    return (
+        f"{scoring}/{property_key(term)}/{property_key(prop)}/{tier}-score.json"
+    )
 
 
 def extract_report_key(catalog_folder: str, run_id: str) -> str:

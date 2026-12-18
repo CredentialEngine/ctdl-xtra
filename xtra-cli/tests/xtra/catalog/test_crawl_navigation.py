@@ -81,7 +81,7 @@ def test_the_run_id_may_be_given_in_its_folder_form(tmp_path: Path) -> None:
     crawled(tmp_path)
     result = navigation(tmp_path, run_id="2026-09-17T14-20-01Z")
     assert result.exit_code == 0, result.output
-    assert stored(tmp_path)["run_id"] == RUN
+    assert stored(tmp_path)["run_id"] == RUN.replace(":", "-")
 
 
 def test_a_second_build_is_refused_without_force(tmp_path: Path) -> None:

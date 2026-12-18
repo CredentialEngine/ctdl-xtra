@@ -194,7 +194,7 @@ def _seed(store, profiles: list[dict], *, sample: list[str] | None = None):
     )
     store.put_json(
         discovery_key(FOLDER, RUN, DISCOVERY, SUMMARY_FILE),
-        {"platform": {"name": "courseleaf"}},
+        {"platform": {"name": "courseleaf"}, "sample_label": "Course"},
     )
     if sample is not None:
         store.put_json(
@@ -411,6 +411,25 @@ def test_pages_are_read_in_batches(
     assert store.batches == [4, 2]
 
 
+def test_progress_names_the_class_and_property(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr("implementations.extract_run.READ_BATCH", 2)
+    store = open_store(str(tmp_path))
+    _seed(store, [_profile(stem, ["Course"]) for stem in ("a", "b", "c")])
+    with caplog.at_level("INFO", logger="implementations.extract_run"):
+        _run(store)
+
+    context = f"class={COURSE} property={PROP}"
+    messages = caplog.messages
+    assert any(f"READ {context} | 3 pages" in m for m in messages)
+    assert any(f"EXTRACT {context} | 2/3 pages" in m for m in messages)
+    assert any(f"EXTRACT {context} | 3/3 pages" in m for m in messages)
+    assert any(f"DONE {context} | 3 found, 3 not found" in m for m in messages)
+
+
 def test_the_golden_sample_and_the_limit_narrow_the_pages(
     tmp_path: Path,
 ) -> None:
@@ -452,7 +471,7 @@ def test_the_summary_is_written_in_the_property_folder(
     )
     (key,) = report["summary_keys"]
     saved = store.get_json(key)
-    assert saved["extraction_run_id"] == EXTRACTION_RUN
+    assert saved["extraction_run_id"] == EXTRACTION_RUN.replace(":", "-")
     assert saved["index"] == object_uri(
         str(tmp_path),
         extraction_index_key(FOLDER, RUN, EXTRACTION_RUN, COURSE, PROP),
@@ -524,8 +543,8 @@ def test_a_class_with_no_label_reads_every_page(tmp_path: Path) -> None:
     assert report["pages_read"] == 2
 
 
-def test_a_class_with_no_label_has_no_sample_and_reads_every_page(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+def test_a_class_with_no_label_uses_the_selected_discovery_sample(
+    tmp_path: Path,
 ) -> None:
     store = open_store(str(tmp_path))
     _seed(store, [_profile("a", ["Course"]), _profile("b", [])], sample=["a"])
@@ -534,8 +553,29 @@ def test_a_class_with_no_label_has_no_sample_and_reads_every_page(
         Extractor(PROP, (_every_page_class(),), _read_title),
         only_golden_sample=True,
     )
-    assert report["pages_read"] == 2
-    assert "no golden sample" in caplog.text
+    assert report["pages_read"] == 1
+
+
+def test_a_class_not_in_the_golden_sample_has_no_pages(tmp_path: Path) -> None:
+    store = open_store(str(tmp_path))
+    _seed(
+        store,
+        [_profile("a", ["Course"]), _profile("b", ["Credential"])],
+        sample=["a"],
+    )
+    credential = CtdlClass(
+        "ceterms:Credential",
+        "Credential",
+        lambda page: [Occurrence(page.soup, "body", True)],
+        lambda occurrence, page, catalog_id: f"{catalog_id}_CREDENTIAL",
+    )
+    report = _run(
+        store,
+        Extractor(PROP, (credential,), _read_title),
+        only_golden_sample=True,
+    )
+    assert report["pages_read"] == 0
+    assert report["resources_written"] == 0
 
 
 def test_an_occurrence_has_no_term_unless_given() -> None:

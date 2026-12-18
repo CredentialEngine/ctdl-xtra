@@ -1,0 +1,406 @@
+--- a/src/xtra/click.py
++++ b/src/xtra/click.py
+@@ -323,56 +323,3 @@
+         raise click.UsageError("--openai-model cannot be empty.")
+     return OpenAIReader(openai_api_key.strip(), model.strip(), openai_timeout)
+ 
+-
+-def cleaning_options(*, reuse_discovery=False):
+-    """Cleaning is independent of the discovery/extraction strategy."""
+-
+-    def decorator(func):
+-        choices = ["none", "deterministic", "openai"]
+-        if reuse_discovery:
+-            choices.append("discovery")
+-        func = click.option(
+-            "--content-selector",
+-            callback=non_empty_string,
+-            help="Keep only the one nonempty element matching this CSS selector (requires cleaning).",
+-        )(func)
+-        for name in reversed(choices):
+-            func = click.option(
+-                f"--clean-with-{name}",
+-                "cleaning_strategy",
+-                flag_value=name,
+-                help={
+-                    "none": "Read saved HTML without additional cleaning (default).",
+-                    "deterministic": "Remove website furniture using HTML rules.",
+-                    "openai": "Use HTML rules and OpenAI to remove additional furniture.",
+-                    "discovery": "Replay the selected discovery run's cleaning without calling OpenAI.",
+-                }[name],
+-            )(func)
+-        return func
+-
+-    return decorator
+-
+-
+-def html_cleaner(
+-    cleaning_strategy,
+-    content_selector,
+-    openai_api_key,
+-    openai_model,
+-    openai_timeout,
+-):
+-    from implementations.clean_html import Cleaner
+-
+-    if cleaning_strategy in (None, "none", "discovery"):
+-        if content_selector:
+-            raise click.UsageError(
+-                "--content-selector requires --clean-with-deterministic or --clean-with-openai."
+-            )
+-        return None
+-    if cleaning_strategy == "openai" and not (openai_api_key or "").strip():
+-        raise click.UsageError(
+-            "--clean-with-openai requires --openai-api-key or OPENAI_API_KEY."
+-        )
+-    reader = openai_reader(
+-        cleaning_strategy, openai_api_key, openai_model, openai_timeout
+-    )
+-    return Cleaner(cleaning_strategy, reader, content_selector)
+--- a/src/implementations/discover.py
++++ b/src/implementations/discover.py
+@@ -23,14 +23,12 @@
+ from common.keys import (
+     crawl_key,
+     discovery_key,
+-    discovery_prefix,
+     discovery_root,
+     page_html_key,
+     pages_prefix,
+     run_prefix,
+ )
+ from common.storage_uri import join_storage_uri
+-from implementations.clean_html import Cleaner
+ from implementations.crawl_challenge import challenge_kind
+ from implementations.discover_ner import entities_by_kind
+ from implementations.discover_page import PageProfile, profile_page
+@@ -783,7 +781,6 @@
+     target: Any,
+     version: str = "",
+     reader: OpenAIReader | None = None,
+-    cleaner: Cleaner | None = None,
+     representation_kind: str = "html",
+     output_run_id: str | None = None,
+     reports_run_id: str | None = None,
+@@ -844,18 +841,6 @@
+                 raise StageError(
+                     f"HTML integrity check failed for {meta.get('stem')}"
+                 )
+-        if cleaner is not None:
+-            cleaned = cleaner.clean(
+-                html,
+-                url=meta.get("final_url") or meta.get("requested_url") or "",
+-            )
+-            prefix = discovery_prefix(
+-                settings.catalog_folder,
+-                report_run_id,
+-                settings.discovery_run_id,
+-            )
+-            cleaned.write(target, f"{prefix}/cleaned", meta["stem"])
+-            html = cleaned.html
+         profiles.append(
+             profile_page(
+                 url=meta.get("requested_url") or meta.get("final_url") or "",
+@@ -938,8 +923,6 @@
+         summary["analysis_representation"] = (
+             representation_kind if reader else "html"
+         )
+-    if cleaner is not None:
+-        summary["cleaning"] = {**cleaner.metadata(), "folder": "cleaned/"}
+     exit_code, reason = sample_verdict(
+         settings,
+         sample,
+--- a/src/implementations/extract_run.py
++++ b/src/implementations/extract_run.py
+@@ -24,7 +24,6 @@
+ from common.clock import run_id_for_path
+ from common.keys import (
+     discovery_key,
+-    extract_property_prefix,
+     extract_resource_key,
+     extraction_index_key,
+     extraction_summary_key,
+@@ -32,7 +31,7 @@
+     page_meta_key,
+ )
+ from common.storage_uri import object_uri
+-from implementations.clean_html import POSITION, Cleaner, CleaningError, replay
++from implementations.clean_html import POSITION
+ from implementations.discover import (
+     PAGES_FILE,
+     SUMMARY_FILE,
+@@ -447,8 +446,6 @@
+     only_golden_sample: bool = False,
+     limit: int | None = None,
+     version: str = "",
+-    cleaner: Cleaner | None = None,
+-    reuse_discovery_cleaning: bool = False,
+     representation_kind: str = "html",
+     output_run_id: str | None = None,
+     discovery_source_run_id: str | None = None,
+@@ -475,30 +472,6 @@
+     page_run_id = run_id_for_path(page_run_id or run_id)
+     if discovery_source_run_id is not None:
+         discovery_source_run_id = run_id_for_path(discovery_source_run_id)
+-    if cleaner is not None and reuse_discovery_cleaning:
+-        raise CleaningError(
+-            "Choose fresh cleaning or reuse discovery cleaning, not both"
+-        )
+-    cleaning_metadata = None
+-    if cleaner is not None:
+-        cleaning_metadata = {**cleaner.metadata(), "folder": "_cleaned/"}
+-    elif reuse_discovery_cleaning:
+-        summary_key = discovery_key(
+-            catalog_id, run_id, discovery_run_id, SUMMARY_FILE
+-        )
+-        if not source.exists(summary_key):
+-            raise CleaningError("The selected discovery run has no summary")
+-        discovery_summary = source.get_json(summary_key)
+-        if not discovery_summary.get("cleaning"):
+-            raise CleaningError(
+-                "The selected discovery run has no cleaned pages"
+-            )
+-        cleaning_metadata = {
+-            "strategy": "discovery",
+-            "discovery_run_id": discovery_run_id,
+-            "original": discovery_summary["cleaning"],
+-            "folder": "_cleaned/",
+-        }
+     discovery_source = discovery_source_run_id or run_id
+     all_profiles = read_profiles(
+         source, catalog_id, discovery_source, discovery_run_id
+@@ -566,34 +539,6 @@
+                     raise StageError(
+                         f"HTML integrity check failed for {profile['stem']}"
+                     )
+-            cleaned = None
+-            if html is not None and cleaning_metadata is not None:
+-                stem = profile["stem"]
+-                if cleaner is not None:
+-                    cleaned = cleaner.clean(
+-                        html,
+-                        url=meta.get("final_url") or profile.get("url") or "",
+-                    )
+-                else:
+-                    key = discovery_key(
+-                        catalog_id,
+-                        run_id,
+-                        discovery_run_id,
+-                        f"cleaned/{stem}.json",
+-                    )
+-                    if not source.exists(key):
+-                        raise CleaningError(
+-                            f"Missing discovery cleaning audit for {stem}"
+-                        )
+-                    cleaned = replay(html, source.get_json(key))
+-                prefix = extract_property_prefix(
+-                    catalog_id,
+-                    run_id,
+-                    extraction_run_id,
+-                    ctdl_class.term,
+-                    extractor.prop,
+-                )
+-                cleaned.write(target, f"{prefix}/_cleaned", stem)
+             representation = {}
+             if (
+                 html is not None
+@@ -619,7 +564,6 @@
+                 source_uri=source_uri,
+                 tally=tally,
+                 pending=pending,
+-                cleaned_soup=cleaned.soup if cleaned is not None else None,
+                 representation=representation,
+                 output_run_id=output_run_id,
+             )
+@@ -654,8 +598,6 @@
+                 if extractor.uses_saved_representation
+                 else "html"
+             )
+-        if cleaning_metadata is not None:
+-            report["cleaning"] = cleaning_metadata
+         key = extraction_summary_key(*keys, extractor.prop)
+         target.put_json(key, report)
+         index_keys.append(index_key)
+@@ -715,7 +657,6 @@
+     source_uri: str,
+     tally: _Tally,
+     pending: dict[str, Any],
+-    cleaned_soup: BeautifulSoup | None = None,
+     representation: dict[str, Any] | None = None,
+     output_run_id: str | None = None,
+ ) -> None:
+@@ -742,7 +683,7 @@
+     page = Page(
+         stem=stem,
+         url=url,
+-        soup=cleaned_soup if cleaned_soup is not None else parse(html),
++        soup=parse(html),
+         platform=page_platform(profile.get("platform") or "", site),
+         profile=profile,
+         retrieved_at=meta.get("retrieved_at"),
+--- a/src/implementations/clean_html.py
++++ b/src/implementations/clean_html.py
+@@ -391,12 +391,6 @@
+     def html(self) -> str:
+         return str(self.soup)
+ 
+-    def write(self, target: Any, prefix: str, stem: str) -> None:
+-        target.put_text(
+-            f"{prefix}/{stem}.html", self.html, "text/html; charset=utf-8"
+-        )
+-        target.put_json(f"{prefix}/{stem}.json", self.audit)
+-
+ 
+ @dataclass(frozen=True)
+ class Cleaner:
+--- a/src/implementations/score_extraction_match.py
++++ b/src/implementations/score_extraction_match.py
+@@ -89,8 +89,6 @@
+     "ceterms:unitText": (CREDIT_UNIT,),
+ }
+ 
+-OUTLIERS_SHOWN = 20
+-VALUE_WIDTH = 32
+ 
+ _NUMBER_RE = re.compile(r"^[+-]?\d+(\.\d+)?$")
+ _SPACE_RE = re.compile(r"\s+")
+@@ -641,63 +639,3 @@
+         return set()
+     return {item["stem"] for item in report.get("skipped") or []}
+ 
+-
+-def _clip(value: Any) -> str:
+-    text = " ".join(str(value).split())
+-    if len(text) > VALUE_WIDTH:
+-        text = text[: VALUE_WIDTH - 1] + "…"
+-    return text
+-
+-
+-def format_table(report: dict) -> str:
+-    """The report as compact counts and the worst outliers, for a terminal."""
+-    mode = report["mode"]
+-    outcomes = MODE_OUTCOMES[mode]
+-    scope = ", ".join(report.get("ctdl_properties", []))
+-    head = (
+-        f"Extraction match ({mode}{f', {scope}' if scope else ''}): "
+-        f"{report['fields_total']} fields, "
+-        + ", ".join(f"{report['outcomes'][o]} {o}" for o in outcomes)
+-    )
+-    if mode == MODE_EXACT:
+-        rate = report["exact_match_rate"]
+-        head += f"; exact match rate {'n/a' if rate is None else f'{rate:.4f}'}"
+-    else:
+-        head += (
+-            f"; {report['excluded_exact']} exact set aside, "
+-            f"partial at {report['partial_threshold']} similarity"
+-        )
+-    lines = [
+-        head,
+-        f"  {report['pages_scored']} scored, "
+-        f"{report['pages_skipped']} skipped, "
+-        f"{report['pages_not_extracted']} not extracted, "
+-        f"{report['pages_out_of_scope']} out of scope, "
+-        f"{len(report['malformed'])} malformed, "
+-        f"{report['implied']} implied (scored)",
+-        "",
+-        f"{'property':<36}{'fields':>7}"
+-        + "".join(f"{o:>10}" for o in outcomes),
+-    ]
+-    for prop, stats in report["by_property"].items():
+-        lines.append(
+-            f"{prop:<36}{stats['fields']:>7}"
+-            + "".join(f"{stats[o]:>10}" for o in outcomes)
+-        )
+-    outliers = report["outliers"]
+-    if outliers:
+-        lines += [
+-            "",
+-            f"Outliers, worst first ({min(len(outliers), OUTLIERS_SHOWN)} "
+-            f"of {len(outliers)}):",
+-        ]
+-        for item in outliers[:OUTLIERS_SHOWN]:
+-            sim = item["similarity"]
+-            lines.append(
+-                f"  {item['outcome']:<9}"
+-                f"{'-' if sim is None else f'{sim:.2f}':>5}  "
+-                f"{item['stem']}  {item['ctdl_property']}  "
+-                f"baseline={_clip(item['baseline_value'])}  "
+-                f"extracted={_clip(item['extracted_value'])}"
+-            )
+-    return "\n".join(lines)
+--- a/tests/implementations/test_score_extraction_match.py
++++ b/tests/implementations/test_score_extraction_match.py
+@@ -13,7 +13,6 @@
+     ExtractionMatchError,
+     baseline_entities,
+     extracted_values,
+-    format_table,
+     is_exact,
+     match_entity,
+     match_extraction_run,
+@@ -568,13 +567,11 @@
+     stores.put_record(record_of(prop("ceterms:name", "Main")))
+ 
+     report = stores.match()
+-    table = format_table(report)
+ 
+     assert report["implied"] == 1
+     assert report["fields_total"] == 2
+     assert report["exact_match_rate"] == 0.5
+     assert report["by_property"]["ceterms:inLanguage"]["missing"] == 1
+-    assert "1 implied (scored)" in table
+ 
+ 
+ def test_a_report_never_carries_an_average(stores: Stores) -> None:
+@@ -807,33 +804,6 @@
+         stores.match()
+ 
+ 
+-def test_the_exact_table_shows_counts_the_rate_and_the_outliers(
+-    stores: Stores,
+-) -> None:
+-    stores.put_baseline(STEM, [{"fields": baseline_acct199()}])
+-    stores.put_record(
+-        record_of(prop("ceterms:name", "Work Experience Education"))
+-    )
+-
+-    table = format_table(stores.match())
+-
+-    assert "Extraction match (exact)" in table
+-    assert "exact match rate 0.2000" in table
+-    assert "ceterms:inLanguage" in table
+-    assert "Outliers, worst first (8 of 8)" in table
+-    assert STEM in table
+-
+-
+-def test_the_partial_table_names_the_threshold(stores: Stores) -> None:
+-    stores.put_baseline(STEM, [{"fields": baseline_acct199()}])
+-    stores.put_record(exact_acct199_record())
+-
+-    table = format_table(stores.match(MODE_PARTIAL))
+-
+-    assert "Extraction match (partial)" in table
+-    assert "partial at 0.8 similarity" in table
+-
+-
+ def test_one_property_scores_only_that_property(stores: Stores) -> None:
+     stores.put_baseline(STEM, [{"fields": baseline_acct199()}])
+     stores.put_record(
+@@ -853,9 +823,6 @@
+     assert report["fields_total"] == 1
+     assert report["outcomes"] == {"match": 0, "mismatch": 0, "missing": 1}
+     assert list(report["by_property"]) == ["ceterms:description"]
+-    assert "Extraction match (exact, ceterms:description)" in format_table(
+-        report
+-    )
+ 
+ 
+ def test_one_property_keeps_entities_paired_in_page_order(
+@@ -913,7 +880,3 @@
+         "ceterms:description",
+         "ceterms:name",
+     ]
+-    assert (
+-        "Extraction match (exact, ceterms:name, ceterms:description)"
+-        in format_table(report)
+-    )

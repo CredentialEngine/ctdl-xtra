@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -21,7 +22,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
-from common.clock import run_id_for_json
+from common.clock import run_id_for_path
 from common.keys import (
     discovery_key,
     extract_resource_key,
@@ -31,6 +32,7 @@ from common.keys import (
     page_meta_key,
 )
 from common.storage_uri import object_uri
+from implementations.clean_html import POSITION
 from implementations.discover import (
     PAGES_FILE,
     SUMMARY_FILE,
@@ -86,6 +88,7 @@ class Page:
     platform: str
     profile: dict[str, Any]
     retrieved_at: str | None = None
+    representation: dict[str, Any] = field(default_factory=dict)
 
     @property
     def site_name(self) -> str:
@@ -105,7 +108,8 @@ class Occurrence:
     element: Tag
     css_path: str
     is_whole_page: bool
-    term: str = ""
+    term: str = field(default="", kw_only=True)
+    name: str | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -128,17 +132,20 @@ class CtdlClass:
     each one is on a page, and how one is identified.
 
     `page_label` is the discovery label of the class's pages. None means
-    every page discovery profiled, and `occurrences` then decides which
-    of them hold the class.
+    every page discovery profiled.
 
-    `resource_id` is None when the occurrence can't be identified; the
-    value is then not written, only counted.
+    `occurrences` is a shared locator when available. A strategy can
+    provide its own locator on the extractor without changing this class.
+    `resource_id` is shared by all strategies; a None result means the
+    occurrence cannot be identified and is counted but not written.
+    `identification` describes the semantics of a named entity.
     """
 
     term: str
     page_label: str | None
-    occurrences: Callable[[Page], list[Occurrence]]
+    occurrences: Callable[[Page], list[Occurrence]] | None
     resource_id: Callable[[Occurrence, Page, str], str | None]
+    identification: str = ""
 
 
 @dataclass(frozen=True)
@@ -148,6 +155,35 @@ class Extractor:
     prop: str
     classes: tuple[CtdlClass, ...]
     read: Callable[[Occurrence, Page], Reading]
+    strategy_metadata: dict[str, str] = field(default_factory=dict)
+    uses_saved_representation: bool = False
+    occurrence_reader: Callable[[Page], list[Occurrence]] | None = None
+
+    def occurrences_for(
+        self, ctdl_class: CtdlClass, page: Page
+    ) -> list[Occurrence]:
+        """Locate occurrences without creating a strategy-specific class."""
+        locate = self.occurrence_reader or ctdl_class.occurrences
+        if locate is None:
+            raise ExtractionError(
+                f"No occurrence reader for {ctdl_class.term} ({self.prop})."
+            )
+        return locate(page)
+
+
+def naive_reader(read, *, occurrence_reader=None):
+    """Bind an existing rule-based reader to the requested property and class."""
+
+    def bind(prop, ctdl_class, context):
+        return Extractor(
+            prop,
+            (ctdl_class,),
+            read,
+            {"strategy": "naive"},
+            occurrence_reader=occurrence_reader,
+        )
+
+    return bind
 
 
 @dataclass
@@ -241,6 +277,7 @@ def css_path(tag: Tag) -> str:
         position = next(
             (i for i, s in enumerate(siblings, start=1) if s is node), 1
         )
+        position = node.__dict__.get(POSITION, position)
         steps.append(f"{node.name}:nth-of-type({position})")
         node = parent
     return " > ".join(reversed(steps))
@@ -338,7 +375,11 @@ def _golden_stems(
 
 
 def _pages(
-    source: Any, catalog_id: str, run_id: str, profiles: list[dict[str, Any]]
+    source: Any,
+    catalog_id: str,
+    run_id: str,
+    profiles: list[dict[str, Any]],
+    html_run_id: str | None = None,
 ) -> Iterator[tuple[dict[str, Any], str | None, dict[str, Any]]]:
     """Each profile with its page's HTML and its meta file.
 
@@ -353,20 +394,29 @@ def _pages(
         return
     with ThreadPoolExecutor(max_workers=1) as reader:
         upcoming = reader.submit(
-            _read_pages, source, catalog_id, run_id, batches[0]
+            _read_pages, source, catalog_id, run_id, batches[0], html_run_id
         )
         for number, batch in enumerate(batches):
             pages = upcoming.result()
             if number + 1 < len(batches):
                 upcoming = reader.submit(
-                    _read_pages, source, catalog_id, run_id, batches[number + 1]
+                    _read_pages,
+                    source,
+                    catalog_id,
+                    run_id,
+                    batches[number + 1],
+                    html_run_id,
                 )
             for profile, (html, meta) in zip(batch, pages, strict=True):
                 yield profile, html, meta
 
 
 def _read_pages(
-    source: Any, catalog_id: str, run_id: str, profiles: list[dict[str, Any]]
+    source: Any,
+    catalog_id: str,
+    run_id: str,
+    profiles: list[dict[str, Any]],
+    html_run_id: str | None = None,
 ) -> list[tuple[str | None, dict[str, Any]]]:
     """Each page's saved HTML and its meta file, read in one batch.
 
@@ -375,12 +425,31 @@ def _read_pages(
     """
     stems = [profile["stem"] for profile in profiles]
     contents = source.get_found(
-        [page_html_key(catalog_id, run_id, stem) for stem in stems]
+        [
+            page_html_key(catalog_id, html_run_id or run_id, stem)
+            for stem in stems
+        ]
         + [page_meta_key(catalog_id, run_id, stem) for stem in stems]
     )
-    htmls, metas = contents[: len(stems)], contents[len(stems) :]
+    htmls, raw_metas = contents[: len(stems)], contents[len(stems) :]
+    metas = [_meta(meta) for meta in raw_metas]
+    # Markdown/image sidecars point to the actual HTML owner. Keep the
+    # original one-batch read path for raw or cleaned HTML pages.
+    references = [
+        (i, page_html_key(catalog_id, meta["html_source_run_id"], stem))
+        for i, (stem, meta) in enumerate(zip(stems, metas, strict=True))
+        if meta.get("html_source_run_id")
+        and meta["html_source_run_id"] != (html_run_id or run_id)
+    ]
+    if references:
+        for (i, _), html in zip(
+            references,
+            source.get_found([key for _, key in references]),
+            strict=True,
+        ):
+            htmls[i] = html
     return [
-        (None if html is None else html.decode("utf-8"), _meta(meta))
+        (None if html is None else html.decode("utf-8"), meta)
         for html, meta in zip(htmls, metas, strict=True)
     ]
 
@@ -409,6 +478,12 @@ def run_extraction(
     only_golden_sample: bool = False,
     limit: int | None = None,
     version: str = "",
+    representation_kind: str = "html",
+    output_run_id: str | None = None,
+    discovery_source_run_id: str | None = None,
+    page_run_id: str | None = None,
+    html_run_id: str | None = None,
+    restrict_to_saved_pages: bool = True,
 ) -> dict[str, Any]:
     """Read one property from every page discovery gave one of its classes
     to.
@@ -422,8 +497,53 @@ def run_extraction(
     `target_uri` are the URIs the stores were opened from, for the
     locations written into the files. Returns the summary.
     """
-    all_profiles = read_profiles(source, catalog_id, run_id, discovery_run_id)
-    site = site_platform(source, catalog_id, run_id, discovery_run_id)
+    run_id = run_id_for_path(run_id)
+    discovery_run_id = run_id_for_path(discovery_run_id)
+    extraction_run_id = run_id_for_path(extraction_run_id)
+    output_run_id = run_id_for_path(output_run_id or run_id)
+    page_run_id = run_id_for_path(page_run_id or run_id)
+    if discovery_source_run_id is not None:
+        discovery_source_run_id = run_id_for_path(discovery_source_run_id)
+    discovery_source = discovery_source_run_id or run_id
+    all_profiles = read_profiles(
+        source, catalog_id, discovery_source, discovery_run_id
+    )
+    site = site_platform(source, catalog_id, discovery_source, discovery_run_id)
+    if discovery_source_run_id is not None and restrict_to_saved_pages:
+        from implementations.page_stage import page_keys
+
+        saved_stems = {
+            key.rsplit("/", 1)[-1][: -len(".meta.json")]
+            for key in page_keys(source, catalog_id, run_id)
+        }
+        all_profiles = [
+            profile
+            for profile in all_profiles
+            if profile["stem"] in saved_stems
+        ]
+    if only_golden_sample:
+        summary = source.get_json(
+            discovery_key(
+                catalog_id, discovery_source, discovery_run_id, SUMMARY_FILE
+            )
+        )
+        label = summary.get("sample_label")
+        if not label:
+            raise ExtractionError(
+                "Selected discovery has no golden sample label."
+            )
+        wanted = _golden_stems(
+            source, catalog_id, discovery_source, discovery_run_id, label
+        )
+        if discovery_source_run_id is not None and restrict_to_saved_pages:
+            missing = wanted - {p["stem"] for p in all_profiles}
+            if missing:
+                raise ExtractionError(
+                    "Selected golden sample pages are missing from the input run: "
+                    + ", ".join(sorted(missing))
+                )
+        all_profiles = [p for p in all_profiles if p["stem"] in wanted]
+
     tally = _Tally()
     pending: dict[str, object] = {}
     for ctdl_class in extractor.classes:
@@ -435,24 +555,12 @@ def run_extraction(
                 for profile in all_profiles
                 if ctdl_class.page_label in (profile.get("labels") or [])
             ]
-        if only_golden_sample and ctdl_class.page_label is None:
-            logger.warning(
-                "%s has no discovery label, so no golden sample: reading every page",
-                ctdl_class.term,
-            )
-        elif only_golden_sample:
-            wanted = _golden_stems(
-                source,
-                catalog_id,
-                run_id,
-                discovery_run_id,
-                ctdl_class.page_label,
-            )
-            profiles = [p for p in profiles if p["stem"] in wanted]
         if limit is not None:
             profiles = profiles[:limit]
         logger.info(
-            "READ %s pages %s in discovery %s",
+            "READ class=%s property=%s | %s pages %s in discovery %s",
+            ctdl_class.term,
+            extractor.prop,
             len(profiles),
             f"labelled {ctdl_class.page_label}"
             if ctdl_class.page_label
@@ -460,7 +568,32 @@ def run_extraction(
             discovery_run_id,
         )
         tally.pages_considered += len(profiles)
-        for profile, html, meta in _pages(source, catalog_id, run_id, profiles):
+        started = time.monotonic()
+        for number, (profile, html, meta) in enumerate(
+            _pages(source, catalog_id, page_run_id, profiles, html_run_id),
+            start=1,
+        ):
+            if meta.get("stage_html_sha256"):
+                from implementations.page_stage import StageError, sha256
+
+                if (
+                    html is None
+                    or sha256(html.encode("utf-8")) != meta["stage_html_sha256"]
+                ):
+                    raise StageError(
+                        f"HTML integrity check failed for {profile['stem']}"
+                    )
+            representation = {}
+            if (
+                html is not None
+                and representation_kind != "html"
+                and extractor.uses_saved_representation
+            ):
+                from implementations.page_stage import representation_context
+
+                representation = representation_context(
+                    source, catalog_id, page_run_id, meta, representation_kind
+                )
             _extract_page(
                 target,
                 extractor,
@@ -470,20 +603,31 @@ def run_extraction(
                 meta,
                 site=site,
                 catalog_id=catalog_id,
-                run_id=run_id,
+                run_id=page_run_id,
                 extraction_run_id=extraction_run_id,
                 source_uri=source_uri,
                 tally=tally,
                 pending=pending,
+                representation=representation,
+                output_run_id=output_run_id,
             )
             if len(pending) >= WRITE_BATCH:
                 _write(target, pending, tally, target_uri)
+            if number % READ_BATCH == 0 or number == len(profiles):
+                logger.info(
+                    "EXTRACT class=%s property=%s | %s/%s pages elapsed=%.1fs",
+                    ctdl_class.term,
+                    extractor.prop,
+                    number,
+                    len(profiles),
+                    time.monotonic() - started,
+                )
     _write(target, pending, tally, target_uri)
 
     index_keys: list[str] = []
     summary_keys: list[str] = []
     for ctdl_class in extractor.classes:
-        keys = (catalog_id, run_id, extraction_run_id, ctdl_class.term)
+        keys = (catalog_id, output_run_id, extraction_run_id, ctdl_class.term)
         index_key = extraction_index_key(*keys, extractor.prop)
         _put_index(target, index_key, tally.index_rows.get(ctdl_class.term, []))
         report = _report(
@@ -498,12 +642,24 @@ def run_extraction(
             limit=limit,
             version=version,
         )
+        if discovery_source_run_id is not None:
+            report["discovery_source_run_id"] = discovery_source_run_id
+        if representation_kind != "html":
+            report["input_representation"] = representation_kind
+            report["analysis_representation"] = (
+                representation_kind
+                if extractor.uses_saved_representation
+                else "html"
+            )
         key = extraction_summary_key(*keys, extractor.prop)
         target.put_json(key, report)
         index_keys.append(index_key)
         summary_keys.append(key)
     logger.info(
-        "DONE %s found, %s not found, in %s occurrences on %s pages",
+        "DONE class=%s property=%s | %s found, %s not found, "
+        "in %s occurrences on %s pages",
+        ", ".join(c.term for c in extractor.classes),
+        extractor.prop,
         tally.found,
         tally.not_found,
         tally.occurrences,
@@ -557,6 +713,8 @@ def _extract_page(
     source_uri: str,
     tally: _Tally,
     pending: dict[str, Any],
+    representation: dict[str, Any] | None = None,
+    output_run_id: str | None = None,
 ) -> None:
     """Read the page's resources into `pending`, for _write to upload.
 
@@ -573,7 +731,10 @@ def _extract_page(
         return
     tally.pages_read += 1
     source_html = object_uri(
-        source_uri, page_html_key(catalog_id, run_id, stem)
+        source_uri,
+        page_html_key(
+            catalog_id, meta.get("html_source_run_id") or run_id, stem
+        ),
     )
     page = Page(
         stem=stem,
@@ -582,6 +743,7 @@ def _extract_page(
         platform=page_platform(profile.get("platform") or "", site),
         profile=profile,
         retrieved_at=meta.get("retrieved_at"),
+        representation=representation or {},
     )
     platform_counts = tally.by_platform.setdefault(
         page.platform or "-", {"occurrences": 0, "found": 0}
@@ -589,7 +751,7 @@ def _extract_page(
     class_counts = tally.by_class.setdefault(
         ctdl_class.term, {"occurrences": 0, "found": 0}
     )
-    for occurrence in ctdl_class.occurrences(page):
+    for occurrence in extractor.occurrences_for(ctdl_class, page):
         tally.occurrences += 1
         platform_counts["occurrences"] += 1
         class_counts["occurrences"] += 1
@@ -614,7 +776,7 @@ def _extract_page(
         pending[
             extract_resource_key(
                 catalog_id,
-                run_id,
+                output_run_id or run_id,
                 extraction_run_id,
                 ctdl_class.term,
                 extractor.prop,
@@ -655,7 +817,12 @@ def _extract_page(
                     }
                 )
         logger.debug(
-            "EXTRACT %s %s %r", unique_id, reading.strategy, reading.value
+            "EXTRACT class=%s property=%s resource=%s strategy=%s value=%r",
+            ctdl_class.term,
+            extractor.prop,
+            unique_id,
+            reading.strategy,
+            reading.value,
         )
 
 
@@ -674,12 +841,13 @@ def _report(
 ) -> dict[str, Any]:
     return {
         "schema": REPORT_SCHEMA,
+        **extractor.strategy_metadata,
         "property": extractor.prop,
         "class": [c.term for c in extractor.classes],
         "catalog_folder": catalog_id,
         "run_id": run_id,
         "discovery_run_id": discovery_run_id,
-        "extraction_run_id": run_id_for_json(extraction_run_id),
+        "extraction_run_id": run_id_for_path(extraction_run_id),
         "index": index_uri,
         "only_golden_sample": only_golden_sample,
         "limit": limit,

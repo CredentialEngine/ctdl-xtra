@@ -1,12 +1,12 @@
-"""ceterms:creditValue>schema:minValue, read from courses on real catalog pages."""
+"""ceterms:creditValue.schema:minValue, read from courses on real catalog pages."""
 
 from __future__ import annotations
 
 from extract_doubles import fixture_page
 
 from implementations.extract.ceterms.ceterms_creditValue__schema_minValue import (
-    CLASS,
     PROPERTY,
+    READERS,
     read,
 )
 from implementations.extract_course import course_code, course_occurrences
@@ -21,11 +21,15 @@ def values(name: str) -> dict:
 
 
 def test_the_module_declares_its_ctdl_property() -> None:
-    assert PROPERTY == "ceterms:creditValue>schema:minValue"
+    assert PROPERTY == "ceterms:creditValue.schema:minValue"
 
 
 def test_it_is_read_from_courses_and_learning_programs() -> None:
-    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
+    assert set(READERS["ceterms:LearningProgram"]) == {"naive", "openai"}
+
+
+def test_course_supports_naive_and_openai() -> None:
+    assert set(READERS["ceterms:Course"]) == {"naive", "openai"}
 
 
 def test_wvu_titles() -> None:

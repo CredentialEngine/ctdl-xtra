@@ -40,7 +40,8 @@ def test_score_extraction_match_help_lists_the_run_ids() -> None:
     result = CliRunner().invoke(cli, ["score", "extraction", "match", "--help"])
     assert result.exit_code == 0
     assert "--extraction-run-id" in result.output
-    assert "--scoring-run-id" in result.output
+    assert "--run-id" in result.output
+    assert "--crawl-run-id" in result.output
     assert "--baseline-uri" in result.output
     assert "--exactly" not in result.output
 

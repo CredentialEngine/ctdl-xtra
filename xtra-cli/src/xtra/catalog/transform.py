@@ -13,6 +13,7 @@ import re
 
 import click
 
+from common.clock import run_id_for_path
 from common.object_store import open_store
 from implementations.score_extraction_transform import latest_extraction_run_id
 from implementations.transform_course import Options
@@ -147,7 +148,7 @@ def main(
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
     target_uri = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
     azure_storage_connection_string = resolve_connection(
-        azure_storage_connection_string, env_name=env_name
+        azure_storage_connection_string, source_uri, target_uri
     )
     source = open_store(
         source_uri,

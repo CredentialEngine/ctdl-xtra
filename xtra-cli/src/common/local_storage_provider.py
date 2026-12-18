@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from common.models import DownloadedResource
+from common.storage_cache import LocalCacheOverflow, is_path_length_error
 
 
 class LocalStorageProvider:
@@ -26,6 +27,7 @@ class LocalStorageProvider:
             self.root_path = requested_path
             self.root_path.mkdir(parents=True, exist_ok=True)
 
+        self.overflow = LocalCacheOverflow(self.root_path)
         self.batch_size = batch_size
         self.read_concurrency = read_concurrency
 
@@ -37,6 +39,24 @@ class LocalStorageProvider:
             if self.single_file_name.startswith(prefix):
                 yield self.single_file_name
             return
+        # Only walk the directory containing the requested prefix, not
+        # every crawl, discovery and extraction in the local store.
+        directory, _, partial = prefix.rpartition("/")
+        parent = self.root_path / directory
+        seen = set()
+        if parent.is_dir():
+            for entry in parent.iterdir():
+                if not entry.name.startswith(partial):
+                    continue
+                paths = entry.rglob("*") if entry.is_dir() else (entry,)
+                for path in paths:
+                    if path.is_file():
+                        key = path.relative_to(self.root_path).as_posix()
+                        seen.add(key)
+                        yield key
+        for key in self.overflow.keys(prefix):
+            if key not in seen:
+                yield key
         # Walk only the prefix's folder, not the whole root: a root such as
         # Downloads can hold far more files than the prefix names.
         folder = prefix.rpartition("/")[0]
@@ -67,7 +87,13 @@ class LocalStorageProvider:
         `Path.is_file` answers for a stored object without reading it, which
         is what the crawl needs on resume: one question per frontier URL.
         """
-        return (self.root_path / key).is_file()
+        try:
+            if (self.root_path / key).is_file():
+                return True
+        except OSError as exc:
+            if not is_path_length_error(exc):
+                raise
+        return self.overflow.exists(key)
 
     def load_batch(
         self,
@@ -78,12 +104,13 @@ class LocalStorageProvider:
         resources: list[DownloadedResource] = []
         for key in keys:
             try:
-                resources.append(
-                    DownloadedResource(
-                        key=key,
-                        content=(self.root_path / key).read_bytes(),
-                    )
-                )
+                try:
+                    content = (self.root_path / key).read_bytes()
+                except OSError:
+                    content = self.overflow.get(key)
+                    if content is None:
+                        raise
+                resources.append(DownloadedResource(key=key, content=content))
             except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
                 errors.append(f"{key}: {exc}")
         return resources
@@ -105,7 +132,12 @@ class LocalStorageProvider:
         deleted_keys: list[str] = []
         for key in keys:
             try:
-                (self.root_path / key).unlink(missing_ok=True)
+                try:
+                    (self.root_path / key).unlink(missing_ok=True)
+                except OSError as exc:
+                    if not is_path_length_error(exc):
+                        raise
+                self.overflow.delete(key)
                 deleted_keys.append(key)
             except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
                 errors.append(f"{key}: {exc}")

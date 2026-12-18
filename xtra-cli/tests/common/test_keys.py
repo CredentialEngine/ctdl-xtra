@@ -27,6 +27,7 @@ from common.keys import (
     record_key,
     run_prefix,
     skipped_meta_key,
+    stage_run_ref,
     transform_class_prefix,
     transform_csv_name,
     transform_run_prefix,
@@ -161,7 +162,7 @@ def test_the_old_run_records_are_gone() -> None:
         ("ceterms:codedNotation", "ceterms_codedNotation"),
         ("ceasn:name", "ceasn_name"),
         (
-            "ceterms:creditValue > schema:value",
+            "ceterms:creditValue.schema:value",
             "ceterms_creditValue__schema_value",
         ),
     ],
@@ -226,16 +227,52 @@ def test_a_score_is_in_the_scoring_run_under_its_property(
 ) -> None:
     run = extraction_run_prefix(CATALOG, RUN, EXTRACTION_RUN)
     assert extraction_score_key(
-        CATALOG, RUN, EXTRACTION_RUN, SCORING_RUN, "ceterms:name", tier
-    ) == (f"{run}/scoring/{SCORING_RUN_PATH}/ceterms/ceterms_name/{name}")
+        CATALOG,
+        RUN,
+        EXTRACTION_RUN,
+        SCORING_RUN,
+        "ceterms:Course",
+        "ceterms:name",
+        tier,
+    ) == (
+        f"{run}/scoring/{SCORING_RUN_PATH}/ceterms_Course/ceterms_name/{name}"
+    )
 
 
 @pytest.mark.parametrize(
     "prop",
-    ["ceterms:name", "ceterms:creditValue > schema:value"],
+    ["ceterms:name", "ceterms:creditValue.schema:value"],
 )
 def test_a_property_key_reads_back_as_its_property(prop: str) -> None:
     assert property_from_key(property_key(prop)) == prop
+
+
+def test_preprocessing_run_paths_are_under_the_original_crawl():
+    assert (
+        run_prefix(CATALOG, RUN + "__chrome")
+        == f"{CATALOG}/{RUN_PATH}/cleaned/chrome"
+    )
+    assert (
+        run_prefix(CATALOG, RUN + "__chrome__md")
+        == f"{CATALOG}/{RUN_PATH}/cleaned/chrome__md"
+    )
+    assert page_html_key(CATALOG, RUN + "__chrome", "page") == (
+        f"{CATALOG}/{RUN_PATH}/cleaned/chrome/pages/page.html"
+    )
+    with pytest.raises(ValueError, match="Invalid preprocessing run ID"):
+        run_prefix(CATALOG, RUN + "__../outside")
+
+
+def test_discovery_and_extraction_references_share_original_crawl():
+    stamp = "2026-12-17T03-33-02Z"
+    discovery = stage_run_ref(RUN, "discover", stamp)
+    extraction = stage_run_ref(RUN, "extract", stamp)
+    root = f"{CATALOG}/{RUN_PATH}"
+    assert run_prefix(CATALOG, discovery) == f"{root}/discovery/{stamp}"
+    expected = f"{root}/extractions/{stamp}"
+    assert run_prefix(CATALOG, extraction) == expected
+    assert extraction_run_prefix(CATALOG, RUN, stamp) == expected
+    assert extraction_run_prefix(CATALOG, extraction, stamp) == expected
 
 
 def test_an_extraction_class_is_a_folder_of_its_extraction_run() -> None:

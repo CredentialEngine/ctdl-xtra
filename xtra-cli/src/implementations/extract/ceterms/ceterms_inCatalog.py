@@ -18,17 +18,16 @@ year's catalog).
 
 from __future__ import annotations
 
+from implementations.extract_openai import openai_reader
 from implementations.extract_run import (
     REASON_NO_CANDIDATE,
     Occurrence,
     Page,
     Reading,
+    naive_reader,
 )
 
 PROPERTY = "ceterms:inCatalog"
-# The classes it is read from, each a CTDL class the command knows.
-CLASS = ("ceterms:Course",)
-
 STRATEGY_PAGE_URL = "page_url"
 
 
@@ -49,3 +48,56 @@ def read(occurrence: Occurrence, page: Page) -> Reading:
         strategy=STRATEGY_PAGE_URL,
         css_path=occurrence.css_path,
     )
+
+
+# Supported classes and extraction strategies.
+READERS = {
+    "ceterms:Course": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            "Copy the exact string from the top-level url field of the input "
+            "JSON into both value and evidence. Preserve the complete URL, "
+            "including its query parameters and their order. Do not return a "
+            "catalog name, title, year, domain, base URL or any other value. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+            url_only=True,
+        ),
+    },
+    "ceterms:LearningProgram": {
+        "openai": openai_reader(
+            "Copy the exact string from the top-level url field of the input "
+            "JSON into both value and evidence. Preserve the complete URL, "
+            "including its query parameters and their order. Do not return a "
+            "catalog name, title, year, domain, base URL or any other value. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+            url_only=True,
+        ),
+    },
+    "ceterms:Credential": {
+        "openai": openai_reader(
+            "Copy the exact string from the top-level url field of the input "
+            "JSON into both value and evidence. Preserve the complete URL, "
+            "including its query parameters and their order. Do not return a "
+            "catalog name, title, year, domain, base URL or any other value. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+    },
+}

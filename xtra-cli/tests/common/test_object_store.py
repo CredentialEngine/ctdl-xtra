@@ -300,3 +300,11 @@ def test_put_new_refuses_a_key_written_by_the_overwriting_put(
     with pytest.raises(FileExistsError):
         store.put_new_text(f"{RUN}/pages/a.html", "<html>other</html>")
     assert store.get_text(f"{RUN}/pages/a.html") == "<html/>"
+
+
+def test_get_bytes_does_not_retry_the_same_missing_key() -> None:
+    provider = _Batches({})
+    store = store_with(provider=provider)
+    with pytest.raises(FileNotFoundError):
+        store.get_bytes("missing")
+    assert provider.batches == [["missing"]]

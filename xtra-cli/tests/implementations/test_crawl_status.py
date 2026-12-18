@@ -93,7 +93,7 @@ def test_a_run_that_copied_says_from_where_and_how_many(
     line = line_of(store, LATER)
     assert "saved=2" in line
     assert "copied=2 fetched=0" in line
-    assert f"from_run={RUN}" in line
+    assert f"from_run={RUN.replace(':', '-')}" in line
 
 
 def test_every_url_asked_for_has_one_row(tmp_path: Path) -> None:
@@ -126,7 +126,7 @@ def test_a_copied_page_says_which_run_it_came_from(tmp_path: Path) -> None:
     crawled(tmp_path)
     store = crawled(tmp_path, run_id=LATER, from_run_id=RUN)
     rows = {row.url: row for row in rows_of(store, LATER)}
-    assert rows[ENGL].detail == f"copied from {RUN}"
+    assert rows[ENGL].detail == f"copied from {RUN.replace(':', '-')}"
     assert rows[GONE].result == "failed"
 
 

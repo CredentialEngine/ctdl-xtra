@@ -3,13 +3,12 @@
 Precedence for every run, highest first:
 
 1. an explicit `--target-uri` / `--source-uri` on the command
-2. `--env <name>` (or `XTRA_ENV`)
+2. `--env <name>`
 3. the active environment saved by `xtra environment set`
 """
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
 from common.storage_uri import normalize_storage_uri
@@ -29,17 +28,10 @@ class EnvironmentConfig:
     data_uri: str = ""
     baseline_uri: str = ""
     connection_string_env: str = DEFAULT_CONNECTION_STRING_ENV
-    fallback_connection_string: str = ""
 
     @property
     def is_azure(self) -> bool:
         return self.data_uri.lower().startswith("azure://")
-
-    def connection_string(self) -> str:
-        """Secret for this environment, read from its variable at call time."""
-        return (
-            os.getenv(self.connection_string_env) or ""
-        ).strip() or self.fallback_connection_string
 
 
 def build_environment(
@@ -68,7 +60,6 @@ def build_environment(
         connection_string_env=(
             connection_string_env or values["connection_string_env"]
         ),
-        fallback_connection_string=values["fallback_connection_string"],
     )
 
 
@@ -142,20 +133,3 @@ def resolve_baseline_uri(
         )
 
     return environment.baseline_uri
-
-
-def resolve_connection_string(
-    explicit: str | None,
-    *,
-    env_name: str | None = None,
-) -> str | None:
-    """Azure secret for this run. None when the target needs no credential."""
-    if explicit:
-        return explicit
-
-    try:
-        environment = environment_for(env_name)
-    except ConfigNotFoundError:
-        return None
-
-    return environment.connection_string() or None

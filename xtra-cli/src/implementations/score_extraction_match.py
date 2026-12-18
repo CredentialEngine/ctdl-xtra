@@ -46,9 +46,11 @@ from typing import Any
 
 from rapidfuzz import fuzz
 
+from common.clock import run_id_for_path
 from common.keys import (
     baseline_run_prefix,
     extract_report_key,
+    normalize_property_path,
     records_prefix,
 )
 from implementations.extract_credit import credit_number
@@ -92,8 +94,6 @@ CREDIT_PROFILE_KEYS = {
     "ceterms:unitText": (CREDIT_UNIT,),
 }
 
-OUTLIERS_SHOWN = 20
-VALUE_WIDTH = 32
 
 _NUMBER_RE = re.compile(r"^[+-]?\d+(\.\d+)?$")
 _SPACE_RE = re.compile(r"\s+")
@@ -115,7 +115,7 @@ def extracted_values(record: dict) -> dict[str, list[Any]]:
     pool: dict[str, list[Any]] = {}
 
     def add(prop: str, value: Any) -> None:
-        pool.setdefault(prop, []).append(value)
+        pool.setdefault(normalize_property_path(prop), []).append(value)
 
     for prop, value in (record.get("expected") or {}).items():
         if value is None:
@@ -186,9 +186,9 @@ def is_absent(field: dict) -> bool:
 # printed, the extractors write 3.
 CREDIT_NUMBER_PROPERTIES = frozenset(
     {
-        "ceterms:creditValue>schema:value",
-        "ceterms:creditValue>schema:minValue",
-        "ceterms:creditValue>schema:maxValue",
+        "ceterms:creditValue.schema:value",
+        "ceterms:creditValue.schema:minValue",
+        "ceterms:creditValue.schema:maxValue",
     }
 )
 
@@ -245,6 +245,10 @@ def match_entity(
     partial mode the exact pairs are counted but left out of `fields`.
     Implied baseline fields are scored, and counted.
     """
+    baseline_fields = [
+        dict(f, ctdl_property=normalize_property_path(f["ctdl_property"]))
+        for f in baseline_fields
+    ]
     implied = sum(1 for f in baseline_fields if is_implied(f))
     pool = extracted_values(record) if record else {}
 
@@ -371,8 +375,34 @@ def baseline_entities(payload: object) -> list[list[dict]]:
                 raise ValueError(
                     "every baseline field needs ctdl_property and value"
                 )
-        out.append(fields)
+        out.append(
+            [
+                dict(
+                    f, ctdl_property=normalize_property_path(f["ctdl_property"])
+                )
+                for f in fields
+            ]
+        )
     return out
+
+
+def baseline_entity_classes(payload: object) -> list[str]:
+    """Class per baseline entity, aligned with fields and golden IDs.
+
+    Older golden/silver course files have no class metadata. They belong
+    to Course, never to another class merely because properties overlap.
+    New baselines should declare ctdl_class explicitly.
+    """
+    entities = [payload] if isinstance(payload, dict) else payload
+    if not isinstance(entities, list):
+        raise ValueError("a baseline file is a list of entities")
+    classes = []
+    for entity in entities:
+        term = entity.get("ctdl_class", entity.get("type", "ceterms:Course"))
+        if not isinstance(term, str) or not term.strip():
+            raise ValueError("baseline entity class must be a CTDL class")
+        classes.append(term.strip())
+    return classes
 
 
 def baseline_ids(payload: object) -> list[str | None]:
@@ -564,7 +594,7 @@ def summarize(
         "schema": REPORT_SCHEMA,
         "mode": mode,
         "catalog_folder": catalog_folder,
-        "run_id": run_id,
+        "run_id": run_id_for_path(run_id),
         "ctdl_properties": list(ctdl_properties),
         "pages_scored": sum(1 for p in pages if p["status"] == STATUS_SCORED),
         "pages_skipped": sum(1 for p in pages if p["status"] == STATUS_SKIPPED),
@@ -610,6 +640,8 @@ def match_extraction_run(
     *,
     whole_catalog: bool = False,
     ctdl_properties: Sequence[str] = (),
+    baseline_run_id: str | None = None,
+    ctdl_class: str | None = None,
 ) -> dict:
     """Match every baseline page of one run against the records it wrote.
 
@@ -624,11 +656,15 @@ def match_extraction_run(
     matched, however a nested property spaces its steps (`property_path`).
     Entities keep their places, so pairing with records is unchanged.
     """
+    ctdl_properties = tuple(normalize_property_path(p) for p in ctdl_properties)
+    baseline_run_id = baseline_run_id or run_id
+    baseline_stems = _baseline_stems(
+        baseline_store, catalog_folder, baseline_run_id
+    )
     wanted = {property_path(p) for p in ctdl_properties}
-    baseline_stems = _baseline_stems(baseline_store, catalog_folder, run_id)
     if not baseline_stems:
         raise ExtractionMatchError(
-            f"no baseline files for {catalog_folder} {run_id} in "
+            f"no baseline files for {catalog_folder} {baseline_run_id} in "
             f"{baseline_store.describe_location()}"
         )
 
@@ -642,6 +678,24 @@ def match_extraction_run(
         try:
             payload = baseline_store.get_json(baseline_key)
             entities = baseline_entities(payload)
+            entity_ids = baseline_ids(payload)
+            if ctdl_class is not None:
+                selected = [
+                    (fields, entity_id)
+                    for fields, entity_id, term in zip(
+                        entities,
+                        entity_ids,
+                        baseline_entity_classes(payload),
+                        strict=True,
+                    )
+                    if term == ctdl_class
+                ]
+                if not selected:
+                    # Other classes do not contribute to this class's
+                    # fields, missing pages, or out-of-scope denominator.
+                    continue
+                entities = [fields for fields, _ in selected]
+                entity_ids = [entity_id for _, entity_id in selected]
         except (FileNotFoundError, ValueError) as exc:
             malformed.append({"stem": stem, "detail": str(exc)})
             continue
@@ -676,13 +730,13 @@ def match_extraction_run(
                     entities,
                     records,
                     mode,
-                    entity_ids=baseline_ids(payload),
+                    entity_ids=entity_ids,
                     catalog_id=catalog_folder,
                 ),
             }
         )
 
-    return summarize(
+    report = summarize(
         mode=mode,
         catalog_folder=catalog_folder,
         run_id=run_id,
@@ -691,6 +745,9 @@ def match_extraction_run(
         malformed=malformed,
         ctdl_properties=ctdl_properties,
     )
+    if ctdl_class is not None:
+        report["ctdl_class"] = ctdl_class
+    return report
 
 
 def _baseline_stems(
@@ -749,64 +806,3 @@ def _skipped_stems(
     except (FileNotFoundError, json.JSONDecodeError):
         return set()
     return {item["stem"] for item in report.get("skipped") or []}
-
-
-def _clip(value: Any) -> str:
-    text = " ".join(str(value).split())
-    if len(text) > VALUE_WIDTH:
-        text = text[: VALUE_WIDTH - 1] + "…"
-    return text
-
-
-def format_table(report: dict) -> str:
-    """The report as compact counts and the worst outliers, for a terminal."""
-    mode = report["mode"]
-    outcomes = MODE_OUTCOMES[mode]
-    scope = ", ".join(report.get("ctdl_properties", []))
-    head = (
-        f"Extraction match ({mode}{f', {scope}' if scope else ''}): "
-        f"{report['fields_total']} fields, "
-        + ", ".join(f"{report['outcomes'][o]} {o}" for o in outcomes)
-    )
-    if mode == MODE_EXACT:
-        rate = report["exact_match_rate"]
-        head += f"; exact match rate {'n/a' if rate is None else f'{rate:.4f}'}"
-    else:
-        head += (
-            f"; {report['excluded_exact']} exact set aside, "
-            f"partial at {report['partial_threshold']} similarity"
-        )
-    lines = [
-        head,
-        f"  {report['pages_scored']} scored, "
-        f"{report['pages_skipped']} skipped, "
-        f"{report['pages_not_extracted']} not extracted, "
-        f"{report['pages_out_of_scope']} out of scope, "
-        f"{len(report['malformed'])} malformed, "
-        f"{report['implied']} implied (scored)",
-        "",
-        f"{'property':<36}{'fields':>7}"
-        + "".join(f"{o:>10}" for o in outcomes),
-    ]
-    for prop, stats in report["by_property"].items():
-        lines.append(
-            f"{prop:<36}{stats['fields']:>7}"
-            + "".join(f"{stats[o]:>10}" for o in outcomes)
-        )
-    outliers = report["outliers"]
-    if outliers:
-        lines += [
-            "",
-            f"Outliers, worst first ({min(len(outliers), OUTLIERS_SHOWN)} "
-            f"of {len(outliers)}):",
-        ]
-        for item in outliers[:OUTLIERS_SHOWN]:
-            sim = item["similarity"]
-            lines.append(
-                f"  {item['outcome']:<9}"
-                f"{'-' if sim is None else f'{sim:.2f}':>5}  "
-                f"{item['stem']}  {item['ctdl_property']}  "
-                f"baseline={_clip(item['baseline_value'])}  "
-                f"extracted={_clip(item['extracted_value'])}"
-            )
-    return "\n".join(lines)
