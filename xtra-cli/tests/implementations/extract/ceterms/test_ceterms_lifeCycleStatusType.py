@@ -4,8 +4,8 @@ Every course the Golden Dataset Studio's reviewers looked at is Active: a
 catalog lists the courses it offers. The other statuses are read only where
 the course itself prints one.
 
-A learning program has no default: it has a status only where the page
-says one of the program.
+A learning program is Active the same way, unless the page says otherwise
+of the program.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from implementations.extract.ceterms.ceterms_lifeCycleStatusType import (
 )
 from implementations.extract_course import course_occurrences
 from implementations.extract_learning_program import program_occurrences
-from implementations.extract_run import REASON_NO_CANDIDATE, Page, Reading
+from implementations.extract_run import Page, Reading
 
 
 def test_the_module_declares_its_ctdl_property() -> None:
@@ -233,9 +233,9 @@ def _program_page(heading: str, body: str) -> Page:
         "elumen-program-introtext",
     ],
 )
-def test_a_learning_program_that_says_nothing_has_no_status(name: str) -> None:
+def test_a_learning_program_a_catalog_lists_is_active(name: str) -> None:
     reading = _learning_program(program_page(name))
-    assert (reading.value, reading.reason) == (None, REASON_NO_CANDIDATE)
+    assert (reading.value, reading.strategy) == ("Active", "listed_in_catalog")
 
 
 @pytest.mark.parametrize(
@@ -293,7 +293,7 @@ def test_the_status_of_a_course_the_learning_program_lists_is_not_its_own() -> (
             "<p>This course is no longer offered.</p>",
         )
     )
-    assert (reading.value, reading.reason) == (None, REASON_NO_CANDIDATE)
+    assert (reading.value, reading.strategy) == ("Active", "listed_in_catalog")
 
 
 def test_a_statement_starts_at_the_words_that_name_the_learning_program() -> (

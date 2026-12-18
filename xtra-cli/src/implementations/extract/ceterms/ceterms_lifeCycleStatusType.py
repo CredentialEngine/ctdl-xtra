@@ -28,9 +28,9 @@ found wins:
    longer offered", "This course will be discontinued after Spring 2027".
 4. `listed_in_catalog`: none of these, so Active.
 
-A learning program has no default: the Studio's learning program rules
-give a status only where the page states one, and none gives Active. A
-program page lists its courses, and many print each course's status
+A learning program is Active the same way, unless the page says
+otherwise of the program; every golden learning program value is Active.
+A program page lists its courses, and many print each course's status
 ("ENGL 61 Literature and Film (Historical)"), so what is read is only
 what is said of the program:
 
@@ -41,6 +41,7 @@ what is said of the program:
 3. `program_statement`: a sentence about the program, "The Reading Ph.D.
    program is not currently accepting new applicants", "This program has
    been discontinued".
+4. `listed_in_catalog`: none of these, so Active.
 """
 
 from __future__ import annotations
@@ -54,12 +55,7 @@ from implementations.extract_learning_program import (
     LEARNING_PROGRAM_TERM,
     program_name,
 )
-from implementations.extract_run import (
-    REASON_NO_CANDIDATE,
-    Occurrence,
-    Page,
-    Reading,
-)
+from implementations.extract_run import Occurrence, Page, Reading
 
 PROPERTY = "ceterms:lifeCycleStatusType"
 # The classes it is read from, each a CTDL class the command knows.
@@ -195,7 +191,7 @@ def read(occurrence: Occurrence, page: Page) -> Reading:
 
 def read_learning_program(occurrence: Occurrence, page: Page) -> Reading:
     """The learning program's status: what is said of the program, else
-    none."""
+    Active."""
     text = shown_text(occurrence.element)
     for found in (
         _status_label(text, program=True),
@@ -211,11 +207,10 @@ def read_learning_program(occurrence: Occurrence, page: Page) -> Reading:
                 css_path=occurrence.css_path,
             )
     return Reading(
-        value=None,
+        value=ACTIVE,
         raw_text=None,
-        strategy="",
+        strategy=STRATEGY_LISTED_IN_CATALOG,
         css_path=occurrence.css_path,
-        reason=REASON_NO_CANDIDATE,
     )
 
 
