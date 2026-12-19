@@ -337,3 +337,29 @@ def test_one_record_builds_its_rules_rows_on_its_own_pages_only(studio, monkeypa
     assert after == before
     name = next(p for o in after["occurrences"] for p in o["properties"] if p["rule_id"] == "course-name")
     assert name["state"] == "correct" and JARED in name["annotators"]
+
+
+def test_the_home_table_makes_few_storage_reads_per_catalog(studio, monkeypatch):  # noqa: F811
+    """A warm home table asks storage a handful of times per catalog (its log, its publication) plus once for the
+    shared manifest: no `exists`, no second read of the same log, and Course and LearningProgram don't evict each other."""
+    from golden_datasets.storage import LocalRoot
+
+    c, _, _ = studio
+    counts: dict[str, int] = {}
+    lock = threading.Lock()
+    for name in ("exists", "stat", "read_from", "read_bytes"):
+        real = getattr(LocalRoot, name)
+
+        def counting(self, *a, _real=real, _name=name, **k):
+            with lock:
+                counts[_name] = counts.get(_name, 0) + 1
+            return _real(self, *a, **k)
+        monkeypatch.setattr(LocalRoot, name, counting)
+    catalogs = len(c.get("/api/catalogs-summary").json()["catalogs"])
+    assert catalogs >= 1
+    for cls in ("course", "learningprogram", "course"):
+        counts.clear()
+        c.get("/api/catalogs-summary", params={"class": cls})
+        assert counts.get("exists", 0) == 0, counts
+        assert counts.get("stat", 0) <= 1, counts  # the manifest, once for every catalog
+        assert sum(counts.values()) <= 3 * catalogs + 1, counts

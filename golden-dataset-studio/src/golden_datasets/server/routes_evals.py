@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import threading
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -24,7 +25,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from .. import manifest, model, scores, telemetry
 from ..catalogs import CATALOGS
 from ..errors import UserError
-from ..review import human_reviewed_counts
+from ..review import HOME_WORKERS, human_reviewed_counts
 from .jobs import ScoreJobs
 from .state import REQUEST_CLASS, not_found, studio
 
@@ -222,7 +223,9 @@ _HOME_LOCKS: dict[str, threading.Lock] = {}
 
 
 def _home_summary(st, cls: str, basis: str, entries: list[dict]) -> dict:
-    out = {e["catalog"]: _catalog_summary(st, e["catalog"], cls, basis) for e in entries if _has_extraction(e, cls)}
+    names = [e["catalog"] for e in entries if _has_extraction(e, cls)]
+    with ThreadPoolExecutor(HOME_WORKERS) as pool:  # each catalog's reads wait on storage, so they overlap
+        out = dict(zip(names, pool.map(lambda c: _catalog_summary(st, c, cls, basis), names), strict=True))
     root = st.ctx(next(iter(CATALOGS))).root
     counts = human_reviewed_counts(root, [e["catalog"] for e in entries if manifest.has_rules(e, cls)],
                                    lambda c: st.ctx(c, cls))
