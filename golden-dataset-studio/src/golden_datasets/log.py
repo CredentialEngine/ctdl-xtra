@@ -12,9 +12,13 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import uuid
 
 from .storage import Root
+
+#: How long the home page trusts a log it just read (seconds); a verdict from another process shows up this much later.
+FRESH = 2.0
 
 #: `reset` (phase1-followups spec §4): a rule's reviews in this catalog go back to "not reviewed" and its approval ends.
 EVENT_TYPES = {"verdict", "comment", "approve", "reopen", "reset"}
@@ -42,15 +46,21 @@ class AnnotationLog:
         self._offset = 0
         self._partial = b""
         self._events: list[dict] = []
+        self._read_at = float("-inf")  # when storage was last read (time.monotonic)
         self._lock = threading.Lock()
 
-    def events(self) -> list[dict]:
-        self.refresh()
+    def events(self, max_age: float = 0.0) -> list[dict]:
+        self.refresh(max_age)
         return list(self._events)
 
-    def refresh(self) -> int:
-        """Read what was appended since the last read. Returns how many new events arrived."""
+    def refresh(self, max_age: float = 0.0) -> int:
+        """Read what was appended since the last read. Returns how many new events arrived. Within `max_age` seconds
+        of the last read (and with nothing appended here since) storage is not asked again: the home page reads one
+        log twice in one request, and a verdict from another process shows up that much later."""
         with self._lock:
+            if time.monotonic() - self._read_at < max_age:
+                return 0
+            self._read_at = time.monotonic()
             data = self.root.read_from(self.path, self._offset)
             if not data:
                 return 0
@@ -69,6 +79,7 @@ class AnnotationLog:
     def append(self, event: dict) -> dict:
         validate(event)
         self.root.append(self.path, (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+        self._read_at = float("-inf")
         return event
 
     def append_many(self, events: list[dict]) -> None:
@@ -77,6 +88,7 @@ class AnnotationLog:
         if events:
             data = "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events).encode("utf-8")
             self.root.append(self.path, data)
+            self._read_at = float("-inf")
 
 
 def validate(event: dict) -> None:

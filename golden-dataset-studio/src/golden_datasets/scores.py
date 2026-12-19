@@ -58,6 +58,7 @@ from . import classes, layout, manifest, model, telemetry, xtra_paths
 from . import golden as golden_mod
 from .context import Ctx
 from .errors import UserError
+from .log import FRESH
 from .storage import Root, open_root
 
 HUMAN_REVIEWED = golden_mod.HUMAN_REVIEWED
@@ -1464,7 +1465,7 @@ def column_statuses(ctx: Ctx, cache: dict | None = None) -> dict[str, dict]:
 
     vs, doc = _latest_publication(ctx)
     log = LOADER.log(ctx)
-    log.events()  # reads what was appended since, so the offset is current
+    log.events(FRESH)  # reads what was appended since (unless just read), so the offset is current
     key = ("column-statuses", ctx.catalog, ctx.cls, ctx.crawl, ctx.latest_extraction(), doc.get("publication"),
            doc.get("published_at"), log.offset, LOADER.generation)  # by class: each class's counts are kept apart
     if cache is not None and key in cache:

@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 
 from . import facets, layout, model, profiles_rule, strata, telemetry
 from .context import Ctx
-from .log import FULL_NAMES, AnnotationLog
+from .log import FRESH, FULL_NAMES, AnnotationLog
 from .profiles import role_of, roles
 from .signals import SEVERITY_RANK
 
@@ -302,21 +302,23 @@ def human_reviewed_counts(root, catalogs: list[str], ctx_of=None) -> Counter:
     return _HUMAN_COUNTS[key]
 
 
+HOME_WORKERS = 8  # catalogs worked on at once for the home page (as the queue does, agent_runs)
+
+
 def _annotation_logs(root, catalogs: list[str], ctx_of) -> list[tuple[str, AnnotationLog]]:
-    logs = []
-    for catalog in catalogs:
+    def read(catalog: str) -> tuple[str, AnnotationLog]:
         ctx = ctx_of(catalog) if ctx_of else Ctx(root, catalog)  # the server's contexts keep the manifest a while
-        if root.exists(layout.annotations(catalog, ctx.cls)):  # the manifest names a log only from the next publish on
-            log = LOADER.log(ctx)
-            log.events()
-            logs.append((catalog, log))
-    return logs
+        log = LOADER.log(ctx)  # a catalog without a log reads as no events: no `exists` first
+        log.events(FRESH)
+        return catalog, log
+    with ThreadPoolExecutor(HOME_WORKERS) as pool:
+        return list(pool.map(read, catalogs))
 
 
 def _latest_expert_verdicts(logs: list[tuple[str, AnnotationLog]], who: dict[str, str]) -> dict[tuple, dict]:
     latest: dict[tuple, dict] = {}
     for catalog, log in logs:
-        events = log.events()
+        events = log.events(FRESH)
         gone = {e["supersedes"] for e in events if e.get("supersedes")} | cleared_by_resets(events)
         for e in sorted(events, key=lambda x: x["at"]):
             if _is_live_expert_verdict(e, gone, who):
