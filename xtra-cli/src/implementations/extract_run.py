@@ -484,11 +484,13 @@ def run_extraction(
     page_run_id: str | None = None,
     html_run_id: str | None = None,
     restrict_to_saved_pages: bool = True,
+    page_source: Any = None,
 ) -> dict[str, Any]:
     """Read one property from every page discovery gave one of its classes
     to.
 
-    Discovery and pages are read from `source`. The values are written to
+    Discovery is read from `source`; pages from `page_source` (or `source`).
+    The values are written to
     `target`, one file per resource, under the extraction run's id:
     extractions/<extraction run id>/<class key>/<property key>/. Other
     properties of the run are left as they are; a file of this property
@@ -502,6 +504,7 @@ def run_extraction(
     extraction_run_id = run_id_for_path(extraction_run_id)
     output_run_id = run_id_for_path(output_run_id or run_id)
     page_run_id = run_id_for_path(page_run_id or run_id)
+    page_source = source if page_source is None else page_source
     if discovery_source_run_id is not None:
         discovery_source_run_id = run_id_for_path(discovery_source_run_id)
     discovery_source = discovery_source_run_id or run_id
@@ -514,7 +517,11 @@ def run_extraction(
 
         saved_stems = {
             key.rsplit("/", 1)[-1][: -len(".meta.json")]
-            for key in page_keys(source, catalog_id, run_id)
+            for key in page_keys(
+                page_source,
+                catalog_id,
+                run_id if page_source is source else page_run_id,
+            )
         }
         all_profiles = [
             profile
@@ -570,7 +577,7 @@ def run_extraction(
         tally.pages_considered += len(profiles)
         started = time.monotonic()
         for number, (profile, html, meta) in enumerate(
-            _pages(source, catalog_id, page_run_id, profiles, html_run_id),
+            _pages(page_source, catalog_id, page_run_id, profiles, html_run_id),
             start=1,
         ):
             if meta.get("stage_html_sha256"):
@@ -592,7 +599,11 @@ def run_extraction(
                 from implementations.page_stage import representation_context
 
                 representation = representation_context(
-                    source, catalog_id, page_run_id, meta, representation_kind
+                    page_source,
+                    catalog_id,
+                    page_run_id,
+                    meta,
+                    representation_kind,
                 )
             _extract_page(
                 target,

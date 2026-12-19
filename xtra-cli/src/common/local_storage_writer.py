@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
 
-from common.storage_cache import LocalCacheOverflow, is_path_length_error
+from common.storage_cache import LocalCacheOverflow
 
 
 class LocalStorageWriter:
@@ -90,12 +90,7 @@ class LocalStorageWriter:
         deleted_keys: list[str] = []
 
         def delete_one(key: str) -> str:
-            try:
-                (self.root_path / key).unlink(missing_ok=True)
-            except OSError as exc:
-                if not is_path_length_error(exc):
-                    raise
-            self.overflow.delete(key)
+            self.overflow.delete_local(self.root_path / key, key)
             return key
 
         with ThreadPoolExecutor(max_workers=self.write_concurrency) as executor:
@@ -104,7 +99,7 @@ class LocalStorageWriter:
                 key = futures[future]
                 try:
                     deleted_keys.append(future.result())
-                except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+                except Exception as exc:
                     errors.append(f"{key}: {exc}")
         return deleted_keys
 

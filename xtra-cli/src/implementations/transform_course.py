@@ -38,10 +38,10 @@ COLUMNS: dict[str, str | None] = {
     "Language": "ceterms:inLanguage",
     "Coded Notation": "ceterms:codedNotation",
     "In Catalog": "ceterms:inCatalog",
-    "Credit Unit Type": "ceterms:creditValue > ceterms:creditUnitType",
-    "Credit Value": "ceterms:creditValue > schema:value",
-    "Credit Unit Min Value": "ceterms:creditValue > schema:minValue",
-    "Credit Unit Max Value": "ceterms:creditValue > schema:maxValue",
+    "Credit Unit Type": "ceterms:creditValue.ceterms:creditUnitType",
+    "Credit Value": "ceterms:creditValue.schema:value",
+    "Credit Unit Min Value": "ceterms:creditValue.schema:minValue",
+    "Credit Unit Max Value": "ceterms:creditValue.schema:maxValue",
     "Is Non-Credit": "ceterms:isNonCredit",
 }
 PROPERTIES = frozenset(p for p in COLUMNS.values() if p)

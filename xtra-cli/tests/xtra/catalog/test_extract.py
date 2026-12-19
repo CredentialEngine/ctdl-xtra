@@ -695,6 +695,8 @@ def test_scoring_reads_the_extraction_report(
             "s1",
             "--source-uri",
             str(discovered),
+            "--target-uri",
+            str(discovered),
             "--baseline-uri",
             str(baseline),
             "--catalog-id",

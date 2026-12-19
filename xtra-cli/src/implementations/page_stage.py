@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -116,16 +116,63 @@ def select_cleaning(store, catalog, crawl_id, cleaning_id=None):
         )
     if cleaning_id == "raw":
         return crawl_id
-    if cleaning_id is None:
-        names = ordered_cleanings(store, catalog, crawl_id)
-        if not names:
-            return crawl_id
-        cleaning_id = names[-1]
+    if cleaning_id in (None, "latest"):
+        for name in reversed(ordered_cleanings(store, catalog, crawl_id)):
+            ref = f"{crawl_id}__{name}"
+            doc = store.get_json(stage_key(catalog, ref))
+            if isinstance(doc, dict) and doc.get("status") == "complete":
+                stage_document(store, catalog, ref)
+                return ref
+        return crawl_id
     ref = f"{crawl_id}__{cleaning_id}"
     if not is_page_run_id(ref) or split_stage_run_ref(ref):
-        raise StageError("Invalid --cleaning-run-id")
+        raise StageError("Invalid --cleaned-run-id")
     stage_document(store, catalog, ref)
     return ref
+
+
+def select_extraction_pages(
+    store, catalog, crawl_id, cleaned_id, discovery_run_id
+):
+    """Resolve page selection separately from the discovery report selection.
+
+    Reuse the discovery's page reference only when it matches the selection,
+    or when the discovery contains a snapshot and its source is elsewhere.
+    """
+    crawl_id = run_id_for_path(crawl_id)
+    if not is_iso8601_utc(crawl_id):
+        return select_cleaning(store, catalog, crawl_id, cleaned_id)
+    discovery_ref = None
+    doc = None
+    if discovery_run_id and is_iso8601_utc(discovery_run_id):
+        discovery_ref = stage_run_ref(crawl_id, "discover", discovery_run_id)
+        if store.exists(stage_key(catalog, discovery_ref)):
+            doc = stage_document(store, catalog, discovery_ref)
+    recorded = doc.get("input_run_id") if doc else None
+    snapshot = bool(doc and not doc.get("page_source_run_id"))
+    try:
+        selected = select_cleaning(store, catalog, crawl_id, cleaned_id)
+    except StageError:
+        # A separately stored discovery may own a copy of the requested
+        # representation rather than its original preprocessing manifest.
+        if (
+            snapshot
+            and cleaned_id not in (None, "raw", "latest")
+            and recorded == f"{crawl_id}__{cleaned_id}"
+            and not store.exists(stage_key(catalog, recorded))
+        ):
+            return discovery_ref
+        raise
+    if recorded == selected:
+        return discovery_ref
+    if (
+        snapshot
+        and cleaned_id in (None, "latest")
+        and selected == crawl_id
+        and not store.list_keys(pages_prefix(catalog, crawl_id))
+    ):
+        return discovery_ref
+    return selected
 
 
 def cleaning_plan(source, catalog, crawl_id, cleaning_id, command, strategy):
@@ -136,7 +183,7 @@ def cleaning_plan(source, catalog, crawl_id, cleaning_id, command, strategy):
             "--crawl-run-id must name the original crawl timestamp, e.g. 2026-09-17T14-20-01Z"
         )
     suffix = filter_run_suffix(command, strategy)
-    if cleaning_id is None:
+    if cleaning_id in (None, "latest"):
         for name in reversed(ordered_cleanings(source, catalog, crawl_id)):
             if name.split("_", 1)[1] == suffix:
                 ref = f"{crawl_id}__{name}"
@@ -572,66 +619,6 @@ def write_snapshot(
     target.put_json(page_meta_key(catalog, output_id, stem), updated)
 
 
-def copy_snapshot(
-    source,
-    target,
-    catalog,
-    input_id,
-    output_id,
-    source_uri,
-    target_uri,
-    *,
-    stems=(),
-    html_only=False,
-):
-    kind = "html" if html_only else input_kind(source, catalog, input_id)
-    page_id, selected = page_selection(source, catalog, input_id, stems)
-    keys = page_keys(source, catalog, page_id, selected)
-    audits = {}
-    logger.info("COPY %s pages into a separate store", len(keys))
-    for count, key in enumerate(keys, 1):
-        meta = source.get_json(key)
-        stem = meta["stem"]
-        html = read_representation(source, catalog, page_id, stem, meta, "html")
-        data = (
-            html
-            if kind == "html"
-            else read_representation(source, catalog, page_id, stem, meta, kind)
-        )
-        meta.setdefault(
-            "original_html_path",
-            meta.get("html_path")
-            or join_storage_uri(
-                source_uri,
-                page_html_key(catalog, html_source_run(meta, page_id), stem),
-            ),
-        )
-        audit_key = f"{pages_prefix(catalog, html_source_run(meta, page_id))}/{stem}.cleaning.json"
-        audit = (
-            source.get_json(audit_key)
-            if audit_key
-            in cleaning_audit_keys(
-                source, catalog, html_source_run(meta, page_id), audits
-            )
-            else None
-        )
-        write_snapshot(
-            target,
-            catalog,
-            output_id,
-            target_uri,
-            meta,
-            html,
-            kind,
-            data,
-            audit=audit,
-        )
-        if count % 100 == 0 or count == len(keys):
-            logger.info("COPY %s/%s pages", count, len(keys))
-    copy_crawl_provenance(source, target, catalog, input_id, output_id)
-    return len(keys)
-
-
 def html_to_markdown(html: str) -> str:
     """Convert markup to a text representation without changing the HTML."""
     from markdownify import markdownify
@@ -729,69 +716,6 @@ def openai_markdown(reader, html: bytes, image: bytes | None = None) -> str:
     if not result["markdown"].strip():
         raise StageError("OpenAI returned empty Markdown")
     return result["markdown"].strip() + "\n"
-
-
-@contextmanager
-def offline_renderer(*, width=1400, height=1800, executable=None):
-    """Render saved HTML in a fresh, offline browser, never navigate the site."""
-    from playwright.sync_api import Error, sync_playwright
-
-    try:
-        with sync_playwright() as playwright:
-            options = {"headless": True}
-            if executable:
-                options["executable_path"] = executable
-            browser = playwright.chromium.launch(**options)
-            try:
-                context = browser.new_context(
-                    viewport={"width": width, "height": height},
-                    device_scale_factor=1,
-                    offline=True,
-                    java_script_enabled=False,
-                    service_workers="block",
-                    accept_downloads=False,
-                )
-                context.route("**/*", lambda route: route.abort())
-
-                def render(html: str) -> bytes:
-                    page = context.new_page()
-                    try:
-                        # Meta refresh may navigate even with scripts disabled.
-                        soup = parse(html)
-                        for tag in soup.select("meta[http-equiv]"):
-                            if (
-                                str(tag.get("http-equiv", "")).lower()
-                                == "refresh"
-                            ):
-                                tag.decompose()
-                        page.set_content(
-                            str(soup), wait_until="load", timeout=30000
-                        )
-                        size = page.evaluate(
-                            """() => [Math.max(document.body.scrollWidth, document.documentElement.scrollWidth), Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)]"""
-                        )
-                        if (
-                            size[0] > 16000
-                            or size[1] > 30000
-                            or size[0] * size[1] > 45_000_000
-                        ):
-                            raise StageError(
-                                "Saved page is too large for a full screenshot; no image was cropped."
-                            )
-                        return page.screenshot(
-                            type="png",
-                            full_page=True,
-                            timeout=30000,
-                            animations="disabled",
-                        )
-                    finally:
-                        page.close()
-
-                yield render
-            finally:
-                browser.close()
-    except Error as exc:
-        raise StageError(f"Offline image rendering failed: {exc}") from exc
 
 
 def run_page_stage(
@@ -956,11 +880,8 @@ def run_page_stage(
         whole_run=doc["whole_run"] and not stems,
         stems_requested=list(stems),
         output_prefix=run_prefix(catalog, output_id),
-        **(
-            {"cleaning_run_id": output_id.split("__", 1)[1]}
-            if replacement_id is not None
-            else {}
-        ),
+        cleaned_run_id=output_id.split("__", 1)[1],
+        input_cleaned_run_id=input_id.partition("__")[2] or "raw",
         **(
             {"html_source_run_id": html_owner} if html_owner is not None else {}
         ),

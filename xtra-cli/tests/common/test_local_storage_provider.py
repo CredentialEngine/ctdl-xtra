@@ -14,7 +14,7 @@ def test_iter_load_and_delete(tmp_path) -> None:
         root_path=str(root), batch_size=10, read_concurrency=1
     )
     keys = list(provider.iter_keys())
-    assert "example/run/slots.json" in keys
+    assert keys == ["example/run/slots.json"]
     errors: list[str] = []
     rows = provider.load_batch(keys=["example/run/slots.json"], errors=errors)
     assert not errors
@@ -68,7 +68,12 @@ def test_iter_keys_can_be_narrowed_to_one_prefix(tmp_path) -> None:
 
 def test_iter_keys_walks_only_the_prefix_folder(tmp_path, monkeypatch) -> None:
     root = tmp_path / "cache"
-    for rel in ("a/run/one.json", "a/runs/two.json", "b/run/three.json"):
+    for rel in (
+        "a/run/one.json",
+        "a/runs/two.json",
+        "a/unrelated/three.json",
+        "b/run/four.json",
+    ):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{}", encoding="utf-8")
@@ -76,11 +81,14 @@ def test_iter_keys_walks_only_the_prefix_folder(tmp_path, monkeypatch) -> None:
         root_path=str(root), batch_size=10, read_concurrency=1
     )
     walked: list[str] = []
+    visited: list[str] = []
     real_walk = os.walk
 
     def walk(top, *args, **kwargs):
         walked.append(str(top))
-        return real_walk(top, *args, **kwargs)
+        for entry in real_walk(top, *args, **kwargs):
+            visited.append(str(entry[0]))
+            yield entry
 
     monkeypatch.setattr(os, "walk", walk)
     assert sorted(provider.iter_keys(name_starts_with="a/run")) == [
@@ -88,6 +96,11 @@ def test_iter_keys_walks_only_the_prefix_folder(tmp_path, monkeypatch) -> None:
         "a/runs/two.json",
     ]
     assert walked == [str(root / "a")]
+    assert set(visited) == {
+        str(root / "a"),
+        str(root / "a" / "run"),
+        str(root / "a" / "runs"),
+    }
     assert list(provider.iter_keys(name_starts_with="c/run")) == []
 
 

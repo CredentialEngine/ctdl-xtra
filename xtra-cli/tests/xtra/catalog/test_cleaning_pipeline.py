@@ -13,7 +13,7 @@ from discovery_doubles import seed_crawl_page
 from common.keys import page_html_key
 from common.object_store import open_store
 from implementations.openai_llm import OpenAIReader
-from implementations.page_stage import stage_document
+from implementations.page_stage import run_page_stage, stage_document
 from xtra.cli import cli
 
 FOLDER = "catalog-example-edu"
@@ -29,17 +29,42 @@ def setup(tmp_path):
     return store
 
 
+def saved_image_fixture(store, directory, run, png):
+    """Supply saved image evidence without a public conversion command."""
+    return run_page_stage(
+        store,
+        store,
+        catalog=FOLDER,
+        input_id=run,
+        source_uri=str(directory),
+        target_uri=str(directory),
+        command="image",
+        strategy="playwright",
+        renderer=lambda html: png,
+    )
+
+
 def invoke(command, run, source, target=None, *extra):
-    if command == "clean":
-        root, _, step = run.partition("__")
-        run_args = ["--crawl-run-id", root, "--cleaning-run-id", step or "raw"]
-    elif command.split()[0] in {"discover", "extract"}:
-        run_args = ["--input-run-id", run]
+    root, _, step = run.partition("__")
+    run_args = ["--crawl-run-id", root]
+    if step.startswith("discover-"):
+        manifest = stage_document(open_store(str(source)), FOLDER, run)
+        cleaned = manifest["input_run_id"].partition("__")[2] or "raw"
+        run_args += [
+            "--discovery-run-id",
+            step.removeprefix("discover-"),
+            "--cleaned-run-id",
+            cleaned,
+        ]
     else:
-        run_args = ["--input-run-id", run]
+        run_args += ["--cleaned-run-id", step or "raw"]
+    command_args = (
+        ["clean", "crawl"]
+        if command == "clean"
+        else ["catalog", *command.split()]
+    )
     args = [
-        "catalog",
-        *command.split(),
+        *command_args,
         "--catalog-id",
         FOLDER,
         *run_args,
@@ -100,7 +125,9 @@ def test_openai_cleaning_then_markdown_then_naive_discovery_and_extraction(
         page_html_key(FOLDER, cleaned["run_id"], "course")
     )
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    md = result_json(invoke("markdown", cleaned["run_id"], tmp_path))
+    md = result_json(
+        invoke("clean", cleaned["run_id"], tmp_path, None, "--with-markdown")
+    )
     assert "ENG 101 - Writing" in store.get_text(
         f"{md['output_prefix']}/pages/course.md"
     )
@@ -205,6 +232,14 @@ def test_openai_consumes_saved_markdown_and_cross_store_run_ids(
         invoke("discover", markdown["run_id"], md_store, discover_store, *opts),
         discovery=True,
     )
+    manifest = stage_document(
+        open_store(str(discover_store)), FOLDER, discovered["output_run_id"]
+    )
+    assert manifest["page_source_uri"] == str(md_store)
+    assert manifest["page_source_run_id"] == markdown["run_id"]
+    assert not (discover_store / discovered["output_prefix"] / "pages").exists()
+    assert not list(discover_store.rglob("*.meta.json"))
+    assert not list(discover_store.rglob("*.html"))
     report = result_json(
         invoke(
             "extract ceterms:name --class ceterms:Course",
@@ -226,7 +261,61 @@ def test_openai_consumes_saved_markdown_and_cross_store_run_ids(
             )
         ).read_text()
     )
+    assert Path(record["source_html"]) == (
+        md_store / markdown["output_prefix"] / "pages" / "course.html"
+    )
     assert Path(record["source_html"]).is_file()
+    extraction = stage_document(
+        open_store(str(extract_store)), FOLDER, report["output_run_id"]
+    )
+    assert extraction["evidence_uri"] == str(md_store)
+    assert extraction["evidence_run_id"] == markdown["run_id"]
+
+
+@pytest.mark.parametrize("explicit_discovery", [True, False])
+def test_naive_discovery_in_separate_store_references_raw_pages(
+    tmp_path, explicit_discovery
+):
+    raw = tmp_path / "raw"
+    reports = tmp_path / "reports"
+    store = setup(raw)
+    before = store.list_keys()
+    discovery = result_json(
+        invoke("discover", RUN, raw, reports, "--with-naive"),
+        discovery=True,
+    )
+    assert store.list_keys() == before
+    assert not (reports / discovery["output_prefix"] / "pages").exists()
+    assert not list(reports.rglob("*.meta.json"))
+    manifest = stage_document(
+        open_store(str(reports)), FOLDER, discovery["output_run_id"]
+    )
+    assert manifest["page_source_uri"] == str(raw)
+    assert manifest["page_source_run_id"] == RUN.replace(":", "-")
+
+    run = discovery["output_run_id"] if explicit_discovery else RUN
+    report = result_json(
+        invoke(
+            "extract ceterms:name --class ceterms:Course",
+            run,
+            reports,
+            None,
+            "--with-naive",
+        )
+    )
+    assert report["found"] == 1
+    record = json.loads(
+        next(
+            (reports / report["output_prefix"]).rglob(
+                "catalog-example-edu_ENG101.json"
+            )
+        ).read_text()
+    )
+    assert record["value"] == "Writing"
+    assert Path(record["source_html"]) == (
+        raw / page_html_key(FOLDER, RUN, "course")
+    )
+    assert not list(reports.rglob("*.html"))
 
 
 def test_clean_requires_key_and_old_inline_flags_are_removed(
@@ -257,21 +346,9 @@ def test_clean_requires_key_and_old_inline_flags_are_removed(
 def test_image_run_is_used_by_openai_discovery_and_extraction(
     tmp_path, monkeypatch
 ):
-    from contextlib import contextmanager
-
     png = b"\x89PNG\r\n\x1a\nmock png"
-
-    @contextmanager
-    def fake_renderer(**kwargs):
-        yield lambda html: png
-
-    setup(tmp_path)
-    monkeypatch.setattr(
-        "xtra.catalog.page_stage.offline_renderer", fake_renderer
-    )
-    image = result_json(
-        invoke("image", RUN, tmp_path, None, "--with-playwright")
-    )
+    store = setup(tmp_path)
+    image = saved_image_fixture(store, tmp_path, RUN, png)
     assert image["representation"] == "image"
     seen = []
 
@@ -365,6 +442,8 @@ def test_scoring_uses_original_crawl_baseline_from_standalone_extraction(
             "--crawl-run-id",
             extracted["output_run_id"],
             "--source-uri",
+            str(tmp_path),
+            "--target-uri",
             str(tmp_path),
             "--baseline-uri",
             str(baseline_path),
@@ -532,6 +611,8 @@ def test_openai_reuses_original_discovery_golden_sample_on_markdown(
             report["output_run_id"],
             "--source-uri",
             str(tmp_path),
+            "--target-uri",
+            str(tmp_path),
             "--baseline-uri",
             str(baseline_path),
         ],
@@ -634,6 +715,8 @@ def test_unverified_openai_description_reaches_golden_scorer_unchanged(
             "--crawl-run-id",
             report["output_run_id"],
             "--source-uri",
+            str(tmp_path),
+            "--target-uri",
             str(tmp_path),
             "--baseline-uri",
             str(baseline_path),
@@ -744,8 +827,7 @@ TEST_PNG = b"\x89PNG\r\n\x1a\nmock png"
 @pytest.fixture(
     params=["raw-html", "cleaned-html", "markdown", "cleaned-markdown", "image"]
 )
-def course_input(request, tmp_path, monkeypatch):
-    from contextlib import contextmanager
+def course_input(request, tmp_path):
 
     store = open_store(str(tmp_path))
     urls = {f"https://example.edu/eng{n}" for n in range(101, 106)}
@@ -771,17 +853,9 @@ def course_input(request, tmp_path, monkeypatch):
         )["output_run_id"]
         representation = "markdown"
     elif mode == "image":
-
-        @contextmanager
-        def fake_renderer(**kwargs):
-            yield lambda html: TEST_PNG
-
-        monkeypatch.setattr(
-            "xtra.catalog.page_stage.offline_renderer", fake_renderer
-        )
-        run = result_json(
-            invoke("image", run, tmp_path, None, "--with-playwright")
-        )["output_run_id"]
+        run = saved_image_fixture(store, tmp_path, run, TEST_PNG)[
+            "output_run_id"
+        ]
         representation = "image"
     else:
         representation = "html"
@@ -1006,6 +1080,8 @@ def test_class_wide_openai_extraction_groups_all_properties_and_usage(
             report["extraction_run_id"],
             "--source-uri",
             str(tmp_path),
+            "--target-uri",
+            str(tmp_path),
             "--baseline-uri",
             str(baseline_path),
         ],
@@ -1048,6 +1124,8 @@ def test_class_wide_openai_extraction_groups_all_properties_and_usage(
         "--crawl-run-id",
         run,
         "--source-uri",
+        str(tmp_path),
+        "--target-uri",
         str(tmp_path),
         "--baseline-uri",
         uri,
@@ -1214,7 +1292,7 @@ def test_class_wide_learning_program_extraction(tmp_path, monkeypatch):
     assert len(resource_ids) == 1
 
 
-def test_reference_only_discovery_preserves_the_selected_pages(tmp_path):
+def test_discovery_and_cleaning_can_select_specific_pages(tmp_path):
     store = setup(tmp_path)
     seed_crawl_page(
         store,
@@ -1235,16 +1313,20 @@ def test_reference_only_discovery_preserves_the_selected_pages(tmp_path):
 
     markdown = result_json(
         invoke(
-            "markdown",
-            discovered["output_run_id"],
+            "clean",
+            RUN,
             tmp_path,
+            None,
+            "--with-markdown",
+            "--stem",
+            "course",
         )
     )
     assert markdown["pages"] == 1
     assert markdown["whole_run"] is False
     assert (
         markdown["output_prefix"]
-        == f"{FOLDER}/{RUN.replace(':', '-')}/cleaned/md"
+        == f"{FOLDER}/{RUN.replace(':', '-')}/cleaned/00_md"
     )
     assert store.exists(f"{markdown['output_prefix']}/pages/course.md")
     assert not store.exists(f"{markdown['output_prefix']}/pages/second.md")
@@ -1256,8 +1338,8 @@ def test_reference_only_discovery_preserves_the_selected_pages(tmp_path):
 def test_cleaning_replaces_step_and_discards_later_cleanings(tmp_path):
     store = setup(tmp_path)
     args = [
-        "catalog",
         "clean",
+        "crawl",
         "--catalog-id",
         FOLDER,
         "--crawl-run-id",
@@ -1272,8 +1354,8 @@ def test_cleaning_replaces_step_and_discards_later_cleanings(tmp_path):
         runner.invoke(cli, args + ["--with-site-chrome-removal"])
     )
     markdown = result_json(runner.invoke(cli, args + ["--with-markdown"]))
-    assert chrome["cleaning_run_id"] == "00_chrome"
-    assert markdown["cleaning_run_id"] == "01_md"
+    assert chrome["cleaned_run_id"] == "00_chrome"
+    assert markdown["cleaned_run_id"] == "01_md"
     assert markdown["input_run_id"] == chrome["output_run_id"]
     # Rerunning markdown does not create a third step.
     rerun = result_json(runner.invoke(cli, args + ["--with-markdown"]))
@@ -1325,7 +1407,7 @@ def test_crawl_selects_latest_cleaning_for_discovery_and_extraction(tmp_path):
             ],
         )
     )
-    assert extracted["input_run_id"] == md["run_id"]
+    assert extracted["crawl_cleaned_run_id"] == md["cleaned_run_id"]
     assert extracted["found"] == 1
 
 
@@ -1424,13 +1506,14 @@ def test_azure_to_its_local_cache_discovery_does_not_copy_pages(
 
     # Another conversion from Azure into its mirror must store only its
     # derived representation and sidecar, not a second copy of the HTML.
-    monkeypatch.setattr("xtra.catalog.page_stage.open_store", open_test_store)
+    monkeypatch.setattr("xtra.clean.crawl.open_store", open_test_store)
     markdown = result_json(
         invoke(
-            "markdown",
+            "clean",
             RUN,
             uri,
             local_root,
+            "--with-markdown",
             "--azure-storage-connection-string",
             "fake",
         )
@@ -1440,3 +1523,69 @@ def test_azure_to_its_local_cache_discovery_does_not_copy_pages(
     assert not (pages / "course.html").exists()
     assert not any(key.endswith(".cleaning.json") for key in heads)
     assert sorted(downloads) == sorted(blobs)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["clean", "crawl"], ["catalog", "discover"], ["catalog", "extract"]],
+)
+def test_page_commands_use_explicit_run_selectors(args):
+    runner = CliRunner()
+    result = runner.invoke(cli, [*args, "--help"])
+    assert result.exit_code == 0, result.output
+    assert "--crawl-run-id" in result.output
+    assert "--cleaned-run-id" in result.output
+    assert "--input-run-id" not in result.output
+    assert "--cleaning-run-id" not in result.output
+
+
+@pytest.mark.parametrize("selector", ["raw", "00_chrome", "latest"])
+def test_discovery_and_extraction_select_saved_output(tmp_path, selector):
+    setup(tmp_path)
+    chrome = result_json(invoke("clean", RUN, tmp_path))
+    md = result_json(
+        invoke("clean", chrome["run_id"], tmp_path, None, "--with-markdown")
+    )
+    expected = {
+        "raw": "raw",
+        "00_chrome": chrome["cleaned_run_id"],
+        "latest": md["cleaned_run_id"],
+    }[selector]
+    args = [
+        "--catalog-id",
+        FOLDER,
+        "--crawl-run-id",
+        RUN,
+        "--source-uri",
+        str(tmp_path),
+        "--target-uri",
+        str(tmp_path),
+    ]
+    runner = CliRunner()
+    discovered = result_json(
+        runner.invoke(
+            cli,
+            ["catalog", "discover", *args, "--cleaned-run-id", selector],
+        ),
+        discovery=True,
+    )
+    assert discovered["crawl_cleaned_run_id"] == expected
+    extracted = result_json(
+        runner.invoke(
+            cli,
+            [
+                "catalog",
+                "extract",
+                "ceterms:name",
+                "--class",
+                "ceterms:Course",
+                *args,
+                "--discovery-run-id",
+                discovered["discovery_run_id"],
+                "--crawl-cleaned-run-id",
+                selector,
+            ],
+        )
+    )
+    assert extracted["crawl_cleaned_run_id"] == expected
+    assert extracted["found"] == 1

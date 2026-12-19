@@ -16,6 +16,7 @@ import click
 from common.clock import is_iso8601_utc, new_run_id, run_id_for_path
 from common.keys import discovery_key, discovery_prefix, run_prefix
 from common.object_store import open_store
+from common.storage_uri import object_uri
 from implementations.clean_html import CleaningError
 from implementations.discover import (
     READ_CONCURRENCY,
@@ -31,16 +32,13 @@ from implementations.discover_rules import (
 from implementations.openai_llm import OpenAIError
 from implementations.page_stage import (
     StageError,
-    copy_snapshot,
     ensure_cached_pages,
     finish_run,
     input_kind,
     is_cache_mirror,
-    is_page_run_id,
     page_keys,
     page_selection,
     reserve_run,
-    same_store,
     select_cleaning,
     stage_document,
 )
@@ -72,15 +70,10 @@ logger = logging.getLogger(__name__)
     callback=non_empty_string,
     help="Catalog folder the crawl wrote, for example catalog-example-edu.",
 )
-@click.option("--crawl-run-id", help="Original crawl timestamp.")
+@click.option("--crawl-run-id", required=True, help="Original crawl timestamp.")
 @click.option(
-    "--cleaning-run-id",
-    help="Input cleaning ID; default latest, raw for uncleaned HTML.",
-)
-@click.option(
-    "--input-run-id",
-    "run_id",
-    help="Explicit source representation reference (alternative to --crawl-run-id).",
+    "--cleaned-run-id",
+    help="Select a saved output, raw or latest (default).",
 )
 @click.option(
     "--run-id", "current_run_id", help="New discovery timestamp; default now."
@@ -120,7 +113,7 @@ def main(
     source_uri: str | None,
     target_uri: str | None,
     catalog_id: str,
-    run_id: str,
+    crawl_run_id: str,
     stems: tuple[str, ...],
     sample_label: str,
     sample_size: int,
@@ -129,8 +122,7 @@ def main(
     openai_api_key: str | None = None,
     openai_model: str | None = None,
     openai_timeout: int = 120,
-    crawl_run_id: str | None = None,
-    cleaning_run_id: str | None = None,
+    cleaned_run_id: str | None = None,
     current_run_id: str | None = None,
 ) -> None:
     """Profile every saved page, group the shapes, and pick a golden sample.
@@ -143,14 +135,6 @@ def main(
     written the same way and say they cover a subset, because every share
     and every rare marker in them is then counted over those pages alone.
     """
-    if bool(run_id) == bool(crawl_run_id):
-        raise click.UsageError(
-            "Specify --crawl-run-id or --input-run-id, not both."
-        )
-    if run_id and cleaning_run_id:
-        raise click.UsageError("--cleaning-run-id requires --crawl-run-id.")
-    if run_id is not None and not is_page_run_id(run_id):
-        raise click.UsageError("Invalid input run ID.")
     if current_run_id and not is_iso8601_utc(current_run_id):
         raise click.UsageError("--run-id must be a UTC timestamp.")
     reader = openai_reader(
@@ -175,11 +159,10 @@ def main(
         run_id_for_path(current_run_id) if current_run_id else new_run_id()
     )
     try:
-        run_id = (
-            select_cleaning(source, catalog_id, crawl_run_id, cleaning_run_id)
-            if crawl_run_id
-            else run_id_for_path(run_id)
+        run_id = select_cleaning(
+            source, catalog_id, crawl_run_id, cleaned_run_id
         )
+        resolved_cleaned_run_id = run_id.partition("__")[2] or "raw"
         kind = input_kind(source, catalog_id, run_id)
         # Preserve the old explicit collision refusal for the same input.
         parent = stage_document(source, catalog_id, run_id)
@@ -200,15 +183,14 @@ def main(
             candidate=candidate,
             extra={
                 "input_representation": kind,
+                "crawl_cleaned_run_id": resolved_cleaned_run_id,
                 "analysis_representation": kind if reader else "html",
                 "input_uri": source_uri,
                 "output_uri": target_uri,
                 **({"model": reader.model} if reader else {}),
             },
         )
-        shared_store = same_store(source_uri, target_uri)
         mirror = is_cache_mirror(source, target)
-        shared_pages = shared_store or mirror
         reports_run_id = stage["root_crawl_run_id"]
         page_id, selected = page_selection(source, catalog_id, run_id, stems)
         settings = DiscoverSettings(
@@ -254,17 +236,7 @@ def main(
                 outcome.page_artifact_keys,
                 len(outcome.profiles),
             )
-        elif not shared_store:
-            copy_snapshot(
-                source,
-                target,
-                catalog_id,
-                run_id,
-                stage["run_id"],
-                source_uri,
-                target_uri,
-                stems=stems,
-            )
+        page_source_uri = object_uri(target_uri if mirror else source_uri, "")
         new_prefix = discovery_prefix(
             catalog_id, reports_run_id, stage["stage_run_id"]
         )
@@ -276,11 +248,9 @@ def main(
             discovery_run_id=stage["stage_run_id"],
             reports_prefix=new_prefix,
             reports_run_id=reports_run_id,
-            **(
-                {"page_source_run_id": page_id, "page_stems": list(selected)}
-                if shared_pages
-                else {}
-            ),
+            page_source_uri=page_source_uri,
+            page_source_run_id=page_id,
+            page_stems=list(selected),
             output_prefix=run_prefix(catalog_id, stage["run_id"]),
             discovery_exit_code=outcome.exit_code,
             **(
@@ -290,11 +260,14 @@ def main(
             ),
         )
         outcome.summary["input_run_id"] = run_id
+        outcome.summary["crawl_cleaned_run_id"] = resolved_cleaned_run_id
         outcome.summary["output_run_id"] = stage["run_id"]
         outcome.summary["output_prefix"] = run_prefix(
             catalog_id, stage["run_id"]
         )
         outcome.summary["reports_prefix"] = new_prefix
+        outcome.summary["page_source_uri"] = page_source_uri
+        outcome.summary["page_source_run_id"] = page_id
         logger.info("COMPLETE discovery stage %s", stage["stage_run_id"])
     except (OpenAIError, CleaningError, StageError, FileNotFoundError) as exc:
         raise click.ClickException(str(exc)) from exc

@@ -39,7 +39,12 @@ from types import ModuleType
 import click
 
 from common.clock import is_iso8601_utc, run_id_for_path
-from common.keys import extraction_run_prefix, property_key, run_prefix
+from common.keys import (
+    extraction_run_prefix,
+    property_key,
+    run_prefix,
+    stage_run_ref,
+)
 from common.object_store import open_store
 from implementations.clean_html import CleaningError
 from implementations.discover import latest_discovery_run_id
@@ -57,8 +62,11 @@ from implementations.page_stage import (
     input_kind,
     page_selection,
     reserve_run,
+    same_store,
     select_cleaning,
+    select_extraction_pages,
     stage_document,
+    stage_key,
 )
 from xtra.click import (
     POSITIVE_INT,
@@ -69,6 +77,7 @@ from xtra.click import (
     openai_reader,
     resolve_connection,
     resolve_uri,
+    run_folder_name,
     source_uri_option,
     storage_connection_options,
     target_uri_option,
@@ -286,19 +295,16 @@ class _ExtractionCommand(click.Command):
 @source_uri_option()
 @target_uri_option()
 @click.option("--catalog-id", required=True, callback=non_empty_string)
-@click.option("--crawl-run-id", help="Original crawl timestamp.")
+@click.option("--crawl-run-id", required=True, help="Original crawl timestamp.")
 @click.option(
-    "--cleaning-run-id",
-    help="Input cleaning ID; default latest, raw for original HTML.",
-)
-@click.option(
-    "--input-run-id",
-    "run_id",
-    help="Explicit source representation reference (alternative to --crawl-run-id).",
+    "--cleaned-run-id",
+    "--crawl-cleaned-run-id",
+    help="Select crawl pages: a saved output, raw or latest (default).",
 )
 @click.option(
     "--discovery-run-id",
     default=None,
+    callback=run_folder_name,
     help="Which discovery run to read. For a preprocessing run, reuse a discovery run from its original crawl.",
 )
 @click.option(
@@ -339,7 +345,7 @@ def main(
     source_uri: str | None,
     target_uri: str | None,
     catalog_id: str,
-    run_id: str,
+    crawl_run_id: str,
     discovery_run_id: str | None,
     extraction_run_id: str,
     class_terms: tuple[str, ...],
@@ -351,8 +357,7 @@ def main(
     openai_api_key: str | None = None,
     openai_model: str | None = None,
     openai_timeout: int = 120,
-    crawl_run_id: str | None = None,
-    cleaning_run_id: str | None = None,
+    cleaned_run_id: str | None = None,
 ) -> None:
     """Extract registered class/property pairs for the selected strategy.
 
@@ -372,14 +377,6 @@ def main(
     with the saved page each was read from, and _summary.json holds the
     counts.
     """
-    if bool(run_id) == bool(crawl_run_id):
-        raise click.UsageError(
-            "Specify --crawl-run-id or --input-run-id, not both."
-        )
-    if run_id and cleaning_run_id:
-        raise click.UsageError("--cleaning-run-id requires --crawl-run-id.")
-    if run_id:
-        run_id = run_id_for_path(run_id)
     if discovery_run_id is not None:
         discovery_run_id = run_id_for_path(discovery_run_id)
     strategy = strategy or "naive"
@@ -424,14 +421,70 @@ def main(
     )
 
     try:
-        if crawl_run_id:
-            run_id = select_cleaning(
-                source, catalog_id, crawl_run_id, cleaning_run_id
+        crawl_run_id = run_id_for_path(crawl_run_id)
+        page_source = source
+        page_source_uri = source_uri
+        parent_store = source
+        discovery_ref = None
+        discovery_doc = None
+        if is_iso8601_utc(extraction_run_id):
+            discovery_run_id = discovery_run_id or latest_discovery_run_id(
+                source, catalog_id, crawl_run_id
             )
-        input_doc = stage_document(source, catalog_id, run_id)
-        kind = input_kind(source, catalog_id, run_id)
-        page_run_id, _ = page_selection(source, catalog_id, run_id)
-        page_doc = stage_document(source, catalog_id, page_run_id)
+            if discovery_run_id and is_iso8601_utc(discovery_run_id):
+                discovery_ref = stage_run_ref(
+                    crawl_run_id, "discover", discovery_run_id
+                )
+                if source.exists(stage_key(catalog_id, discovery_ref)):
+                    discovery_doc = stage_document(
+                        source, catalog_id, discovery_ref
+                    )
+            evidence_uri = (discovery_doc or {}).get("page_source_uri")
+            if evidence_uri and not same_store(source_uri, evidence_uri):
+                page_source_uri = evidence_uri
+                page_source = open_store(
+                    evidence_uri,
+                    azure_storage_connection_string=resolve_connection(
+                        azure_storage_connection_string, evidence_uri
+                    ),
+                    concurrency=READ_CONCURRENCY,
+                )
+                run_id = select_cleaning(
+                    page_source, catalog_id, crawl_run_id, cleaned_run_id
+                )
+                if run_id == discovery_doc["input_run_id"]:
+                    run_id = discovery_ref
+                else:
+                    parent_store = page_source
+            else:
+                run_id = select_extraction_pages(
+                    source,
+                    catalog_id,
+                    crawl_run_id,
+                    cleaned_run_id,
+                    discovery_run_id,
+                )
+        else:
+            run_id = select_cleaning(
+                source, catalog_id, crawl_run_id, cleaned_run_id
+            )
+        input_doc = stage_document(parent_store, catalog_id, run_id)
+        resolved_page_input = (
+            input_doc["input_run_id"]
+            if input_doc and input_doc["command"] == "discover"
+            else run_id
+        )
+        resolved_cleaned_run_id = (
+            resolved_page_input.partition("__")[2] or "raw"
+        )
+        kind = input_kind(parent_store, catalog_id, run_id)
+        if page_source is not source and run_id == discovery_ref:
+            page_run_id, _ = page_selection(
+                page_source, catalog_id, input_doc["page_source_run_id"]
+            )
+        else:
+            page_run_id, _ = page_selection(page_source, catalog_id, run_id)
+        page_doc = stage_document(page_source, catalog_id, page_run_id)
         html_run_id = (page_doc or {}).get("html_source_run_id")
         analysis_representation = (
             kind
@@ -445,10 +498,8 @@ def main(
         reuse_original = bool(
             input_doc and input_doc["command"] in {"clean", "markdown", "image"}
         )
-        if reuse_original:
-            discovery_source_run_id = run_id_for_path(
-                input_doc["root_crawl_run_id"]
-            )
+        if reuse_original or parent_store is not source:
+            discovery_source_run_id = crawl_run_id
             discovery_run_id = discovery_run_id or latest_discovery_run_id(
                 source, catalog_id, discovery_source_run_id
             )
@@ -482,7 +533,7 @@ def main(
                     "--run-id must be a UTC timestamp for a derived-input extraction."
                 )
             stage = reserve_run(
-                source,
+                parent_store,
                 target,
                 catalog_id,
                 run_id,
@@ -492,8 +543,13 @@ def main(
                 candidate=extraction_run_id,
                 extra={
                     "input_representation": kind,
+                    "crawl_cleaned_run_id": resolved_cleaned_run_id,
                     "analysis_representation": analysis_representation,
-                    "input_uri": source_uri,
+                    "input_uri": (
+                        page_source_uri
+                        if parent_store is not source
+                        else source_uri
+                    ),
                     "output_uri": target_uri,
                     **(
                         {"properties": properties}
@@ -545,7 +601,8 @@ def main(
                     run_id=run_id,
                     discovery_run_id=discovery_run_id,
                     extraction_run_id=extraction_run_id,
-                    source_uri=source_uri,
+                    source_uri=page_source_uri,
+                    page_source=page_source,
                     target_uri=target_uri,
                     only_golden_sample=only_golden_sample,
                     limit=limit,
@@ -622,6 +679,7 @@ def main(
                     r["summary_key"] for r in usage_rows
                 ]
                 report["openai_usage"] = audit_summary
+        report["crawl_cleaned_run_id"] = resolved_cleaned_run_id
         if stage:
             finish_run(
                 target,
@@ -637,7 +695,7 @@ def main(
                 summary_keys=report["summary_keys"],
                 index_keys=report["index_keys"],
                 evidence_run_id=page_run_id,
-                evidence_uri=source_uri,
+                evidence_uri=page_source_uri,
                 **(
                     {"openai_usage": audit_summary}
                     if audit_summary is not None
@@ -669,6 +727,7 @@ def main(
                     "catalog_folder",
                     "run_id",
                     "discovery_run_id",
+                    "crawl_cleaned_run_id",
                     "discovery_source_run_id",
                     "extraction_run_id",
                     "pages_read",

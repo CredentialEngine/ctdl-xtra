@@ -119,10 +119,11 @@ string. Azure URIs (including pasted Azure portal URLs and Azurite) require
 the argument even when their blobs are cached. For Azurite, pass
 `--azure-storage-connection-string UseDevelopmentStorage=true`.
 
-Scoring uses independent `--source-azure-storage-connection-string` and
+Scoring uses independent `--source-azure-storage-connection-string`,
+`--target-azure-storage-connection-string` and
 `--baseline-azure-storage-connection-string` options, required individually
-when the corresponding URI is Azure. Pass both if both are Azure, even
-when they share a storage account. Save the baseline URI per environment
+when the corresponding URI is Azure, even when the URIs share a storage
+account. Save the baseline URI per environment
 or pass `--baseline-uri`:
 
 ```bash
@@ -153,6 +154,7 @@ xtra catalog crawl summary -> src/xtra/catalog/crawl_summary.py
   --with-playwright     -> src/implementations/crawl_browser.py
   --with-crawl4ai       -> src/implementations/crawl_crawl4ai.py
   --with-firecrawl      -> src/implementations/crawl_firecrawl.py
+xtra clean crawl       -> src/xtra/clean/crawl.py
 xtra catalog discover   -> src/xtra/catalog/discover.py
 xtra catalog extract PROPERTY -> src/xtra/catalog/extract.py
   ceterms:name          -> src/implementations/extract/ceterms/ceterms_name.py
@@ -587,7 +589,7 @@ be found by looking at the first ten.
 | --- | --- | --- |
 | `--catalog-id` | required | The catalog folder the crawl wrote. |
 | `--crawl-run-id` | required | The crawl run to read. |
-| `--cleaning-run-id` | latest | Select a cleaning by its short ID, or `raw`. |
+| `--cleaned-run-id` | latest | Select a cleaning by its short ID, or `raw`. |
 | `--run-id` | now | New discovery timestamp. |
 | `--stem` | none | Repeatable. Read only this saved page, by the stem the crawl wrote it under. |
 | `--sample-label` | `Course` | Which label the golden sample is drawn from. |
@@ -1115,7 +1117,7 @@ or URL appears in the extraction code, and a test checks that.
 ```bash
 xtra catalog transform ceterms:Course \
   --source-uri "$TARGET" --target-uri "$TARGET" \
-  --catalog-id catalog-ualr-edu --run-id 2026-10-18T21:05:00Z \
+  --catalog-id catalog-ualr-edu --crawl-run-id 2026-10-18T21-05-00Z \
   [--owned-by ce-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx]
 ```
 
@@ -1154,7 +1156,7 @@ overwritten.
   ceterms_Course/_summary.json       the counts the command prints, and more
 ```
 
-`--run-id` names the crawl run that is read; `--transform-run-id` names
+`--crawl-run-id` names the original crawl run; `--run-id` names
 this transform run and its folder, and defaults to now. The CSV is
 uploaded to the Publisher as a Bulk Upload project, in the Publisher UI or
 with ce-cli. `--dry-run` reads and maps but writes nothing. Unlike `crawl`, `transform` takes no `--with-<strategy>`: there is
@@ -1184,8 +1186,10 @@ xtra score extraction match \
 ```
 
 It reads an extraction run `xtra catalog extract` has already written, so a
-corrected baseline can be matched again without extracting again. Each
-property is matched **exactly** first. If every value matched, that is the
+corrected baseline can be matched again without extracting again. Scores
+are written to `--target-uri`, which can be different from the extraction
+source. Both data URIs default independently to the selected environment's
+data URI. Each property is matched **exactly** first. If every value matched, that is the
 score; otherwise it is then matched **partially**, with the exact matches
 set aside, and both go into the one score. With no `--property`, every
 property in the run is scored, each into its own score.
@@ -1216,10 +1220,13 @@ local cache mirror (including the same prefix), discovery writes reports
 and references the original cached page keys. It does not copy pages into
 the discovery run, nor issue one Azure audit existence check per page.
 Later extraction can use the local store and the discovery run reference
-without credentials or network calls. Markdown and image conversion also
-reuse the cached source HTML; only the new representation and its metadata
-are written. Truly separate stores, or disabled caching, retain the
-standalone snapshot behavior with explicit copy progress.
+without credentials or network calls. Markdown conversion also
+reuses the cached source HTML; only the new representation and its metadata
+are written. For separate stores, discovery still writes only reports and
+a stage manifest containing the source URI and page run ID. Extraction
+follows that reference; it does not need a second copy of the pages.
+If the referenced source is Azure, pass the storage connection string
+when extracting, even when the discovery reports are local.
 
 
 The cache defaults to the Git repository root (or the CLI checkout root if unpacked without Git). It mirrors Azure at `.cache/<account>/<container>/<blob-path>`
@@ -1319,9 +1326,11 @@ nothing is written to `records/`:
 | `--partial` | Run similarity scoring only, excluding exact matches. |
 | `--json` | Print the machine-readable JSON summary instead of the default aligned property table. |
 | `--refresh-baseline` | Re-download the Azure baseline snapshot instead of reusing the persistent local cache. |
-| `--source-uri` | Where the extractions live. The scores are written there too. Default: the environment's data URI. |
+| `--source-uri` | Where the extractions live. Default: the environment's data URI. |
+| `--target-uri` | Where the score files are written. Default: the environment's data URI. |
 | `--baseline-uri` | Where the baseline lives, ending in `golden` or `silver`. Default: the environment's baseline URI. |
 | `--source-azure-storage-connection-string` | Connection string for `--source-uri`. Required when the source URI uses Azure. |
+| `--target-azure-storage-connection-string` | Connection string for `--target-uri`. Required when the target URI uses Azure. |
 | `--baseline-azure-storage-connection-string` | Connection string for `--baseline-uri`, which may be a different storage account. Required when the baseline URI uses Azure. |
 
 The baseline container is filed by the same catalog folder and run id as the
@@ -1502,7 +1511,7 @@ python -m pytest tests/xtra/catalog/test_cleaning_pipeline.py -k class_wide
 ```
 
 Use e.g. `-k "class_wide and raw-html"` to run one input option. Model calls
-and image rendering are faked; these tests check CLI behavior, not live model
+and saved image evidence is faked; these tests check CLI behavior, not live model
 accuracy.
 
 
@@ -1652,51 +1661,56 @@ The legacy source and migration inventory are retained under
 which behaviors were adapted and which are reference-only rather than
 silently changing the new CLI's contracts.
 
-## Independent page-processing stages
+## Cleaning saved crawl pages
 
-Cleaning, image rendering, and Markdown conversion are separately executable stages.
-No discovery or extraction command implicitly cleans or converts a page. The
-previous `--clean-with-*` flags have been removed: run `catalog clean` first
-instead. Crawling itself is unchanged. All new page stages use the same
-`--catalog-id`, `--run-id`, `--source-uri`, `--target-uri`, `--env`, storage
-connection, and (where applicable) OpenAI credential options as other commands.
+Cleaning is a top-level group, like scoring. `xtra clean crawl` is the
+implemented cleaning command; it operates on saved crawl pages. Discovery
+and extraction never implicitly clean or convert a page. Crawling itself is
+unchanged. Cleaning shares the catalog, storage, environment and (where
+applicable) OpenAI credential options used by other commands.
 
 | Command | Accepted input representation | Strategy | Output |
 | --- | --- | --- | --- |
-| `catalog clean` | HTML | `--with-site-chrome-removal` (default), `--with-openai` | Cleaned HTML and deletion audit |
-| `catalog clean` | HTML | `--with-markdown` | Compact Markdown referencing its source HTML |
-| `catalog image` | HTML | `--with-playwright` (default; `--with-deterministic` alias) | PNG image |
-| `catalog markdown` | HTML | `--with-deterministic` (default), `--with-openai` | Markdown |
-| `catalog markdown` | PNG image | `--with-openai` | Markdown transcribed from the actual saved PNG |
+| `clean crawl` | HTML | `--with-site-chrome-removal` (default), `--with-openai` | Cleaned HTML and deletion audit |
+| `clean crawl` | HTML | `--with-markdown` | Compact Markdown referencing its source HTML |
 | `catalog discover` | HTML, Markdown, PNG | `--with-naive` (default), `--with-openai` | Discovery reports and page references |
 | `catalog extract [PROPERTY]` | Discovery run | `--with-naive` (default), `--with-openai` | Existing per-property records and reports |
 
 Every processing command takes the original `--crawl-run-id`. Select a
-numbered cleaning with `--cleaning-run-id`, or omit it to select the highest
-number. Use `--cleaning-run-id raw` to select the original HTML. Discovery,
-extraction and scoring use `--run-id` only to name the current invocation;
-omitting it assigns a timestamp. Extraction selects discovery with
-`--discovery-run-id`; scoring selects extraction with `--extraction-run-id`.
+numbered cleaning with `--cleaned-run-id 00_chrome`. Omitting the selector
+or passing `latest` selects the highest completed numbered cleaning, or
+the original pages when there is no cleaning. Use `--cleaned-run-id raw`
+to explicitly select the original HTML. Extraction also accepts
+`--crawl-cleaned-run-id` for this same selector. It preserves the selected
+discovery's saved-page references when they match the selected representation,
+and follows the recorded page source URI when the pages are in a
+different store. Discovery never copies original or cleaned page artifacts.
+Discovery, extraction, transformation and scoring use `--run-id` only to
+name the current invocation; omitting it assigns a timestamp. Extraction
+selects discovery with `--discovery-run-id`; scoring and transformation
+select extraction with `--extraction-run-id`. Cleaning of discovery reports,
+extractions and transformations is not yet implemented.
 
 ```sh
-xtra catalog clean --with-site-chrome-removal --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
-xtra catalog clean --with-markdown --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
+xtra clean crawl --with-site-chrome-removal --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
+xtra clean crawl --with-markdown --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
 xtra catalog discover --with-openai --openai-api-key "$OPENAI_API_KEY" --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --source-uri ./.cache --target-uri ./.cache
 xtra catalog extract --with-openai --openai-api-key "$OPENAI_API_KEY" --class ceterms:Course --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID --discovery-run-id DISCOVERY-RUN-ID --source-uri ./.cache --target-uri ./.cache
 ```
 
 Subsequent discovery and extraction should be rerun if a cleaning they used is
 replaced. Discovery, extraction and scores are not deleted by cleaning.
-Standalone image and Markdown commands also accept `--input-run-id` for explicit
-representation references (e.g. an image used as the source for OCR).
+All crawl cleaning uses `xtra clean crawl`; conversion to Markdown is a
+cleaning strategy, not a separate command. The old composite input flag
+has been removed.
 
 ### Two practical cleaning passes
 
 The recommended sequence is `--with-site-chrome-removal`, followed by
 `--with-markdown`. The former groups asset, landmark, control, and empty
 container removal with the original chrome rules into one pass. The former
-individual flags and the `catalog clean --with-deterministic` alias have
-been removed. Discovery and extraction use `--with-naive`; image and Markdown strategy names are unchanged.
+individual flags and the `clean crawl --with-deterministic` alias have
+been removed. Discovery and extraction use `--with-naive`.
 
 | Flag | Responsibility |
 | --- | --- |
@@ -1707,8 +1721,8 @@ been removed. Discovery and extraction use `--with-naive`; image and Markdown st
 Windows CMD (use your actual crawl ID and storage root):
 
 ```bat
-xtra catalog clean --with-site-chrome-removal --catalog-id catalog-ualr-edu --crawl-run-id 2026-10-18T21-05-00Z --source-uri D:\ctdl-xtra\.cache --target-uri D:\ctdl-xtra\.cache
-xtra catalog clean --with-markdown --catalog-id catalog-ualr-edu --crawl-run-id 2026-10-18T21-05-00Z --source-uri D:\ctdl-xtra\.cache --target-uri D:\ctdl-xtra\.cache
+xtra clean crawl --with-site-chrome-removal --catalog-id catalog-ualr-edu --crawl-run-id 2026-10-18T21-05-00Z --source-uri D:\ctdl-xtra\.cache --target-uri D:\ctdl-xtra\.cache
+xtra clean crawl --with-markdown --catalog-id catalog-ualr-edu --crawl-run-id 2026-10-18T21-05-00Z --source-uri D:\ctdl-xtra\.cache --target-uri D:\ctdl-xtra\.cache
 ```
 
 ```text
@@ -1726,7 +1740,7 @@ step and deletes later numbered stages, because their input has changed.
 Starting with `raw` explicitly rebuilds from the original pages and removes
 earlier derived cleanings in the target. Cleaning never deletes the original
 crawl. A failed replacement leaves an incomplete stage, not a new usable output.
-The short `cleaning_run_id` is returned in the command JSON.
+The short `cleaned_run_id` is returned in the command JSON.
 
 Use repeatable `--stem` in the first invocation to restrict processing to
 selected pages. Later runs inherit that subset. Inspect `pages/*.html`,
@@ -1738,9 +1752,8 @@ intended educational wording. Markdown and images reference the HTML they came f
 Course extraction receives the selected saved Markdown directly, without HTML-derived
 text. Existing DOM-based occurrence detection and resource IDs are retained for scoring.
 
-No particular filter sequence is mandatory. `catalog markdown` is still
-available as a separate transformation command (including vision transcription
-from PNG), and deterministic HTML conversion uses the same converter.
+No particular filter sequence is mandatory. Markdown conversion is
+available through `xtra clean crawl --with-markdown`.
 `--content-selector` is supported only by HTML chrome removal and OpenAI
 cleaning. Inspect a sample before processing a full catalog: generic heuristics
 can retain or remove the wrong block. Content that exists only in scripts or
@@ -1767,10 +1780,6 @@ When using one local or Azure store:
         stage.json
         pages/<STEM>.md             # Markdown only
         pages/<STEM>.meta.json      # points to the chrome HTML
-      img/
-        stage.json
-        pages/<STEM>.png            # image only
-        pages/<STEM>.meta.json      # points to original HTML
     discovery/
       <DISCOVERY-RUN>/
         stage.json
@@ -1806,22 +1815,15 @@ cleaning from the original crawl again to create the new layout.
 ### Strategy details and limitations
 
 - Cleaning uses consolidated DOM chrome rules or rules plus OpenAI-selected deletion
-  IDs. `--content-selector '#main-content'` is optional on `catalog clean`;
+  IDs. `--content-selector '#main-content'` is optional on `clean crawl`;
   it must match exactly one nonempty body element. It preserves HTML structure,
   metadata, headings and tables. The deletion audit records the exact input
   HTML hash and removal paths; the resulting HTML is the evidence source for
   downstream CSS paths, with the original crawl path retained in metadata.
-- Image rendering uses Playwright Chromium (`playwright install chromium` or
-  `--browser-executable /path/to/chromium`). The browser is offline with scripts
-  disabled, routes blocked and meta refresh removed. Full-page PNGs have size
-  limits; oversized pages fail rather than crop. Styles/fonts/images that were
-  not saved inline may not render. These are renderings of saved HTML, not
-  historical screenshots of the live website. No image generation model is used.
 - Deterministic Markdown uses Markdownify, retaining headings, links, lists and
   tables. It removes nonprinted tags for the text representation only; it does
-  not modify the HTML. OpenAI conversion transcribes HTML or PNG and may omit
-  or misread content; review it before broad extraction. The original evidence
-  HTML remains available to check model claims.
+  not modify the HTML. The original evidence HTML remains available to
+  check model claims.
 - OpenAI Course extraction consumes the selected saved Markdown or PNG directly;
   without those it reads the HTML occurrence. OpenAI discovery and non-Course
   extraction still use their existing representation handling. Course identity and
@@ -1831,8 +1833,8 @@ cleaning from the original crawl again to create the new layout.
 - `xtra score extraction match --crawl-run-id CRAWL-RUN-ID --extraction-run-id EXTRACTION-RUN-ID`
   scores the selected extraction beneath the original crawl. Use `--exact` or
   `--partial` to select one mode; without either flag both are evaluated. The
-  existing CTDL `catalog transform` still expects its historical `records/`
-  format; no implicit per-property aggregation or CTDL publishing was added.
+  Course `catalog transform` reads per-property extraction files and writes
+  the Bulk Upload CSV under the original crawl; it does not publish CTDL.
 - Large representations fail explicit size checks rather than being silently
   truncated. Review cleaned/converted views and remember that OpenAI strategies
   send saved content to the provider; use only authorized content.

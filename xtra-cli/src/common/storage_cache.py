@@ -196,6 +196,20 @@ class LocalCacheOverflow:
         if self._may_overflow(key):
             overflow(self.root, self.prefix + key, "blob", "delete")
 
+    def delete_local(self, path: Path, key: str) -> None:
+        """Remove an ordinary local file and any cached overflow entry."""
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            # Windows may give ERROR_INVALID_NAME (123), not
+            # ERROR_FILENAME_EXCED_RANGE (206), for an oversized component.
+            # Only treat 123 as an overflow issue if the cached key exists.
+            if not is_path_length_error(exc) and not (
+                getattr(exc, "winerror", None) == 123 and self.exists(key)
+            ):
+                raise
+        self.delete(key)
+
 
 @lru_cache(maxsize=1)
 def _windows_file_api():

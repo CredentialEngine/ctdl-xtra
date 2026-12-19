@@ -1,7 +1,8 @@
 """xtra score extraction match
 
-  xtra score extraction match --source-uri URI --baseline-uri URI \
+  xtra score extraction match --source-uri URI --target-uri URI --baseline-uri URI \
     --source-azure-storage-connection-string CS \
+    --target-azure-storage-connection-string CS \
     --baseline-azure-storage-connection-string CS \
     --catalog-id ID --crawl-run-id TS [--extraction-run-id ID] \
     [--run-id ID] [--exact] [--partial] [--class ceterms:Course ...] \
@@ -70,6 +71,7 @@ from xtra.click import (
     resolve_uri,
     run_folder_name,
     source_uri_option,
+    target_uri_option,
 )
 
 logger = logging.getLogger(__name__)
@@ -98,7 +100,8 @@ def all_exact(report: dict) -> bool:
 
 
 def score_property(
-    store: ObjectStore,
+    source: ObjectStore,
+    target: ObjectStore,
     baseline: ObjectStore | CachedBaseline,
     *,
     catalog_id: str,
@@ -119,7 +122,7 @@ def score_property(
     tier = baseline_tier(baseline_uri)
     try:
         records = extraction_records(
-            store,
+            source,
             catalog_id,
             run_id,
             extraction_run_id,
@@ -127,7 +130,7 @@ def score_property(
             ctdl_class=ctdl_class,
         )
         whole = run_is_whole(
-            store,
+            source,
             catalog_id,
             run_id,
             extraction_run_id,
@@ -136,7 +139,7 @@ def score_property(
         )
         if baseline_run_id is not None:
             manifest = extraction_stage_document(
-                store, catalog_id, run_id, extraction_run_id
+                source, catalog_id, run_id, extraction_run_id
             )
             whole = whole and bool(manifest and manifest.get("whole_run"))
 
@@ -188,7 +191,7 @@ def score_property(
         prop,
         tier,
     )
-    store.put_json(key, score)
+    target.put_json(key, score)
     return {**score, "score_key": key}
 
 
@@ -304,6 +307,7 @@ def format_score_table(scores: list[dict]) -> str:
 @click.command(name="match")
 @env_option()
 @source_uri_option()
+@target_uri_option()
 @baseline_uri_option()
 @click.option("--catalog-id", required=True)
 @click.option(
@@ -351,6 +355,11 @@ def format_score_table(scores: list[dict]) -> str:
     ),
 )
 @click.option(
+    "--target-azure-storage-connection-string",
+    required=False,
+    help="Required when --target-uri uses Azure.",
+)
+@click.option(
     "--baseline-azure-storage-connection-string",
     required=False,
     help=(
@@ -376,6 +385,7 @@ def format_score_table(scores: list[dict]) -> str:
 def main(
     env_name: str | None,
     source_uri: str | None,
+    target_uri: str | None,
     baseline_uri: str | None,
     catalog_id: str,
     run_id: str,
@@ -384,6 +394,7 @@ def main(
     ctdl_properties: tuple[str, ...],
     ctdl_classes: tuple[str, ...],
     source_azure_storage_connection_string: str | None,
+    target_azure_storage_connection_string: str | None,
     baseline_azure_storage_connection_string: str | None,
     json_output: bool,
     refresh_baseline: bool,
@@ -394,9 +405,10 @@ def main(
 
     Reads the extraction run from --source-uri, and the baseline files of
     the same catalog and run from --baseline-uri, which ends in golden or
-    silver. Each URI takes its own connection string, so the two can live
-    in different storage accounts. Use --exact or --partial to select a mode;
-    the default runs both. Results go into one score:
+    silver. Writes the score files to --target-uri. Each URI takes its own
+    connection string when using Azure, so all three can live in different
+    storage accounts. Use --exact or --partial to select a mode; the default
+    runs both. Results go into one score:
     extractions/<extraction run id>/scoring/<scoring run id>/<class key>/
     <property key>/<tier>-score.json.
     """
@@ -405,20 +417,31 @@ def main(
     baseline_tier(baseline_uri)
 
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
+    target_uri = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
     source_connection = resolve_connection(
         source_azure_storage_connection_string,
         source_uri,
         flag="--source-azure-storage-connection-string",
+    )
+    target_connection = resolve_connection(
+        target_azure_storage_connection_string,
+        target_uri,
+        flag="--target-azure-storage-connection-string",
     )
     baseline_connection = resolve_connection(
         baseline_azure_storage_connection_string,
         baseline_uri,
         flag="--baseline-azure-storage-connection-string",
     )
-    store = open_store(
+    source = open_store(
         source_uri,
         azure_storage_connection_string=source_connection,
         concurrency=READ_CONCURRENCY,
+    )
+
+    target = open_store(
+        target_uri,
+        azure_storage_connection_string=target_connection,
     )
 
     ref = split_stage_run_ref(run_id)
@@ -427,7 +450,7 @@ def main(
             "The supplied extraction run ID does not match --run-id"
         )
     extraction_run_id = extraction_run_id or latest_extraction_run_id(
-        store, catalog_id, run_id
+        source, catalog_id, run_id
     )
     if extraction_run_id is None:
         raise click.ClickException(
@@ -437,14 +460,14 @@ def main(
     baseline_run_id = None
     try:
         manifest = extraction_stage_document(
-            store, catalog_id, run_id, extraction_run_id
+            source, catalog_id, run_id, extraction_run_id
         )
     except StageError as exc:
         raise click.ClickException(str(exc)) from exc
     if manifest:
         baseline_run_id = run_id_for_path(manifest["root_crawl_run_id"])
     pairs = extracted_class_properties(
-        store, catalog_id, run_id, extraction_run_id
+        source, catalog_id, run_id, extraction_run_id
     )
     available_classes = tuple(dict.fromkeys(term for term, _ in pairs))
     classes = tuple(dict.fromkeys(ctdl_classes)) or available_classes
@@ -517,7 +540,8 @@ def main(
     )
     scores = [
         score_property(
-            store,
+            source,
+            target,
             baseline,
             catalog_id=catalog_id,
             run_id=run_id,
@@ -537,6 +561,7 @@ def main(
         "extraction_run_id": run_id_for_path(extraction_run_id),
         "scoring_run_id": run_id_for_path(scoring_run_id),
         "tier": baseline_tier(baseline_uri),
+        "target_uri": target_uri,
         "modes": list(modes),
         "scores": [score_summary(score) for score in scores],
     }
@@ -555,7 +580,9 @@ def main(
                 )
             )
             click.echo("")
-        click.echo("\nDetailed JSON scores and outliers saved under:")
+        click.echo(
+            f"\nDetailed JSON scores and outliers saved to {target_uri}, under:"
+        )
         click.echo(
             scores[0]["score_key"].split("/scoring/", 1)[0]
             + f"/scoring/{summary['scoring_run_id']}/"

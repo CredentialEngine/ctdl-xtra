@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
 
@@ -362,9 +363,59 @@ def test_local_store_reads_overflow_blobs_without_azure():
     assert local.exists(key)
     assert local.list_keys("catalog") == [key]
     assert local.get_bytes(key) == b"original"
+    local.put_text("catalog/normal.html", "normal")
+    assert local.list_keys("catalog") == sorted([key, "catalog/normal.html"])
     local.delete([key])
     assert not local.exists(key)
     assert cache.get(key) is None
+
+
+@pytest.mark.parametrize("component", ["provider", "writer"])
+def test_local_overflow_delete_handles_windows_invalid_name(
+    monkeypatch, component
+):
+    from common.object_store import open_store
+
+    cache = AzureObjectCache("AccountName=one", "pages")
+    key = "catalog/" + "x" * 300 + ".html"
+    cache.put(key, b"original")
+    local = open_store(str(cache.root))
+    local.put_text("catalog/normal.html", "normal")
+
+    unlink = Path.unlink
+
+    def windows_unlink(path, *args, **kwargs):
+        if path == cache.root / key:
+            error = OSError("The filename syntax is incorrect")
+            error.winerror = 123
+            raise error
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", windows_unlink)
+    errors = []
+    storage = getattr(local, component)
+    assert storage.delete_batch(keys=[key], errors=errors) == [key]
+    assert errors == []
+    assert cache.get(key) is None
+    assert local.list_keys("catalog") == ["catalog/normal.html"]
+
+
+def test_local_delete_does_not_hide_unrelated_invalid_name(monkeypatch):
+    from common.object_store import open_store
+
+    cache = AzureObjectCache("AccountName=one", "pages")
+    local = open_store(str(cache.root))
+    local.put_text("catalog/normal.html", "normal")
+
+    def invalid_name(path, *args, **kwargs):
+        error = OSError("The filename syntax is incorrect")
+        error.winerror = 123
+        raise error
+
+    monkeypatch.setattr(Path, "unlink", invalid_name)
+    with pytest.raises(RuntimeError, match="filename syntax is incorrect"):
+        local.delete(["catalog/normal.html"])
+    assert local.get_text("catalog/normal.html") == "normal"
 
 
 def test_cached_existence_avoids_remote_requests(remote, monkeypatch):

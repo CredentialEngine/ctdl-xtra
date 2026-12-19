@@ -42,34 +42,27 @@ class LocalStorageProvider:
         # Only walk the directory containing the requested prefix, not
         # every crawl, discovery and extraction in the local store.
         directory, _, partial = prefix.rpartition("/")
-        parent = self.root_path / directory
-        seen = set()
-        if parent.is_dir():
-            for entry in parent.iterdir():
-                if not entry.name.startswith(partial):
-                    continue
-                paths = entry.rglob("*") if entry.is_dir() else (entry,)
-                for path in paths:
-                    if path.is_file():
-                        key = path.relative_to(self.root_path).as_posix()
+        start = self.root_path / directory
+        seen: set[str] = set()
+        if start.is_dir():
+            for dirpath, folders, filenames in os.walk(start):
+                # The first level may include unrelated crawls or runs.
+                if Path(dirpath) == start:
+                    folders[:] = [
+                        name for name in folders if name.startswith(partial)
+                    ]
+                rel = Path(dirpath).relative_to(self.root_path).as_posix()
+                base = "" if rel == "." else rel + "/"
+                for filename in filenames:
+                    key = base + filename
+                    if key.startswith(prefix):
                         seen.add(key)
                         yield key
+        # Include overflow-only keys even if the physical folder is missing.
         for key in self.overflow.keys(prefix):
             if key not in seen:
+                seen.add(key)
                 yield key
-        # Walk only the prefix's folder, not the whole root: a root such as
-        # Downloads can hold far more files than the prefix names.
-        folder = prefix.rpartition("/")[0]
-        start = self.root_path / folder if folder else self.root_path
-        if not start.is_dir():
-            return
-        for dirpath, _, filenames in os.walk(start):
-            rel = os.path.relpath(dirpath, self.root_path).replace("\\", "/")
-            base = "" if rel == "." else rel + "/"
-            for filename in filenames:
-                key = base + filename
-                if key.startswith(prefix):
-                    yield key
 
     def iter_folders(self, *, under: str) -> Iterator[str]:
         if self.single_file_name is not None:
@@ -132,14 +125,9 @@ class LocalStorageProvider:
         deleted_keys: list[str] = []
         for key in keys:
             try:
-                try:
-                    (self.root_path / key).unlink(missing_ok=True)
-                except OSError as exc:
-                    if not is_path_length_error(exc):
-                        raise
-                self.overflow.delete(key)
+                self.overflow.delete_local(self.root_path / key, key)
                 deleted_keys.append(key)
-            except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+            except Exception as exc:
                 errors.append(f"{key}: {exc}")
         return deleted_keys
 

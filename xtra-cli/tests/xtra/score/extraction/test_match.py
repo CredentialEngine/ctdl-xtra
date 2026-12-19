@@ -101,6 +101,8 @@ def match(
             "match",
             "--source-uri",
             str(tmp_path / "data"),
+            "--target-uri",
+            str(tmp_path / "data"),
             "--baseline-uri",
             str(tmp_path / "baseline" / tier),
             "--catalog-id",
@@ -497,16 +499,19 @@ def test_the_mode_flags_are_gone(tmp_path: Path, flag: str) -> None:
     assert "No such option" in result.output
 
 
-def test_source_and_baseline_take_their_own_connection_strings(
+def test_source_target_and_baseline_take_their_own_connection_strings(
     tmp_path: Path, monkeypatch
 ) -> None:
     seed(tmp_path, [field("ceterms:name", "Composition")])
     opened: dict[str, str | None] = {}
+    target_uri = "azure://https://example.blob.core.windows.net/scores"
 
     def recording_open_store(
         uri, *, azure_storage_connection_string=None, concurrency=1
     ):
         opened[uri] = azure_storage_connection_string
+        if uri == target_uri:
+            return open_store(str(tmp_path / "scores"))
         return open_store(uri)
 
     monkeypatch.setattr(
@@ -517,15 +522,51 @@ def test_source_and_baseline_take_their_own_connection_strings(
         tmp_path,
         "--source-azure-storage-connection-string",
         "source-secret",
+        "--target-uri",
+        target_uri,
+        "--target-azure-storage-connection-string",
+        "target-secret",
         "--baseline-azure-storage-connection-string",
         "baseline-secret",
+        "--property",
+        "ceterms:name",
+        "--json",
     )
 
     assert result.exit_code == 0, result.output
     assert opened == {
         str(tmp_path / "data"): "source-secret",
+        target_uri: "target-secret",
         str(tmp_path / "baseline" / "golden"): "baseline-secret",
     }
+    summary = json.loads(result.output)
+    assert summary["target_uri"] == target_uri
+    key = summary["scores"][0]["score_key"]
+    assert (tmp_path / "scores" / key).is_file()
+    assert not (tmp_path / "data" / key).exists()
+
+
+def test_separate_local_target_only_receives_scores(tmp_path: Path) -> None:
+    seed(tmp_path, [field("ceterms:name", "Composition")])
+    source = open_store(str(tmp_path / "data"))
+    baseline_store = open_store(str(tmp_path / "baseline" / "golden"))
+    original_keys = source.list_keys()
+    baseline_keys = baseline_store.list_keys()
+    target = tmp_path / "scores"
+
+    result = match(tmp_path, "--target-uri", str(target), "--json")
+
+    assert result.exit_code == 0, result.output
+    assert source.list_keys() == original_keys
+    assert baseline_store.list_keys() == baseline_keys
+    scores = json.loads(result.output)["scores"]
+    assert sorted(open_store(str(target)).list_keys()) == sorted(
+        score["score_key"] for score in scores
+    )
+    assert len(scores) == 2
+    for score in scores:
+        saved = json.loads((target / score["score_key"]).read_text())
+        assert saved["ctdl_property"] == score["ctdl_property"]
 
 
 def test_without_a_baseline_uri_it_says_how_to_set_one(tmp_path: Path) -> None:
@@ -808,6 +849,11 @@ def test_partial_only_table_does_not_show_exact_percentage(tmp_path):
             "--source-uri",
             "azure://https://example.blob.core.windows.net/output",
             "--source-azure-storage-connection-string",
+        ),
+        (
+            "--target-uri",
+            "azure://https://example.blob.core.windows.net/scores",
+            "--target-azure-storage-connection-string",
         ),
         (
             "--baseline-uri",

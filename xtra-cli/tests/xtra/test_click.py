@@ -248,9 +248,8 @@ def test_resolve_baseline_prefers_the_flag_and_reports_a_missing_one() -> None:
             "--target-uri",
             UNIT_TEST_URI,
         ],
-        ["catalog", "clean", "--with-site-chrome-removal"],
-        ["catalog", "markdown"],
-        ["catalog", "image"],
+        ["clean", "crawl", "--with-site-chrome-removal"],
+        ["clean", "crawl", "--with-markdown"],
         ["catalog", "discover", "--with-naive"],
         ["catalog", "extract", "--with-naive", "--class", "ceterms:Course"],
     ],
@@ -259,7 +258,7 @@ def test_azure_cli_commands_require_connection(args, tmp_path, monkeypatch):
     from xtra.cli import cli
 
     monkeypatch.setenv("AZURE_STORAGE_CONNECTION_STRING", "must-not-be-used")
-    if args[1] != "crawl":
+    if args[:2] != ["catalog", "crawl"]:
         args = [
             *args,
             "--catalog-id",
