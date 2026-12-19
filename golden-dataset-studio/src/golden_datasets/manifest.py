@@ -37,6 +37,11 @@ CLASS_FIELDS = {"rule_versions": list, "rulesets": list, "annotations": lambda: 
 CRAWL_CLASS_FIELDS = {"extractions": list, "golden": list, "scores": list}
 
 
+#: Counts the manifest writes made by this process. A reader that trusts its copy for a few seconds (context.
+#: SharedManifest) checks again at once after one, so what this server wrote (import, publish, add, flag) shows now.
+WRITES = 0
+
+
 def update(root: Root, change: Callable[[dict], None], retries: int = 8) -> dict:
     """Apply `change` (which mutates the manifest in place) and write it back atomically."""
     for attempt in range(retries):
@@ -48,6 +53,7 @@ def update(root: Root, change: Callable[[dict], None], retries: int = 8) -> dict
                 root.write_json(PATH, doc, if_none_match=True)
             else:
                 root.write_json(PATH, doc, if_match=etag)
+            globals()["WRITES"] += 1
             return doc
         except ConflictError:
             time.sleep(0.05 * (attempt + 1))

@@ -30,6 +30,7 @@ class SharedManifest:
     def __init__(self):
         self._doc: dict | None = None
         self._etag: str | None = None
+        self._writes = -1  # manifest.WRITES at that check
         self._checked = float("-inf")  # when the last `stat` ran (time.monotonic)
         self._lock = threading.Lock()  # one request checks or reads it at a time; the others then reuse it
 
@@ -37,12 +38,13 @@ class SharedManifest:
         """The manifest. Within `max_age` seconds of the last check the answer is the copy already held, so the 38
         contexts of one home-page request ask storage once between them rather than once each."""
         with self._lock:
-            if self._doc is not None and time.monotonic() - self._checked < max_age:
+            if self._doc is not None and self._writes == manifest.WRITES and time.monotonic() - self._checked < max_age:
                 return self._doc
+            writes = manifest.WRITES
             st = root.stat(manifest.PATH)
             if self._doc is None or st is None or st.etag != self._etag:
                 self._doc, self._etag = manifest.load(root)
-            self._checked = time.monotonic()
+            self._checked, self._writes = time.monotonic(), writes
             return self._doc
 
     def forget_check(self) -> None:

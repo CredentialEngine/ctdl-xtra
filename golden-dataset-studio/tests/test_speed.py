@@ -282,9 +282,6 @@ def test_the_servers_contexts_download_the_manifest_once_until_it_changes(studio
     manifest.update(root, lambda doc: doc.setdefault("note", "changed"))  # a write from elsewhere (the CLI, a score)
     downloads.clear()
     st._ctx.clear()
-    assert "note" not in st.ctx(CAT).manifest()  # asked again within its few seconds: the copy it has
-    st.manifest.forget_check()  # (those seconds pass)
-    st._ctx.clear()
     assert st.ctx(CAT).manifest()["note"] == "changed" and len(downloads) >= 1
 
 
