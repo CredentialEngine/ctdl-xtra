@@ -79,7 +79,7 @@ def test_crawl_saves_pages_under_the_catalog_folder(
     doc = json.loads(result.output)
     assert doc["schema"] == "xtra-crawl-2"
     assert doc["catalog_folder"] == FOLDER
-    assert doc["run_id"] == RUN
+    assert doc["run_id"] == RUN.replace(":", "-")
     assert doc["pages_saved"] == 2
     assert doc["status"] == "complete"
 
@@ -118,7 +118,7 @@ def test_the_catalog_folder_comes_from_the_url_as_typed(
     assert (tmp_path / "catalog-atlanticcape-edu" / RUN_PATH).is_dir()
 
 
-def test_a_run_id_with_hyphens_is_accepted_and_reported_with_colons(
+def test_a_run_id_with_hyphens_is_accepted_and_reported_with_hyphens(
     tmp_path: Path, monkeypatch
 ) -> None:
     patch_crawl(monkeypatch, PAGES)
@@ -139,14 +139,14 @@ def test_a_run_id_with_hyphens_is_accepted_and_reported_with_colons(
         ],
     )
     assert hyphen.exit_code == 0, hyphen.output
-    assert json.loads(hyphen.output)["run_id"] == RUN
+    assert json.loads(hyphen.output)["run_id"] == RUN.replace(":", "-")
     assert (tmp_path / FOLDER / RUN_PATH / "crawl.json").is_file()
 
 
 def test_a_run_id_that_is_not_a_timestamp_is_rejected(tmp_path: Path) -> None:
     result = invoke(tmp_path.parent, "--run-id", "yesterday")
     assert result.exit_code != 0
-    assert "2026-09-17T14:20:01Z" in result.output
+    assert "2026-09-17T14-20-01Z" in result.output
 
 
 def test_the_limit_caps_the_run(tmp_path: Path, monkeypatch) -> None:
@@ -172,8 +172,8 @@ def test_a_run_from_an_earlier_one_copies_its_pages(
     )
     assert result.exit_code == 0, result.output
     doc = json.loads(result.output)
-    assert doc["run_id"] == NEXT
-    assert doc["from_run_id"] == RUN
+    assert doc["run_id"] == NEXT.replace(":", "-")
+    assert doc["from_run_id"] == RUN.replace(":", "-")
     assert doc["pages_saved"] == 2
     assert doc["pages_copied"] == 1
     assert SEED not in calls
@@ -191,7 +191,7 @@ def test_reusing_a_run_id_is_one_clear_error(
     assert result.exit_code == 1
     assert "Error:" in result.output
     assert "already exists" in result.output
-    assert f"--from-run-id {RUN}" in result.output
+    assert f"--from-run-id {RUN.replace(':', '-')}" in result.output
     assert "Traceback" not in result.output
     assert calls == []
 
@@ -437,7 +437,10 @@ def test_the_strategy_chosen_is_recorded_in_crawl_json(
     assert json.loads(result.output)["strategy"] == "crawl4ai"
 
 
-def test_firecrawl_without_a_key_is_a_usage_error(tmp_path: Path) -> None:
+def test_firecrawl_without_a_key_is_a_usage_error(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "ignored")
     result = CliRunner().invoke(
         cli,
         [
@@ -454,9 +457,7 @@ def test_firecrawl_without_a_key_is_a_usage_error(tmp_path: Path) -> None:
     assert "--firecrawl-api-key" in result.output
 
 
-def test_firecrawl_takes_its_key_from_the_environment(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_firecrawl_takes_an_explicit_key(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("FIRECRAWL_API_KEY", "fc-from-env")
     patch_crawl(monkeypatch, PAGES)
     result = CliRunner().invoke(
@@ -465,6 +466,8 @@ def test_firecrawl_takes_its_key_from_the_environment(
             "catalog",
             "crawl",
             "--with-firecrawl",
+            "--firecrawl-api-key",
+            "explicit-key",
             "--url",
             SEED,
             "--target-uri",

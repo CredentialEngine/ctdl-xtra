@@ -20,6 +20,7 @@ dependencies = [
   "httpx2>=2.16",
   "jsonschema>=4.0",
   "lxml>=5.0",
+  "markdownify>=1.2,<2",
   "playwright>=1.40",
   "rapidfuzz>=3.0",
 ]
@@ -51,14 +52,11 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
-# src/lib/ is the extraction engine. implementations/engine.py puts the
-# folder itself on sys.path and its modules import one another by bare
-# name, so it is not an installable package, as when it sat beside src/.
-exclude = ["lib", "lib.*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]
 testpaths = ["tests"]
+norecursedirs = ["archive", ".*", "build", "dist", "venv", "node_modules", "*.egg"]
 addopts = ["--import-mode=importlib"]
 markers = [
   "integration: tests that need Azurite or another live service",
@@ -74,7 +72,7 @@ skip_covered = false
 [tool.ruff]
 line-length = 80
 target-version = "py310"
-extend-exclude = ["htmlcov"]
+extend-exclude = ["htmlcov", "archive"]
 
 [tool.ruff.lint]
 # The ceops rule set, listed so a ruff upgrade cannot change what CI checks.
@@ -84,7 +82,6 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # load_engine() has to put src/lib/ on sys.path before the bare-name imports.
 "src/implementations/extract.py" = ["E402"]
-"src/implementations/transform.py" = ["E402"]
 # pytest.importorskip() has to run before the module that needs the SDK.
 "tests/common/test_azure_storage_provider.py" = ["E402"]
 "tests/common/test_azure_storage_writer.py" = ["E402"]

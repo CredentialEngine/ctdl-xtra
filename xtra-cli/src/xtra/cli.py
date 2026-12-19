@@ -37,6 +37,14 @@ CATALOG_COMMAND_SPECS: tuple[CommandSpec, ...] = (
 )
 
 
+CLEAN_COMMAND_SPECS: tuple[CommandSpec, ...] = (
+    CommandSpec(
+        module_name="crawl",
+        module_path="xtra.clean.crawl",
+    ),
+)
+
+
 SCORE_EXTRACTION_COMMAND_SPECS: tuple[CommandSpec, ...] = (
     CommandSpec(
         module_name="match",
@@ -90,6 +98,13 @@ def register_catalog_commands(
         )
 
 
+def register_clean_commands(group: click.Group) -> None:
+    for command_spec in CLEAN_COMMAND_SPECS:
+        group.add_command(
+            load_command(command_spec), name=command_spec.module_name
+        )
+
+
 def register_score_extraction_commands(
     group: click.Group,
 ) -> None:
@@ -111,7 +126,12 @@ def cli() -> None:
 
 @cli.group(name="catalog")
 def catalog_group() -> None:
-    """Crawl, discover, extract, and transform one catalog of any size."""
+    """Crawl, discover, extract, and transform one catalog."""
+
+
+@cli.group(name="clean")
+def clean_group() -> None:
+    """Clean the output of a stage."""
 
 
 @cli.group(name="score")
@@ -126,4 +146,5 @@ def score_extraction_group() -> None:
 
 cli.add_command(environment_group)
 register_catalog_commands(catalog_group)
+register_clean_commands(clean_group)
 register_score_extraction_commands(score_extraction_group)

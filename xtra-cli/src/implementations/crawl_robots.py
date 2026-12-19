@@ -17,10 +17,12 @@ from urllib.robotparser import RobotFileParser
 import httpx2
 from defusedxml import DefusedXmlException, ElementTree
 
-from implementations.engine import load_engine
-
 logger = logging.getLogger(__name__)
 
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+)
 ROBOTS_TIMEOUT_SECONDS = 30
 MAX_SITEMAP_DOCUMENTS = 50
 WEB_SCHEMES = frozenset({"http", "https"})
@@ -33,9 +35,7 @@ class SiteFetchError(RuntimeError):
 
 
 def browser_user_agent() -> str:
-    """The UA string shared with the Playwright context, from src/lib/config."""
-    load_engine()
-    from config import BROWSER_USER_AGENT
+    """The UA string shared with the Playwright context."""
 
     return BROWSER_USER_AGENT
 

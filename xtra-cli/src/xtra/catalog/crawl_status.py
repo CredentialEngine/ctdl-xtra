@@ -1,7 +1,7 @@
 """xtra catalog crawl status
 
   xtra catalog crawl status --url https://catalog.example.edu
-      --run-id 2026-11-04T19:30:22Z
+      --run-id 2026-11-04T19-30-22Z
 
 How far a run has got, in one line. Read-only and quick: it lists the
 run's pages without opening them, so it is safe to run while the crawl is
@@ -61,13 +61,13 @@ def open_run_store(
     if not is_iso8601_utc(run_id):
         raise click.UsageError(
             f"--run-id {run_id!r} is not a UTC timestamp. "
-            "Use 2026-09-17T14:20:01Z or 2026-09-17T14-20-01Z."
+            "Use 2026-09-17T14-20-01Z."
         )
     resolved = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
     return open_store(
         resolved,
         azure_storage_connection_string=resolve_connection(
-            azure_storage_connection_string, env_name=env_name
+            azure_storage_connection_string, resolved
         ),
     )
 

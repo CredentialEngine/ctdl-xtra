@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from common.local_storage_provider import LocalStorageProvider
 
 
@@ -12,7 +14,7 @@ def test_iter_load_and_delete(tmp_path) -> None:
         root_path=str(root), batch_size=10, read_concurrency=1
     )
     keys = list(provider.iter_keys())
-    assert "example/run/slots.json" in keys
+    assert keys == ["example/run/slots.json"]
     errors: list[str] = []
     rows = provider.load_batch(keys=["example/run/slots.json"], errors=errors)
     assert not errors
@@ -62,6 +64,44 @@ def test_iter_keys_can_be_narrowed_to_one_prefix(tmp_path) -> None:
         "a/run/one.json",
         "a/run/two.json",
     ]
+
+
+def test_iter_keys_walks_only_the_prefix_folder(tmp_path, monkeypatch) -> None:
+    root = tmp_path / "cache"
+    for rel in (
+        "a/run/one.json",
+        "a/runs/two.json",
+        "a/unrelated/three.json",
+        "b/run/four.json",
+    ):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+    provider = LocalStorageProvider(
+        root_path=str(root), batch_size=10, read_concurrency=1
+    )
+    walked: list[str] = []
+    visited: list[str] = []
+    real_walk = os.walk
+
+    def walk(top, *args, **kwargs):
+        walked.append(str(top))
+        for entry in real_walk(top, *args, **kwargs):
+            visited.append(str(entry[0]))
+            yield entry
+
+    monkeypatch.setattr(os, "walk", walk)
+    assert sorted(provider.iter_keys(name_starts_with="a/run")) == [
+        "a/run/one.json",
+        "a/runs/two.json",
+    ]
+    assert walked == [str(root / "a")]
+    assert set(visited) == {
+        str(root / "a"),
+        str(root / "a" / "run"),
+        str(root / "a" / "runs"),
+    }
+    assert list(provider.iter_keys(name_starts_with="c/run")) == []
 
 
 def test_exists_is_true_only_for_a_stored_file(tmp_path) -> None:

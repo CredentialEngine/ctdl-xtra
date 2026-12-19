@@ -8,8 +8,8 @@ from extract_doubles import fixture_page, program_page
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_inLanguage import (
-    CLASS,
     PROPERTY,
+    READERS,
     read,
     tag_language,
 )
@@ -22,8 +22,12 @@ def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:inLanguage"
 
 
-def test_it_is_read_from_courses_and_learning_programs() -> None:
-    assert CLASS == ("ceterms:Course", "ceterms:LearningProgram")
+def test_course_supports_naive_and_openai() -> None:
+    assert set(READERS["ceterms:Course"]) == {"naive", "openai"}
+
+
+def test_learning_program_supports_naive() -> None:
+    assert set(READERS["ceterms:LearningProgram"]) == {"naive"}
 
 
 def readings(page: Page) -> list[Reading]:

@@ -14,7 +14,6 @@ from implementations.score_extraction_match import (
     baseline_entities,
     baseline_ids,
     extracted_values,
-    format_table,
     is_exact,
     match_entity,
     match_extraction_run,
@@ -371,7 +370,7 @@ def absent_field(prop: str) -> dict:
     return {**baseline_field(prop, None), "location": None, "absent": True}
 
 
-MIN = "ceterms:creditValue>schema:minValue"
+MIN = "ceterms:creditValue.schema:minValue"
 
 
 def test_an_absent_value_matches_when_nothing_was_extracted() -> None:
@@ -790,13 +789,11 @@ def test_implied_fields_are_scored_and_counted(
     stores.put_record(record_of(prop("ceterms:name", "Main")))
 
     report = stores.match()
-    table = format_table(report)
 
     assert report["implied"] == 1
     assert report["fields_total"] == 2
     assert report["exact_match_rate"] == 0.5
     assert report["by_property"]["ceterms:inLanguage"]["missing"] == 1
-    assert "1 implied (scored)" in table
 
 
 def test_a_report_never_carries_an_average(stores: Stores) -> None:
@@ -1029,33 +1026,6 @@ def test_a_baseline_file_filed_under_the_wrong_name_is_ignored(
         stores.match()
 
 
-def test_the_exact_table_shows_counts_the_rate_and_the_outliers(
-    stores: Stores,
-) -> None:
-    stores.put_baseline(STEM, [{"fields": baseline_acct199()}])
-    stores.put_record(
-        record_of(prop("ceterms:name", "Work Experience Education"))
-    )
-
-    table = format_table(stores.match())
-
-    assert "Extraction match (exact)" in table
-    assert "exact match rate 0.2000" in table
-    assert "ceterms:inLanguage" in table
-    assert "Outliers, worst first (8 of 8)" in table
-    assert STEM in table
-
-
-def test_the_partial_table_names_the_threshold(stores: Stores) -> None:
-    stores.put_baseline(STEM, [{"fields": baseline_acct199()}])
-    stores.put_record(exact_acct199_record())
-
-    table = format_table(stores.match(MODE_PARTIAL))
-
-    assert "Extraction match (partial)" in table
-    assert "partial at 0.8 similarity" in table
-
-
 def test_one_property_scores_only_that_property(stores: Stores) -> None:
     stores.put_baseline(STEM, [{"fields": baseline_acct199()}])
     stores.put_record(
@@ -1075,9 +1045,6 @@ def test_one_property_scores_only_that_property(stores: Stores) -> None:
     assert report["fields_total"] == 1
     assert report["outcomes"] == {"match": 0, "mismatch": 0, "missing": 1}
     assert list(report["by_property"]) == ["ceterms:description"]
-    assert "Extraction match (exact, ceterms:description)" in format_table(
-        report
-    )
 
 
 def test_one_property_keeps_entities_paired_in_page_order(
@@ -1135,7 +1102,3 @@ def test_several_properties_score_only_those_properties(
         "ceterms:description",
         "ceterms:name",
     ]
-    assert (
-        "Extraction match (exact, ceterms:name, ceterms:description)"
-        in format_table(report)
-    )

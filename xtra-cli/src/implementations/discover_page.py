@@ -98,13 +98,11 @@ from implementations.discover_rules import (
     url_label,
     url_template,
 )
-from implementations.engine import load_engine
+from implementations.normalize_html import normalize_html
 
 
 def normalized_text(html: str) -> str:
-    """Visible text, via the normalizer the extractors already agree on."""
-    load_engine()
-    from normalize import normalize_html
+    """Visible text, read by the discovery normalizer."""
 
     return normalize_html(html)
 
@@ -932,6 +930,7 @@ class PageProfile:
     pattern_id: str = ""
     platform: str = ""
     platform_evidence: list[str] = dataclasses.field(default_factory=list)
+    openai_page_shape: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -959,6 +958,11 @@ class PageProfile:
             "pattern_id": self.pattern_id,
             "platform": self.platform,
             "platform_evidence": self.platform_evidence,
+            **(
+                {"openai_page_shape": self.openai_page_shape}
+                if self.openai_page_shape is not None
+                else {}
+            ),
         }
 
 

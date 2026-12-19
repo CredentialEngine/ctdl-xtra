@@ -406,7 +406,7 @@ def test_a_run_that_copied_its_pages_maps_the_same_way(tmp_path: Path) -> None:
     store = crawled(tmp_path, SITE_PAGES, run_id=NEXT, from_run_id=RUN)
     first = by_url(mapped(store, RUN))
     copied = by_url(mapped(store, NEXT))
-    assert copied[ENGL]["copied_from_run"] == RUN
+    assert copied[ENGL]["copied_from_run"] == RUN.replace(":", "-")
     for url, entry in first.items():
         assert copied[url].get("source_url") == entry.get("source_url")
 

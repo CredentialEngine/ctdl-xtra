@@ -6,9 +6,11 @@ import io
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager, suppress
+from threading import Lock
 from typing import BinaryIO, cast
 
 from common.azure_blob_client import blob_service_client
+from common.storage_cache import AzureObjectCache
 
 
 class AzureBlobUploadWriter(io.RawIOBase):
@@ -82,26 +84,32 @@ class AzureBlobStorageWriter:
         write_concurrency: int,
         connection_string: str,
     ) -> None:
-        from azure.core.exceptions import HttpResponseError, ResourceExistsError
-
         if not connection_string:
             raise ValueError("Azure storage connection string is required")
 
         self.container_name = container_name
         self.prefix_path = prefix_path
         self.write_concurrency = write_concurrency
+        self.cache = AzureObjectCache(connection_string, container_name)
         self.blob_service_client = blob_service_client(
             connection_string, connections=write_concurrency
         )
         self.container_client = self.blob_service_client.get_container_client(
             container_name
         )
-        try:
-            self.container_client.create_container()
-        except ResourceExistsError:
-            pass
-        except HttpResponseError:
-            pass
+        self._container_ready = False
+        self._container_lock = Lock()
+
+    def _ensure_container(self) -> None:
+        """Read-only stores never attempt a remote container creation."""
+        from azure.core.exceptions import HttpResponseError, ResourceExistsError
+
+        with self._container_lock:
+            if self._container_ready:
+                return
+            with suppress(ResourceExistsError, HttpResponseError):
+                self.container_client.create_container()
+            self._container_ready = True
 
     def _blob_key(self, key: str) -> str:
         if self.prefix_path:
@@ -118,14 +126,24 @@ class AzureBlobStorageWriter:
         from azure.storage.blob import ContentSettings
 
         uploaded_keys: list[str] = []
+        if key_contents:
+            self._ensure_container()
 
         def upload_one(key: str, content: bytes | str) -> str:
             blob_key = self._blob_key(key)
             blob_client = self.container_client.get_blob_client(blob_key)
+            self.cache.invalidate(blob_key)
             blob_client.upload_blob(
                 content,
                 overwrite=True,
                 content_settings=ContentSettings(content_type=content_type),
+            )
+            self.cache.invalidate(blob_key)
+            self.cache.put(
+                blob_key,
+                content.encode("utf-8")
+                if isinstance(content, str)
+                else content,
             )
             return blob_key
 
@@ -152,6 +170,7 @@ class AzureBlobStorageWriter:
         from azure.core.exceptions import ResourceExistsError
         from azure.storage.blob import ContentSettings
 
+        self._ensure_container()
         blob_key = self._blob_key(key)
         blob_client = self.container_client.get_blob_client(blob_key)
         try:
@@ -162,6 +181,11 @@ class AzureBlobStorageWriter:
             )
         except ResourceExistsError:
             raise FileExistsError(key) from None
+        self.cache.invalidate(blob_key)
+        self.cache.put(
+            blob_key,
+            content.encode("utf-8") if isinstance(content, str) else content,
+        )
         return blob_key
 
     @contextmanager
@@ -171,13 +195,18 @@ class AzureBlobStorageWriter:
         key: str,
         content_type: str,
     ) -> Iterator[BinaryIO]:
+        self._ensure_container()
         blob_key = self._blob_key(key)
         blob_client = self.container_client.get_blob_client(blob_key)
-        with AzureBlobUploadWriter(
-            blob_client=blob_client,
-            content_type=content_type,
-        ) as writer:
-            yield cast(BinaryIO, writer)
+        self.cache.invalidate(blob_key)
+        try:
+            with AzureBlobUploadWriter(
+                blob_client=blob_client,
+                content_type=content_type,
+            ) as writer:
+                yield cast(BinaryIO, writer)
+        finally:
+            self.cache.invalidate(blob_key)
 
     def delete_batch(
         self,
@@ -191,8 +220,10 @@ class AzureBlobStorageWriter:
 
         def delete_one(key: str) -> str:
             blob_key = self._blob_key(key)
+            self.cache.invalidate(blob_key)
             with suppress(ResourceNotFoundError):
                 self.container_client.delete_blob(blob_key)
+            self.cache.invalidate(blob_key)
             return blob_key
 
         with ThreadPoolExecutor(max_workers=self.write_concurrency) as executor:

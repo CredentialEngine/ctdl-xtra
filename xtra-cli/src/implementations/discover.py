@@ -15,16 +15,17 @@ import json
 import logging
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from common.clock import format_duration
+from common.clock import format_duration, run_id_for_path
 from common.keys import (
     crawl_key,
     discovery_key,
     discovery_root,
     page_html_key,
+    page_meta_key,
     pages_prefix,
     run_prefix,
 )
@@ -55,6 +56,7 @@ from implementations.discover_sample import (
     choose_sample,
     population_for,
 )
+from implementations.openai_llm import PROMPT_VERSION, OpenAIReader
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +132,7 @@ class DiscoveryOutcome:
     table: str
     exit_code: int = 0
     reason: str = ""
+    page_artifact_keys: tuple[str, ...] = ()
 
 
 class _Progress:
@@ -183,6 +186,24 @@ def read_crawl_document(
     """The crawl manifest for this run, or None when there is not one."""
     key = crawl_key(catalog_folder, run_id)
     try:
+        if not source.exists(key):
+            from implementations.page_stage import stage_document
+
+            doc = stage_document(source, catalog_folder, run_id)
+            root = (doc or {}).get("root_crawl_run_id", run_id)
+            candidates = (
+                crawl_key(catalog_folder, root),
+                f"{run_prefix(catalog_folder, root)}/source-crawl.json",
+                f"{run_prefix(catalog_folder, run_id)}/source-crawl.json",
+            )
+            key = next(
+                (
+                    candidate
+                    for candidate in candidates
+                    if source.exists(candidate)
+                ),
+                key,
+            )
         if not source.exists(key):
             logger.warning(
                 "CRAWL %s is missing, so this report has no provenance", key
@@ -374,7 +395,7 @@ def read_saved_pages(
         html_keys = [
             page_html_key(
                 catalog_folder,
-                run_id,
+                meta.get("html_source_run_id") or run_id,
                 meta.get("stem")
                 or key.rsplit("/", 1)[-1][: -len(".meta.json")],
             )
@@ -761,26 +782,41 @@ def run_discovery(
     source: Any,
     target: Any,
     version: str = "",
+    reader: OpenAIReader | None = None,
+    representation_kind: str = "html",
+    output_run_id: str | None = None,
+    reports_run_id: str | None = None,
 ) -> DiscoveryOutcome:
     """Profile every saved page, then write the reports. Nothing is fetched.
 
     Each phase logs as it goes or as it finishes - LIST, READ, PROFILE,
-    PATTERNS, SAMPLE, WRITE, DONE - so a run that takes minutes always
+    PATTERNS, SAMPLE, WRITE, REPORTS - so a run that takes minutes always
     says which part of the work it is doing.
     """
+    settings = replace(
+        settings,
+        run_id=run_id_for_path(settings.run_id),
+        discovery_run_id=run_id_for_path(settings.discovery_run_id),
+    )
+    if output_run_id is not None:
+        output_run_id = run_id_for_path(output_run_id)
     started = time.monotonic()
+    report_run_id = reports_run_id or output_run_id or settings.run_id
     summary_key = discovery_key(
         settings.catalog_folder,
-        settings.run_id,
+        report_run_id,
         settings.discovery_run_id,
         SUMMARY_FILE,
     )
     if target.exists(summary_key):
         raise FileExistsError(summary_key)
 
-    pages = read_saved_pages(
+    from implementations.page_stage import artifact_key, page_selection
+
+    page_id, selected = page_selection(
         source, settings.catalog_folder, settings.run_id, settings.stems
     )
+    pages = read_saved_pages(source, settings.catalog_folder, page_id, selected)
     if not pages:
         raise NoPagesError(
             f"{run_prefix(settings.catalog_folder, settings.run_id)} has no saved pages"
@@ -799,7 +835,15 @@ def run_discovery(
 
     progress = _Progress("PROFILE", len(pages))
     profiles: list[PageProfile] = []
+    page_artifact_keys = []
     for done, (meta, html) in enumerate(pages, start=1):
+        if meta.get("stage_html_sha256"):
+            from implementations.page_stage import StageError, sha256
+
+            if sha256(html.encode("utf-8")) != meta["stage_html_sha256"]:
+                raise StageError(
+                    f"HTML integrity check failed for {meta.get('stem')}"
+                )
         profiles.append(
             profile_page(
                 url=meta.get("requested_url") or meta.get("final_url") or "",
@@ -810,6 +854,35 @@ def run_discovery(
                 byte_size=meta.get("bytes"),
             )
         )
+        stem = profiles[-1].stem
+        page_artifact_keys.extend(
+            (
+                page_meta_key(settings.catalog_folder, page_id, stem),
+                page_html_key(
+                    settings.catalog_folder,
+                    meta.get("html_source_run_id") or page_id,
+                    stem,
+                ),
+            )
+        )
+        if representation_kind != "html":
+            page_artifact_keys.append(
+                artifact_key(
+                    settings.catalog_folder, page_id, stem, representation_kind
+                )
+            )
+        if reader is not None:
+            from implementations.discover_openai import classify
+            from implementations.page_stage import representation_context
+
+            context = representation_context(
+                source,
+                settings.catalog_folder,
+                page_id,
+                meta,
+                representation_kind,
+            )
+            classify(profiles[-1], html, reader, representation=context)
         progress.step(done)
     challenge_pages = count_challenge_pages(pages)
     if challenge_pages:
@@ -860,6 +933,16 @@ def run_discovery(
         provenance,
         challenge_pages=challenge_pages,
     )
+    summary["strategy"] = "openai" if reader is not None else "naive"
+    if reader is not None:
+        summary.update(model=reader.model, prompt_version=PROMPT_VERSION)
+    if output_run_id is not None:
+        summary["output_run_id"] = output_run_id
+    if representation_kind != "html":
+        summary["input_representation"] = representation_kind
+        summary["analysis_representation"] = (
+            representation_kind if reader else "html"
+        )
     exit_code, reason = sample_verdict(
         settings,
         sample,
@@ -878,7 +961,7 @@ def run_discovery(
     def write(name: str, body: str, content_type: str) -> None:
         key = discovery_key(
             settings.catalog_folder,
-            settings.run_id,
+            report_run_id,
             settings.discovery_run_id,
             name,
         )
@@ -951,7 +1034,7 @@ def run_discovery(
         "application/json",
     )
     logger.info(
-        "DONE discovery run %s in %s",
+        "REPORTS complete for discovery run %s in %s",
         settings.discovery_run_id,
         format_duration(time.monotonic() - started),
     )
@@ -964,4 +1047,5 @@ def run_discovery(
         table=patterns_table(patterns),
         exit_code=exit_code,
         reason=reason,
+        page_artifact_keys=tuple(dict.fromkeys(page_artifact_keys)),
     )

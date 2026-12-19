@@ -96,10 +96,9 @@ class ObjectStore:
 
     def get_bytes(self, key: str) -> bytes:
         errors: list[str] = []
-        rows = self.provider.load_batch(
-            keys=[self._load_key(key)], errors=errors
-        )
-        if not rows:
+        load_key = self._load_key(key)
+        rows = self.provider.load_batch(keys=[load_key], errors=errors)
+        if not rows and load_key != key:
             rows = self.provider.load_batch(keys=[key], errors=errors)
         if not rows:
             raise FileNotFoundError(key)
@@ -172,12 +171,10 @@ class ObjectStore:
         return json.loads(self.get_text(key))
 
     def exists(self, key: str) -> bool:
-        """True when the object is stored, without downloading it.
+        """Check local cache or storage existence without downloading bytes.
 
-        A crawl asks this once per frontier URL on resume, so reading the
-        whole page to answer it was both slow and wrong: it turned a
-        credential or network fault into "not saved yet" and refetched a
-        page the run already had.
+        A cache miss may require a remote HEAD. Credential or network
+        failures on misses still propagate.
         """
         return bool(self.provider.exists(self._load_key(key)))
 

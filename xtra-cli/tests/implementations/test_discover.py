@@ -197,8 +197,8 @@ def test_the_summary_counts_what_the_run_contains(
     assert summary["empty_or_error_pages"] == 2
     assert summary["platform"] == {"name": "", "pages": {}, "evidence": []}
     assert summary["unknown_share"] == 0.2
-    assert summary["run_id"] == RUN
-    assert summary["discovery_run_id"] == DISCOVERY
+    assert summary["run_id"] == RUN.replace(":", "-")
+    assert summary["discovery_run_id"] == DISCOVERY.replace(":", "-")
     assert summary["patterns_total"] >= 5
 
 
@@ -629,7 +629,10 @@ def test_saved_challenge_pages_are_counted_and_named_with_what_to_do(
     # The cause is known: the crawler stopped saving these on that date.
     assert "has not saved one since 2026-10-01" in warnings[0]
     assert "this run started 2026-09-27T07:46:53Z" in warnings[0]
-    assert f"start a new crawl with --from-run-id {RUN}" in warnings[0]
+    assert (
+        f"start a new crawl with --from-run-id {RUN.replace(':', '-')}"
+        in warnings[0]
+    )
 
 
 def test_a_run_without_challenge_pages_says_nothing_about_them(
@@ -653,7 +656,10 @@ def test_an_empty_sample_of_challenge_pages_says_to_crawl_from_the_run(
         outcome = run_discovery(settings(), source=store, target=store)
     assert outcome.exit_code == 1
     assert "3 saved pages are bot-challenge pages" in outcome.reason
-    assert f"Start a new crawl with --from-run-id {RUN}" in outcome.reason
+    assert (
+        f"Start a new crawl with --from-run-id {RUN.replace(':', '-')}"
+        in outcome.reason
+    )
     errors = [
         record.getMessage()
         for record in caplog.records
@@ -799,7 +805,7 @@ def test_every_phase_logs_a_line_in_the_order_it_runs(
         "SAMPLE",
         "PROFILED",
         "WRITE",
-        "DONE",
+        "REPORTS",
     ]
     assert lines[0] == (
         f"LIST {len(ALL_FIXTURES)} saved pages under {FOLDER}/{RUN_PATH}/pages"
@@ -808,7 +814,9 @@ def test_every_phase_logs_a_line_in_the_order_it_runs(
     assert first_write.endswith(
         f"-> {discovery_key(FOLDER, RUN, DISCOVERY, 'pages.jsonl')}"
     )
-    assert lines[-1].startswith(f"DONE discovery run {DISCOVERY} in 00:00:")
+    assert lines[-1].startswith(
+        f"REPORTS complete for discovery run {DISCOVERY} in 00:00:"
+    )
 
 
 def test_reading_and_profiling_say_how_far_they_have_got(

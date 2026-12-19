@@ -93,8 +93,8 @@ def test_a_copied_page_says_which_run_it_came_from(tmp_path: Path) -> None:
     crawled(tmp_path, run_id=NEXT, from_run_id=RUN)
     result = summary(tmp_path, "--saved", run_id=NEXT)
     assert result.exit_code == 0, result.output
-    assert f"copied from {RUN}" in result.output
-    assert f"from_run={RUN}" in result.output.splitlines()[-1]
+    assert f"copied from {RUN.replace(':', '-')}" in result.output
+    assert f"from_run={RUN.replace(':', '-')}" in result.output.splitlines()[-1]
 
 
 def test_a_run_with_nothing_fetched_says_so(tmp_path: Path) -> None:

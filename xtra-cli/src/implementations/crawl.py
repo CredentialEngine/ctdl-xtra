@@ -31,7 +31,6 @@ from urllib.parse import urlsplit, urlunsplit
 
 from common.clock import (
     format_duration,
-    run_id_for_json,
     run_id_for_path,
     utc_timestamp,
 )
@@ -613,12 +612,12 @@ class Crawler:
 
     def _run_label(self, run_id: str | None = None) -> str:
         return (
-            f"{run_id_for_json(run_id or self.settings.run_id)} of "
+            f"{run_id_for_path(run_id or self.settings.run_id)} of "
             f"{self.settings.catalog_folder}"
         )
 
     def _next_run_hint(self) -> str:
-        return f"--from-run-id {run_id_for_json(self.settings.run_id)}"
+        return f"--from-run-id {run_id_for_path(self.settings.run_id)}"
 
     def refuse_an_existing_run(self) -> None:
         prefix = run_prefix(self.settings.catalog_folder, self.settings.run_id)
@@ -634,10 +633,10 @@ class Crawler:
     def write_manifest(self) -> None:
         doc = manifest_doc(
             catalog_folder=self.settings.catalog_folder,
-            run_id=run_id_for_json(self.settings.run_id),
+            run_id=run_id_for_path(self.settings.run_id),
             created_at=self.now(),
             from_run_id=(
-                run_id_for_json(self.settings.from_run_id)
+                run_id_for_path(self.settings.from_run_id)
                 if self.settings.from_run_id
                 else None
             ),
@@ -721,7 +720,7 @@ class Crawler:
         logger.info(
             "CACHE run %s saved %s pages; each is copied when the crawl "
             "reaches it, instead of fetched",
-            run_id_for_json(cache_run),
+            run_id_for_path(cache_run),
             len(self.cache_stems),
         )
 
@@ -744,7 +743,7 @@ class Crawler:
                 "REFETCH %s the page run %s saved is a bot challenge (%s), "
                 "not the catalog page, so it is fetched again",
                 url,
-                run_id_for_json(cache_run),
+                run_id_for_path(cache_run),
                 kind,
             )
             return False
@@ -757,7 +756,7 @@ class Crawler:
                 "REFETCH %s the sidecar run %s saved cannot be read, so the "
                 "page is fetched again",
                 url,
-                run_id_for_json(cache_run),
+                run_id_for_path(cache_run),
             )
             return False
 
@@ -771,7 +770,7 @@ class Crawler:
                 "html_path": join_storage_uri(
                     self.settings.target_uri, html_key
                 ),
-                "copied_from_run": run_id_for_json(cache_run),
+                "copied_from_run": run_id_for_path(cache_run),
                 "copied_at": self.now(),
             }
         )
@@ -782,7 +781,7 @@ class Crawler:
         logger.info(
             "COPY %s (saved by run %s, no GET)",
             url,
-            run_id_for_json(cache_run),
+            run_id_for_path(cache_run),
         )
         self._follow(html, url, url, replay=True)
         self._maybe_progress()
@@ -1013,7 +1012,7 @@ class Crawler:
         return {
             "schema": CRAWL_SCHEMA,
             "catalog_folder": self.settings.catalog_folder,
-            "run_id": run_id_for_json(self.settings.run_id),
+            "run_id": run_id_for_path(self.settings.run_id),
             "seed_url": self.settings.seed_url,
             "resolved_seed_url": self.resolved_seed_url,
             "catalog_folder_matches_resolved_host": (
@@ -1050,7 +1049,7 @@ class Crawler:
             ),
             "frontier_order": FRONTIER_ORDER,
             "from_run_id": (
-                run_id_for_json(self.settings.from_run_id)
+                run_id_for_path(self.settings.from_run_id)
                 if self.settings.from_run_id
                 else None
             ),

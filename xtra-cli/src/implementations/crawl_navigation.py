@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from common.clock import format_duration, run_id_for_json, utc_timestamp
+from common.clock import format_duration, run_id_for_path, utc_timestamp
 from common.keys import (
     crawl_key,
     dedupe_key,
@@ -205,14 +205,14 @@ def read_run_facts(store: Any, catalog_folder: str, run_id: str) -> RunFacts:
     has_manifest = store.exists(manifest_key(catalog_folder, run_id))
     if not report and not has_manifest:
         raise NavigationError(
-            f"run {run_id_for_json(run_id)} of {catalog_folder} has no "
+            f"run {run_id_for_path(run_id)} of {catalog_folder} has no "
             "crawl.json and no manifest.json. Check --url and --run-id "
             "against `xtra catalog crawl status`."
         )
     locked = _locked_scope(store, catalog_folder, run_id, report)
     if not locked.seed_url:
         raise NavigationError(
-            f"run {run_id_for_json(run_id)} of {catalog_folder} does not say "
+            f"run {run_id_for_path(run_id)} of {catalog_folder} does not say "
             "which URL it started from."
         )
 
@@ -540,7 +540,7 @@ def _status(record: _Record) -> dict[str, Any]:
             "http_status": meta.get("http_status"),
         }
         if meta.get("copied_from_run"):
-            status["copied_from_run"] = meta["copied_from_run"]
+            status["copied_from_run"] = run_id_for_path(meta["copied_from_run"])
         return status
     if record.group == GROUP_FAILED:
         status = {
@@ -758,7 +758,7 @@ def build_navigation(
     logger.info(
         "NAVIGATION %s run %s: %s saved pages, %s records",
         catalog_folder,
-        run_id_for_json(run_id),
+        run_id_for_path(run_id),
         saved_count,
         len(records.by_key),
     )
@@ -819,7 +819,7 @@ def build_navigation(
     doc: dict[str, Any] = {
         "schema": NAVIGATION_SCHEMA,
         "catalog_folder": catalog_folder,
-        "run_id": run_id_for_json(run_id),
+        "run_id": run_id_for_path(run_id),
         "built_from": BUILT_FROM_SAVED_PAGES,
         "built_at": now(),
         "crawl": {

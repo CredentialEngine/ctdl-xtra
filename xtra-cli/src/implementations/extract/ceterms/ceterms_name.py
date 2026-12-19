@@ -40,6 +40,7 @@ from implementations.extract_learning_program import (
     program_name,
     program_name_element,
 )
+from implementations.extract_openai import openai_reader
 from implementations.extract_platform import TITLE_SELECTORS
 from implementations.extract_run import (
     HEADINGS,
@@ -49,14 +50,12 @@ from implementations.extract_run import (
     Reading,
     class_text,
     css_path,
+    naive_reader,
     printed_text,
     shown,
 )
 
 PROPERTY = "ceterms:name"
-# The classes it is read from, each a CTDL class the command knows. As we add more classes, we'll need to update the classes here.
-#  We probably want to extract this property to a config file, so that we can add more classes without changing the code.
-CLASS = ("ceterms:Course", "ceterms:LearningProgram")
 
 STRATEGY_PROFILE_TITLE = "profile_title"
 STRATEGY_TITLE_CLASS = "title_class"
@@ -383,3 +382,52 @@ def _page_name(occurrence: Occurrence, page: Page) -> _Candidate | None:
         strategy=STRATEGY_PAGE_NAME,
         css_path="h1" if h1 else "title",
     )
+
+
+# Supported classes and extraction strategies.
+READERS = {
+    "ceterms:Course": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            'name for the course (for example "Landscape Design"). Copy the '
+            "complete printed course title without the separately printed "
+            "course code or credit amount. Do not paraphrase. Copy the "
+            "requested value verbatim from the supplied source. Preserve "
+            "wording, spelling, capitalization, punctuation, whitespace and "
+            "printed numeric representations, including written-out numbers "
+            "and decimal places. Return the value as a string, not a number, "
+            "object or standardized code. Do not summarize, paraphrase, "
+            "translate, normalize, infer, convert or map the value. Return "
+            "null if absent.",
+        ),
+    },
+    "ceterms:LearningProgram": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            'name for the learning program (example: "Bachelor of Science in '
+            'Computer Science"). Copy the complete printed name verbatim. '
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+    },
+    "ceterms:Credential": {
+        "openai": openai_reader(
+            'name for the credential or certificate (example: "Computer '
+            'Science"). Do not confuse the category of the credential with '
+            "the specific name. Copy the exact printed name. Exclude the "
+            "award type only if it is separately stated; if it is part of the "
+            "printed name, retain it. Copy the requested value verbatim from "
+            "the supplied source. Preserve wording, spelling, capitalization, "
+            "punctuation, whitespace and printed numeric representations, "
+            "including written-out numbers and decimal places. Return the "
+            "value as a string, not a number, object or standardized code. Do "
+            "not summarize, paraphrase, translate, normalize, infer, convert "
+            "or map the value. Return null if absent.",
+        ),
+    },
+}
