@@ -130,6 +130,31 @@ def has_rules(cat: dict, cls: str | None = None) -> bool:
     return any((v or {}).get("rulesets") for c, v in classes.items() if cls is None or c == cls)
 
 
+def engineer_only(cat: dict | None) -> bool:
+    """The catalog is a research catalog (AI-drafted rules, no human review), flagged `engineer_only` in its manifest
+    entry. Unless a viewer opts in to see research catalogs, the server does not read it at all: not in the warm-up,
+    the home page's tables, the score history, the catalog list or the AI runs' queue. A load saver, not access
+    control."""
+    return bool((cat or {}).get("engineer_only"))
+
+
+def visible(entries: list[dict], research: bool) -> list[dict]:
+    """The manifest's catalog entries a view covers: every one with `research`, else without the flagged ones."""
+    return entries if research else [e for e in entries if not engineer_only(e)]
+
+
+def set_engineer_only(doc: dict, catalog: str, flag: bool) -> bool:
+    """Set or clear a catalog's flag in the manifest document; False when the manifest has no such catalog."""
+    cat = catalog_entry(doc, catalog, create=False)
+    if cat is None:
+        return False
+    if flag:
+        cat["engineer_only"] = True
+    else:
+        cat.pop("engineer_only", None)
+    return True
+
+
 def add_unique(items: list, value, key: Callable | None = None) -> None:
     k = key or (lambda x: x)
     if not any(k(x) == k(value) for x in items):

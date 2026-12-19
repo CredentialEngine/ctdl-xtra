@@ -11,6 +11,8 @@ export type RowStateName = Verdict | "fixed" | "still-wrong" | "changed-since-co
 export interface CatalogCard {
   /** the classes this catalog has none of ("Not a LearningProgram source" on the home page) */
   not_sources?: (ClassSlug)[];
+  /** a research catalog (AI-drafted rules, no human review): only in the list of a viewer who opted in */
+  engineer_only?: boolean;
   catalog: string; short: string; name: string; institution: string; platform: string; logo: string | null;
   pages: number | null; crawl: string | null; ruleset_version: number | null;
   rules_total: number; rules_approved: number; status: "ready" | "not imported" | "adding" | "failed";

@@ -96,7 +96,7 @@ def world(tmp_path):
 
     def runs_for(cat: str) -> AgentRuns:
         return AgentRuns(Ctx(root, cat), k2, 90, clock, prompter=lambda run: PROMPT | {"rules": run["scope"]["rules"]})
-    q = Queue(root, k2, runs_for, lambda: ["avc", "marshall"], cap=2, clock=clock)
+    q = Queue(root, k2, runs_for, lambda research=False: ["avc", "marshall"], cap=2, clock=clock)
     return root, k2, clock, runs_for, q
 
 
@@ -275,7 +275,7 @@ def test_two_studios_never_start_the_same_run(world):
     root, k2, clock, runs_for, q = world
     for i in range(3):
         start(runs_for("avc"), f"rule-{i}")
-    q2 = Queue(root, k2, runs_for, lambda: ["avc", "marshall"], cap=2, clock=clock)
+    q2 = Queue(root, k2, runs_for, lambda research=False: ["avc", "marshall"], cap=2, clock=clock)
     threads = [threading.Thread(target=x.tick) for x in (q, q2)]
     for t in threads:
         t.start()
@@ -373,7 +373,7 @@ class NoDeleteRoot(LocalRoot):
 def test_runs_never_delete(tmp_path):
     root, k2, clock = NoDeleteRoot(tmp_path), FakeK2(), Clock()
     ar = AgentRuns(Ctx(root, "avc"), k2, 90, clock, prompter=lambda r: PROMPT)
-    q = Queue(root, k2, lambda c: ar, lambda: ["avc"], clock=clock)
+    q = Queue(root, k2, lambda c: ar, lambda research=False: ["avc"], clock=clock)
     a = start(ar)
     q.tick()
     ar.done(a["run_id"], "Couldn't publish", failed=True, by="agent", summary="## Report\n")
@@ -475,7 +475,7 @@ def test_routes_watch_cancel_and_queue(tmp_path):
     b = ar.start({"kind": "rules", "rules": ["course-code"]}, "Seth Alt")
     ar.prompter = None
     st.queue.runs_for = lambda f: ar
-    st.queue.catalogs = lambda: ["avc"]
+    st.queue.catalogs = lambda research=False: ["avc"]
     st.queue.tick()
     d = c.get("/api/catalogs/avc/agent-runs/current").json()
     assert [(r["run_id"], r["state"]) for r in d["runs"]] == [(a["run_id"], "running"), (b["run_id"], "waiting")]

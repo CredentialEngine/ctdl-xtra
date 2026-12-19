@@ -35,7 +35,7 @@ from ..review import (
     norm,
     reset_clears,
 )
-from .state import not_found, studio
+from .state import REQUEST_RESEARCH, not_found, studio
 
 router = APIRouter(prefix="/api")
 
@@ -73,7 +73,7 @@ NO_MATCH = {"value": None, "status": "none", "full_css_path": None, "char_start"
 @router.get("/catalogs")
 def catalogs(request: Request) -> list[dict]:
     st = studio(request)
-    entries = {c["catalog"]: c for c in st.ctx(next(iter(CATALOGS))).manifest()["catalogs"]}
+    entries = {c["catalog"]: c for c in st.catalogs_of_view()}  # research catalogs only for a viewer who opted in
     folders = sorted(set(CATALOGS) | set(entries), key=lambda folder: _shown_name(folder, entries))
     cards = _with_catalogs_being_added(st, entries, [_catalog_card(st, f, entries.get(f)) for f in folders])
     telemetry.set({"ce.catalogs.count": len(cards), "ce.catalogs.ready": sum(c["status"] == "ready" for c in cards),
@@ -111,7 +111,9 @@ def _catalog_card(st, folder: str, entry: dict | None) -> dict:
             "status": "not imported",
             # the classes this catalog has none of (the home page says "Not a LearningProgram source"): the
             # catalog's entry in the manifest, else catalogs.py
-            "not_sources": list((entry or {}).get("not_sources") or meta.get("not_sources") or [])}
+            "not_sources": list((entry or {}).get("not_sources") or meta.get("not_sources") or []),
+            # a research catalog (the home page marks it; only a viewer who opted in gets it)
+            "engineer_only": manifest.engineer_only(entry)}
     if entry:
         card.update(_crawl_progress(st, folder, entry))
     return card
@@ -439,7 +441,8 @@ def _property_ids_in_order(request: Request, snap: Snapshot) -> dict[str, list[s
 
 
 def _expert_counts(request: Request, snap: Snapshot) -> Counter:
-    with_rules = [c["catalog"] for c in snap.ctx.manifest()["catalogs"] if manifest.has_rules(c, snap.ctx.cls)]
+    seen = manifest.visible(snap.ctx.manifest()["catalogs"], REQUEST_RESEARCH.get())
+    with_rules = [c["catalog"] for c in seen if manifest.has_rules(c, snap.ctx.cls)]
     return human_reviewed_counts(snap.ctx.root, with_rules, studio(request).ctx)
 
 

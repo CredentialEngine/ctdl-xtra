@@ -42,6 +42,7 @@ vi.mock("../api/client", () => ({ api: {
   catalogsSummary: (b: ScoreBasis, cls?: string) => { calls.push(`${b}:${cls}`); return Promise.resolve(cls === "learningprogram" ? LP_SUM : cls === "credential" ? CRED_SUM : summary(b)); },
   scoreHistory: () => new Promise(() => {}), propertyStatuses: () => Promise.resolve({}),
 } }));
+import { setIdentity } from "../shell/reviewer";
 import CatalogPicker from "./CatalogPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,5 +133,49 @@ describe("the catalogs table", () => {
     await act(async () => button("xtra score").click());
     expect(location.hash).toBe("#/?v=score");
     expect(host.querySelector("[data-testid=catalogs-menu]")).not.toBeNull();
+  });
+});
+
+describe("research catalogs", () => {
+  const RESEARCH = card({ catalog: "uark", short: "uark", name: "UARK", institution: "University of Arkansas", engineer_only: true });
+  const clearCookie = () => { document.cookie = "studio_research=; path=/; max-age=0"; };
+  const asRole = (role: "sme" | "engineer") => setIdentity("Eric", role);
+  const toggle = () => host.querySelector<HTMLInputElement>(".rs-toggle input");
+  beforeEach(clearCookie);
+  afterEach(clearCookie);
+
+  it("shows the toggle to engineers only", async () => {
+    asRole("sme");
+    await render();
+    expect(toggle()).toBeNull();
+    act(() => root.unmount()); root = createRoot(host);
+    asRole("engineer");
+    await render();
+    expect(toggle()).not.toBeNull();
+    expect(toggle()!.checked).toBe(false);
+  });
+
+  it("sets the cookie, asks again and marks the research rows", async () => {
+    asRole("engineer");
+    await render();
+    expect(host.querySelector(".rs-tag")).toBeNull();
+    CARDS.push(RESEARCH);
+    try {
+      const before = calls.length;
+      await act(async () => toggle()!.click());
+      expect(document.cookie).toContain("studio_research=1");
+      expect(calls.length).toBeGreaterThan(before);  // the summaries were asked for again
+      expect(host.querySelector(".rs-tag")?.textContent).toBe("research");
+      expect(host.querySelector(".rs-tag")?.closest("tr")?.textContent).toContain("University of Arkansas");
+      await act(async () => toggle()!.click());
+      expect(document.cookie).not.toContain("studio_research=1");
+    } finally { CARDS.pop(); }
+  });
+
+  it("explains the toggle in a tooltip", async () => {
+    asRole("engineer");
+    await render();
+    await act(async () => { toggle()!.parentElement!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); toggle()!.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
+    expect(document.body.textContent).toContain("AI-drafted rules, no human review");
   });
 });

@@ -206,21 +206,22 @@ def catalogs_summary(request: Request, basis: str = "human") -> dict:
     return home_summary(studio(request), REQUEST_CLASS.get(), basis)
 
 
-def home_summary(st, cls: str, basis: str = "human") -> dict:
+def home_summary(st, cls: str, basis: str = "human", research: bool | None = None) -> dict:
     """`/catalogs-summary` for a class. Cold, it loads every catalog's latest extraction and works out its golden
     dataset's values (a minute or two on the biggest catalogs); `st.cache` keeps each catalog's part until it changes,
     and the server works it out once when it starts (`Studio.warm_home`), so the first visit doesn't wait for it.
     One at a time per class: a visit while it's being worked out waits for it, then reads the cache, rather than
-    working it all out a second time alongside."""
+    working it all out a second time alongside. Research catalogs (manifest.engineer_only) are covered only for a
+    viewer who opted in (`research`, else the request's): the default view never reads them, so it costs what it did
+    before they were added; the opted-in view works them out when it first asks."""
     with _HOME_LOCKS.setdefault(cls, threading.Lock()):
-        return _home_summary(st, cls, basis)
+        return _home_summary(st, cls, basis, st.catalogs_of_view(research))
 
 
 _HOME_LOCKS: dict[str, threading.Lock] = {}
 
 
-def _home_summary(st, cls: str, basis: str) -> dict:
-    entries = st.ctx(next(iter(CATALOGS))).manifest()["catalogs"]
+def _home_summary(st, cls: str, basis: str, entries: list[dict]) -> dict:
     out = {e["catalog"]: _catalog_summary(st, e["catalog"], cls, basis) for e in entries if _has_extraction(e, cls)}
     root = st.ctx(next(iter(CATALOGS))).root
     counts = human_reviewed_counts(root, [e["catalog"] for e in entries if manifest.has_rules(e, cls)],
@@ -253,7 +254,7 @@ def score_history(request: Request, last: int = 7) -> dict:
     (Golden and Silver counts, exact and partial apart, what scored it)."""
     st = studio(request)
     cls = REQUEST_CLASS.get()
-    entries = st.ctx(next(iter(CATALOGS))).manifest()["catalogs"]
+    entries = st.catalogs_of_view()
     cats = [e["catalog"] for e in entries if manifest.has_rules(e, cls)]
     root = st.ctx(next(iter(CATALOGS))).root
     tiers, labels = scores.column_tiers(cls), scores.column_labels(cls)

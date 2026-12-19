@@ -13,7 +13,7 @@ from fastapi import HTTPException, Request
 from starlette.responses import JSONResponse
 
 from .. import classes
-from ..catalogs import resolve
+from ..catalogs import CATALOGS, resolve
 from ..context import Ctx, SharedManifest
 from ..errors import UserError
 from ..storage import Root, open_root
@@ -98,7 +98,7 @@ class Studio:
     def _warm_rule_lists(self) -> None:
         from .. import telemetry
 
-        for folder, cls in self.catalog_folders():
+        for folder, cls in self.catalog_folders():  # the default view: research catalogs warm when a viewer asks
             REQUEST_CLASS.set(cls)
             try:
                 with telemetry.span("warm.rules", {"ce.catalog.folder": folder, "ce.class": cls}):
@@ -130,17 +130,36 @@ class Studio:
         ctx = self.ctx(folder, cls)
         return AgentRuns(ctx, self.k2, self.agent_minutes, prompter=studio_prompter(ctx, self.azure_root))
 
-    def catalog_folders(self) -> list[tuple[str, str]]:
+    def catalog_folders(self, research: bool = False) -> list[tuple[str, str]]:
         """Every catalog in the manifest, with each class that has rules there: the queue looks at each one's live
-        runs (each catalog and class has its own runs and lock; all of them share the queue's places)."""
+        runs (each catalog and class has its own runs and lock; all of them share the queue's places). Research
+        catalogs (manifest.engineer_only) only with `research`: the default view never reads them."""
         from .. import manifest
 
         try:
             doc, _ = manifest.load(self.root)
         except FileNotFoundError:
             return []
-        return [(c["catalog"], cls) for c in doc.get("catalogs", []) for cls in classes.SLUGS
-                if manifest.has_rules(c, cls) or cls == "course"]
+        return [(c["catalog"], cls) for c in manifest.visible(doc.get("catalogs", []), research)
+                for cls in classes.SLUGS if manifest.has_rules(c, cls) or cls == "course"]
+
+    def catalogs_of_view(self, research: bool | None = None) -> list[dict]:
+        """The manifest's catalog entries the request's view covers (`research`: the viewer opted in to research
+        catalogs; None: read it from the request, see REQUEST_RESEARCH)."""
+        from .. import manifest
+
+        research = REQUEST_RESEARCH.get() if research is None else research
+        return manifest.visible(self.ctx(next(iter(CATALOGS))).manifest()["catalogs"], research)
+
+    def research_view_for(self, catalog: str | None = None) -> bool:
+        """Whether a request about `catalog` looks at research catalogs: the viewer opted in, or the catalog is one
+        (its own runs are in the queue's research view, so its page can show its place in line)."""
+        from .. import manifest
+
+        if REQUEST_RESEARCH.get():
+            return True
+        entries = self.ctx(next(iter(CATALOGS))).manifest()["catalogs"]
+        return bool(catalog) and any(c["catalog"] == resolve(catalog) and manifest.engineer_only(c) for c in entries)
 
     def ctx(self, catalog: str, cls: str | None = None) -> Ctx:
         """A catalog's context for a class: `cls`, else the request's (`?class=`), else Course."""
@@ -154,6 +173,38 @@ class Studio:
 
 #: The class a request asks for (`?class=learningprogram`); Course when it names none.
 REQUEST_CLASS: ContextVar[str] = ContextVar("request_class", default="course")
+
+
+#: Whether the request's viewer opted in to research catalogs (the `studio_research` cookie, `ResearchView`).
+REQUEST_RESEARCH: ContextVar[bool] = ContextVar("request_research", default=False)
+RESEARCH_COOKIE = "studio_research"
+
+
+class ResearchView:
+    """ASGI middleware: the `studio_research=1` cookie (set in the browser by the engineer's "Research catalogs" toggle)
+    → REQUEST_RESEARCH, which every route that reads many catalogs asks (`Studio.catalogs_of_view`). Without it, the
+    request never reads a research catalog."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        token = REQUEST_RESEARCH.set(_wants_research(scope))
+        try:
+            return await self.app(scope, receive, send)
+        finally:
+            REQUEST_RESEARCH.reset(token)
+
+
+def _wants_research(scope) -> bool:
+    for name, value in scope.get("headers", []):
+        if name == b"cookie":
+            pairs = (part.strip().partition("=") for part in value.decode("latin-1").split(";"))
+            if any(k == RESEARCH_COOKIE and v == "1" for k, _, v in pairs):
+                return True
+    return False
 
 
 class ClassParam:
