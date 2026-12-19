@@ -89,6 +89,7 @@ def test_writer_upload_and_delete_with_prefix(monkeypatch) -> None:
         write_concurrency=1,
         connection_string="UseDevelopmentStorage=true",
     )
+    assert not service.container.created
     errors: list[str] = []
     uploaded = writer.upload_batch(
         key_contents={"example/slots.json": "{}"},
@@ -97,6 +98,7 @@ def test_writer_upload_and_delete_with_prefix(monkeypatch) -> None:
     )
     assert not errors
     assert uploaded == ["catalogs/example/slots.json"]
+    assert service.container.created
     assert "catalogs/example/slots.json" in service.container.clients
     deleted = writer.delete_batch(keys=["example/slots.json"], errors=errors)
     assert deleted == ["catalogs/example/slots.json"]
@@ -133,6 +135,13 @@ def test_writer_carries_on_when_the_container_cannot_be_created(
     service.container.create_container = refuse
     writer = _writer(monkeypatch, service, prefix_path="")
     assert writer.describe_location() == "azure://xtra"
+    errors: list[str] = []
+    assert writer.upload_batch(
+        key_contents={"new.json": "{}"},
+        content_type="application/json",
+        errors=errors,
+    ) == ["new.json"]
+    assert not errors
 
 
 def test_writer_upload_batch_records_a_failed_upload(monkeypatch) -> None:

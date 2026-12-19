@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from implementations.discover_dom import parse
 from implementations.extract.ceterms.ceterms_inCatalog import (
-    CLASS,
     PROPERTY,
+    READERS,
     STRATEGY_PAGE_URL,
     read,
 )
@@ -35,8 +35,8 @@ def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:inCatalog"
 
 
-def test_it_is_read_from_courses() -> None:
-    assert CLASS == ("ceterms:Course",)
+def test_course_supports_naive_and_openai() -> None:
+    assert set(READERS["ceterms:Course"]) == {"naive", "openai"}
 
 
 def test_every_course_on_a_page_is_in_that_page() -> None:

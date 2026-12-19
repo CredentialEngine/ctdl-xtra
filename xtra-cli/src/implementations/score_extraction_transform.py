@@ -30,12 +30,14 @@ from common.keys import (
     EXTRACTION_SUMMARY_FILE,
     extraction_run_prefix,
     extractions_root,
+    normalize_property_path,
     page_html_key,
     page_stem,
     property_from_key,
     property_key,
     record_key,
     records_prefix,
+    split_stage_run_ref,
 )
 from implementations.discover_dom import parse
 
@@ -94,6 +96,9 @@ def latest_extraction_run_id(
     given its own name is never the newest. Only folders are listed:
     never the files of every run.
     """
+    ref = split_stage_run_ref(run_id)
+    if ref and ref[1] == "extract":
+        return ref[2]
     runs = [
         name
         for name in store.list_folders(extractions_root(catalog_id, run_id))
@@ -109,7 +114,7 @@ def _class_folders(
     return [
         f"{run}/{name}"
         for name in store.list_folders(run)
-        if name != EXTRACTION_SCORING_DIR
+        if name not in {EXTRACTION_SCORING_DIR, "openai"}
     ]
 
 
@@ -119,16 +124,38 @@ def property_folders(
     run_id: str,
     extraction_run_id: str,
     prop: str,
+    *,
+    ctdl_class: str | None = None,
 ) -> list[str]:
-    """The property's folder in each class of the run that has it."""
+    """The property's folders, optionally restricted to one class."""
     key = property_key(prop)
     return [
         f"{folder}/{key}"
         for folder in _class_folders(
             store, catalog_id, run_id, extraction_run_id
         )
-        if key in store.list_folders(folder)
+        if (
+            ctdl_class is None
+            or folder.rsplit("/", 1)[-1] == property_key(ctdl_class)
+        )
+        and key in store.list_folders(folder)
     ]
+
+
+def extracted_class_properties(
+    store: Any, catalog_id: str, run_id: str, extraction_run_id: str
+) -> list[tuple[str, str]]:
+    """The class/property pairs actually extracted, not a cross product."""
+    return sorted(
+        (
+            property_from_key(folder.rsplit("/", 1)[-1]),
+            property_from_key(key),
+        )
+        for folder in _class_folders(
+            store, catalog_id, run_id, extraction_run_id
+        )
+        for key in store.list_folders(folder)
+    )
 
 
 def extracted_properties(
@@ -152,15 +179,22 @@ def extraction_records(
     run_id: str,
     extraction_run_id: str,
     prop: str,
+    *,
+    ctdl_class: str | None = None,
 ) -> ExtractionRecords:
     """One property's resource files in one extraction run, as records.
 
-    Only the property's own <resource_id>.json files are read, in every
-    class it was read from: not its index or summary, and nothing of
-    another property.
+    Only the property's own <resource_id>.json files are read, restricted
+    to the selected class when provided: not its index or summary, and
+    nothing of another property.
     """
     folders = property_folders(
-        store, catalog_id, run_id, extraction_run_id, prop
+        store,
+        catalog_id,
+        run_id,
+        extraction_run_id,
+        prop,
+        ctdl_class=ctdl_class,
     )
     keys = sorted(
         key
@@ -169,7 +203,16 @@ def extraction_records(
         if _is_resource_file(key[len(folder) + 1 :])
     )
     run = extraction_run_prefix(catalog_id, run_id, extraction_run_id)
-    if not keys:
+    # A completed class/property extraction can legitimately have zero
+    # resources. Its summary distinguishes that from an unexecuted property.
+    if not keys and not (
+        ctdl_class is not None
+        and folders
+        and all(
+            store.exists(f"{folder}/{EXTRACTION_SUMMARY_FILE}")
+            for folder in folders
+        )
+    ):
         raise ExtractionReportError(
             f"no {prop} resource files in {run}. "
             "Run xtra catalog extract first."
@@ -191,7 +234,9 @@ def extraction_records(
             },
         )
         if value.get("value") is not None:
-            resource["expected"][value["ctdl_property"]] = value["value"]
+            resource["expected"][
+                normalize_property_path(value["ctdl_property"])
+            ] = value["value"]
         resource["_css"] = resource["_css"] or css_from_notes(
             value.get("notes") or ""
         )
@@ -221,7 +266,8 @@ def _source_stem(value: dict[str, Any]) -> str:
     under different stems can end on the same address, so the stem comes
     from `source_html` when the file names it, else from the address."""
     source_html = str(value.get("source_html") or "")
-    name = source_html.rstrip("/").rsplit("/", 1)[-1]
+    # Saved paths may come from Windows even when scoring on another OS.
+    name = source_html.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
     if name.endswith(".html"):
         return name[: -len(".html")]
     return page_stem(value["source_url"])
@@ -247,6 +293,8 @@ def run_is_whole(
     run_id: str,
     extraction_run_id: str,
     prop: str,
+    *,
+    ctdl_class: str | None = None,
 ) -> bool:
     """True when the property was read from every page it was given.
 
@@ -256,7 +304,12 @@ def run_is_whole(
     with no summary: one that failed, or is still writing.
     """
     folders = property_folders(
-        store, catalog_id, run_id, extraction_run_id, prop
+        store,
+        catalog_id,
+        run_id,
+        extraction_run_id,
+        prop,
+        ctdl_class=ctdl_class,
     )
     if not folders:
         return False

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import urllib.request
 from pathlib import Path
 
 import httpx2
@@ -23,8 +22,7 @@ def no_network(request, monkeypatch) -> None:
         return
 
     def refuse(*args, **kwargs):
-        target = args[0] if args else ""
-        url = getattr(target, "full_url", target)
+        url = args[0] if args else ""
         raise AssertionError(
             f"a unit test tried to open {url!r}. Inject a fake instead, or "
             "mark the test with @pytest.mark.integration."
@@ -36,7 +34,6 @@ def no_network(request, monkeypatch) -> None:
             "fetcher_factory, or mark the test with @pytest.mark.integration."
         )
 
-    monkeypatch.setattr(urllib.request, "urlopen", refuse)
     monkeypatch.setattr(
         httpx2.HTTPTransport,
         "handle_request",
@@ -52,7 +49,9 @@ def isolated_config_dir(tmp_path_factory, monkeypatch) -> Path:
     """Keep tests off the developer's real ~/.xtra/config.json."""
     directory = tmp_path_factory.mktemp("xtra-config")
     monkeypatch.setenv("XTRA_CONFIG_DIR", str(directory))
+    monkeypatch.setenv("XTRA_CACHE_DIR", str(directory / ".cache"))
     monkeypatch.delenv("XTRA_ENV", raising=False)
+    monkeypatch.delenv("XTRA_STORAGE_CACHE", raising=False)
     return directory
 
 

@@ -32,7 +32,7 @@ def source(tmp_path: Path) -> Path:
     return root
 
 
-def _invoke(source: Path, *extra: str):
+def _invoke(source: Path, *extra: str, crawl_run: str = RUN):
     args = [
         "catalog",
         "transform",
@@ -42,8 +42,8 @@ def _invoke(source: Path, *extra: str):
         str(source),
         "--catalog-id",
         CATALOG,
-        "--run-id",
-        RUN,
+        "--crawl-run-id",
+        crawl_run,
         *extra,
     ]
     return CliRunner().invoke(cli, args)
@@ -55,7 +55,7 @@ def _golden_args(*extra: str) -> list[str]:
         OWNER,
         "--extraction-run-id",
         EXTRACTION,
-        "--transform-run-id",
+        "--run-id",
         "t1",
         *extra,
     ]
@@ -76,6 +76,8 @@ def test_transform_writes_the_bulk_upload_csv(source: Path) -> None:
     assert result.exit_code == 0, result.output
     summary = json.loads(result.output)
     assert summary["class"] == TERM
+    assert summary["crawl_run_id"] == RUN
+    assert summary["run_id"] == summary["transform_run_id"] == "t1"
     assert summary["extraction_run_id"] == EXTRACTION
     assert summary["rows"] == 14
     assert summary["courses"] == 11
@@ -100,7 +102,7 @@ def test_the_newest_extraction_run_and_a_new_transform_run_are_default(
     result = _invoke(source)
     assert result.exit_code == 0, result.output
     summary = json.loads(result.output)
-    assert summary["extraction_run_id"] == "2026-12-02T02:11:51Z"
+    assert summary["extraction_run_id"] == "2026-12-02T02-11-51Z"
     transformations = source / CATALOG / RUN / "transformations"
     assert len(list(transformations.iterdir())) == 1
 
@@ -127,7 +129,7 @@ def test_offerers_are_used(source: Path) -> None:
 
 def test_without_an_owner_the_owner_columns_are_blank(source: Path) -> None:
     result = _invoke(
-        source, "--extraction-run-id", EXTRACTION, "--transform-run-id", "t1"
+        source, "--extraction-run-id", EXTRACTION, "--run-id", "t1"
     )
     assert result.exit_code == 0, result.output
     row = _rows(source)["ACCT20003"]
@@ -175,3 +177,30 @@ def test_a_run_without_course_files_is_refused(tmp_path: Path) -> None:
     result = _invoke(tmp_path, "--extraction-run-id", EXTRACTION)
     assert result.exit_code == 1
     assert "no ceterms:Course files" in result.output
+
+
+def test_explicit_transform_run_id_is_normalized(source: Path) -> None:
+    result = _invoke(
+        source,
+        "--extraction-run-id",
+        EXTRACTION,
+        "--run-id",
+        "2026-12-18T03:33:02Z",
+    )
+    assert result.exit_code == 0, result.output
+    summary = json.loads(result.output)
+    run_id = "2026-12-18T03-33-02Z"
+    assert summary["run_id"] == summary["transform_run_id"] == run_id
+    assert summary["crawl_run_id"] == RUN
+    assert (source / transform_run_prefix(CATALOG, RUN, run_id)).is_dir()
+
+
+def test_derived_run_cannot_be_the_crawl_input(source: Path) -> None:
+    result = _invoke(
+        source,
+        "--extraction-run-id",
+        EXTRACTION,
+        crawl_run="2026-10-18T21-05-00Z__chrome",
+    )
+    assert result.exit_code == 2, result.output
+    assert "Specify the original crawl run ID" in result.output

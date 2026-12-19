@@ -32,16 +32,16 @@ from implementations.extract_learning_program import (
     generated_id,
     program_name,
 )
+from implementations.extract_openai import openai_reader
 from implementations.extract_run import (
     REASON_NO_CANDIDATE,
     Occurrence,
     Page,
     Reading,
+    naive_reader,
 )
 
 PROPERTY = "ceterms:identifier"
-# The classes it is read from, each a CTDL class the command knows.
-CLASS = ("ceterms:Course", "ceterms:LearningProgram")
 
 STRATEGY_COURSE_CODE = "course_code"
 STRATEGY_PAGE_ADDRESS = "page_address"
@@ -102,3 +102,39 @@ def read_course(occurrence: Occurrence, page: Page) -> Reading:
         css_path=occurrence.css_path,
         reason=REASON_NO_CANDIDATE,
     )
+
+
+# Supported classes and extraction strategies.
+READERS = {
+    "ceterms:Course": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            'code/identifier for the course (example: "AGRI 101").Copy the '
+            "explicitly printed course identifier exactly, including "
+            "whitespace, case and punctuation. Do not construct or normalize "
+            "an identifier. Return null if absent. Copy the requested value "
+            "verbatim from the supplied source. Preserve wording, spelling, "
+            "capitalization, punctuation, whitespace and printed numeric "
+            "representations, including written-out numbers and decimal "
+            "places. Return the value as a string, not a number, object or "
+            "standardized code. Do not summarize, paraphrase, translate, "
+            "normalize, infer, convert or map the value. Return null if "
+            "absent.",
+        ),
+    },
+    "ceterms:LearningProgram": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            "code/identifier for the learning program.Copy the explicitly "
+            "printed program identifier exactly. Do not substitute the "
+            "program name for an identifier that is not printed. Return null "
+            "if absent. Copy the requested value verbatim from the supplied "
+            "source. Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+    },
+}

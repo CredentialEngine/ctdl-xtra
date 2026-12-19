@@ -6,10 +6,10 @@ import re
 
 import click
 
-from common.clock import run_id_for_path, utc_timestamp
+from common.clock import new_run_id, run_id_for_path
+from common.storage_uri import normalize_storage_uri
 from xtra.config.context import (
     resolve_baseline_uri,
-    resolve_connection_string,
     resolve_data_uri,
 )
 from xtra.config.environments import ENV_NAMES
@@ -54,9 +54,7 @@ def run_folder_name(ctx, param, value):
 
 def new_run_folder_name(ctx, param, value):
     """The same, and a new run named for now when none is passed."""
-    return run_folder_name(ctx, param, value) or run_id_for_path(
-        utc_timestamp()
-    )
+    return run_folder_name(ctx, param, value) or new_run_id()
 
 
 def blank_as_unset(ctx, param, value):
@@ -103,10 +101,9 @@ def storage_connection_options():
     def decorator(func):
         return click.option(
             "--azure-storage-connection-string",
-            envvar="AZURE_STORAGE_CONNECTION_STRING",
             required=False,
             help=(
-                "Azure Blob Storage connection string. "
+                "Required when a source or target URI uses Azure. "
                 "UseDevelopmentStorage=true for the Azurite emulator."
             ),
         )(func)
@@ -120,7 +117,6 @@ def env_option():
         "env_name",
         type=click.Choice(ENV_NAMES, case_sensitive=False),
         default=None,
-        envvar="XTRA_ENV",
         help=(
             "Environment to read and write, overriding the one saved by "
             "'xtra environment set'. Ignored when a URI is given explicitly."
@@ -140,7 +136,7 @@ def target_uri_option():
             "  https://account.blob.core.windows.net/xtra\n"
             "  azure://http://127.0.0.1:10000/devstoreaccount1/xtra\n"
             "  file:///tmp/xtra\n"
-            "  ./xtra-cache"
+            "  ./.cache"
         ),
     )
 
@@ -161,7 +157,6 @@ def baseline_uri_option():
     return click.option(
         "--baseline-uri",
         required=False,
-        envvar="XTRA_BASELINE_URI",
         callback=non_empty_string,
         help=(
             "Where the baseline files to score against live. Same URI "
@@ -191,11 +186,17 @@ def resolve_baseline(explicit: str | None, *, env_name: str | None) -> str:
 
 def resolve_connection(
     explicit: str | None,
-    *,
-    env_name: str | None,
+    *uris: str,
+    flag: str = "--azure-storage-connection-string",
 ) -> str | None:
-    """Azure secret for this run, or None when the target needs no credential."""
-    return resolve_connection_string(explicit, env_name=env_name)
+    """Require a command argument for Azure; never resolve secrets implicitly."""
+    connection = explicit if explicit and explicit.strip() else None
+    if connection is None and any(
+        normalize_storage_uri(uri).lower().startswith("azure://")
+        for uri in uris
+    ):
+        raise click.UsageError(f"{flag} is required for Azure storage.")
+    return connection
 
 
 MAX_WORKERS = 1
@@ -279,3 +280,44 @@ def limit_option():
         required=False,
         help="Stop after this many pages are saved in the run. Use 5 while testing.",
     )
+
+
+def openai_options(*, strategies=("openai", "deterministic")):
+    """Opt-in LLM strategy; the absence of a flag keeps the current path."""
+
+    def decorator(func):
+        func = click.option(
+            "--openai-timeout",
+            type=POSITIVE_INT,
+            default=120,
+            show_default=True,
+            help="OpenAI request timeout in seconds.",
+        )(func)
+        func = click.option(
+            "--openai-model",
+            "--model",
+            default=None,
+            help="OpenAI model supporting structured outputs (default: gpt-5-mini).",
+        )(func)
+        func = click.option(
+            "--openai-api-key",
+            "--api-key",
+            help="OpenAI API key. Required with --with-openai.",
+        )(func)
+        return strategy_options(*strategies)(func)
+
+    return decorator
+
+
+def openai_reader(strategy, openai_api_key, openai_model, openai_timeout):
+    """Resolve credentials only for the OpenAI strategy; never store the key."""
+    if strategy != "openai":
+        return None
+    if not openai_api_key or not openai_api_key.strip():
+        raise click.UsageError("--with-openai requires --openai-api-key.")
+    from implementations.openai_llm import DEFAULT_MODEL, OpenAIReader
+
+    model = openai_model or DEFAULT_MODEL
+    if not model.strip():
+        raise click.UsageError("--openai-model cannot be empty.")
+    return OpenAIReader(openai_api_key.strip(), model.strip(), openai_timeout)

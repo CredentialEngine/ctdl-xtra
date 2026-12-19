@@ -36,12 +36,11 @@ import re
 from implementations.discover_rules import collapse
 from implementations.extract.ceterms.ceterms_description import shown_text
 from implementations.extract_course import CODE_NEAR_START
-from implementations.extract_run import Occurrence, Page, Reading
+from implementations.extract_openai import openai_reader
+from implementations.extract_run import Occurrence, Page, Reading, naive_reader
 
 PROPERTY = "ceterms:lifeCycleStatusType"
 # The classes it is read from, each a CTDL class the command knows.
-CLASS = ("ceterms:Course",)
-
 ACTIVE = "Active"
 CEASED = "Ceased"
 CEASING = "Ceasing"
@@ -207,3 +206,23 @@ def _course_statement(text: str) -> tuple[str, str, str] | None:
         # Not gone yet, going.
         status = CEASING
     return status, collapse(match.group(0)), STRATEGY_COURSE_STATEMENT
+
+
+# Supported classes and extraction strategies.
+READERS = {
+    "ceterms:Course": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            "Copy the explicitly printed lifecycle or availability status "
+            "exactly. Do not infer Active from being listed in a catalog or "
+            "map to a controlled vocabulary. Copy the requested value "
+            "verbatim from the supplied source. Preserve wording, spelling, "
+            "capitalization, punctuation, whitespace and printed numeric "
+            "representations, including written-out numbers and decimal "
+            "places. Return the value as a string, not a number, object or "
+            "standardized code. Do not summarize, paraphrase, translate, "
+            "normalize, infer, convert or map the value. Return null if "
+            "absent.",
+        ),
+    },
+}

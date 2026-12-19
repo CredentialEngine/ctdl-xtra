@@ -46,7 +46,7 @@ def test_no_scope_prefix_is_recorded_as_empty_not_null() -> None:
 def test_the_run_a_manifest_copied_from_is_recorded() -> None:
     assert _doc()["from_run_id"] is None
     copied = _doc(from_run_id="2026-09-16T10:00:00Z")
-    assert copied["from_run_id"] == "2026-09-16T10:00:00Z"
+    assert copied["from_run_id"] == "2026-09-16T10-00-00Z"
 
 
 def test_a_manifest_changed_after_it_was_written_is_refused() -> None:

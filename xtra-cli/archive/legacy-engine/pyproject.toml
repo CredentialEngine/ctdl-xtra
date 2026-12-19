@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
+markers = ["integration: tests that need a live service"]

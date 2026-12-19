@@ -1,4 +1,4 @@
-"""UTC timestamps and durations. ISO8601 yyyy-MM-ddThh:mm:ssZ, not pack folders."""
+"""UTC event timestamps, filesystem-safe run IDs, and durations."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timezone
 
 ISO8601_UTC = "%Y-%m-%dT%H:%M:%SZ"
+RUN_ID_UTC = "%Y-%m-%dT%H-%M-%SZ"
 _ISO8601_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _PATH_SAFE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z$")
 
@@ -26,23 +27,17 @@ def is_iso8601_utc(value: str) -> bool:
 
 
 def run_id_for_path(run_id: str) -> str:
-    """Object-key form of a run id: hyphens, on every operating system.
+    """Canonical run ID for paths, JSON reports, and CLI output on every OS.
 
-    Azure blob names accept `:` and NTFS does not. Keeping the colon on
-    POSIX put the same run under a different key depending on which machine
-    wrote it, so Azure and local trees disagreed. The hyphen form is now
-    universal and JSON metadata still carries the colon form.
+    Accept legacy colon-form input, but never emit it as a run ID.
+    Event timestamps remain standard ISO 8601 and use utc_timestamp().
     """
     return run_id.replace(":", "-")
 
 
-def run_id_for_json(run_id: str) -> str:
-    """ISO8601 colon form, whichever of the two forms was typed."""
-    match = _PATH_SAFE_RE.match(run_id)
-    if not match:
-        return run_id
-    day, hour, minute, second = match.groups()
-    return f"{day}T{hour}:{minute}:{second}Z"
+def new_run_id(moment: datetime | None = None) -> str:
+    """Create a filesystem-safe UTC run ID, not an event timestamp."""
+    return run_id_for_path(utc_timestamp(moment))
 
 
 def format_duration(seconds: float) -> str:

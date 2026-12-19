@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
+from common.clock import run_id_for_path
 from common.keys import (
     PAGES_FAILED,
     PAGES_SKIPPED,
@@ -87,7 +88,7 @@ def totals_line(
         parts.append(f"copied={report.get('pages_copied')}")
         parts.append(f"fetched={report.get('pages_fetched')}")
     if report.get("from_run_id"):
-        parts.append(f"from_run={report.get('from_run_id')}")
+        parts.append(f"from_run={run_id_for_path(report['from_run_id'])}")
     parts.append(f"run={report.get('status')}")
     parts.append(f"frontier_remaining={report.get('frontier_remaining')}")
     parts.append(f"updated_at={report.get('updated_at')}")
@@ -115,7 +116,9 @@ class StatusRow:
                 attempts=meta.get("attempts"),
                 bytes=meta.get("bytes"),
                 at=str(meta.get("retrieved_at") or ""),
-                detail=f"copied from {copied}" if copied else "",
+                detail=f"copied from {run_id_for_path(copied)}"
+                if copied
+                else "",
             )
         if group == GROUP_SKIPPED:
             reason = str(meta.get("reason") or "")

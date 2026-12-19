@@ -50,8 +50,8 @@ def _course(**extra: Any) -> dict[str, dict[str, Any]]:
 
 def test_the_helper_names_properties_as_the_extraction_does() -> None:
     values = _course()
-    assert "ceterms:creditValue > schema:value" in values
-    assert "ceterms:creditValue > ceterms:creditUnitType" in values
+    assert "ceterms:creditValue.schema:value" in values
+    assert "ceterms:creditValue.ceterms:creditUnitType" in values
     assert "ceterms:name" in values
 
 

@@ -27,7 +27,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from common.clock import run_id_for_json
+from common.clock import run_id_for_path
 from common.keys import (
     TRANSFORM_MANIFEST_FILE,
     TRANSFORM_SUMMARY_FILE,
@@ -66,15 +66,15 @@ class Course:
 def read_resources(
     source: Any,
     catalog_id: str,
-    run_id: str,
+    crawl_run_id: str,
     extraction_run_id: str,
     term: str,
 ) -> tuple[dict[str, dict[str, dict[str, Any]]], list[dict[str, Any]]]:
     """Every resource of the class: its id, then each property's file by
-    property ("ceterms:creditValue > schema:value"). Files that cannot be
+    property ("ceterms:creditValue.schema:value"). Files that cannot be
     read are reported, not raised."""
     prefix = extraction_class_prefix(
-        catalog_id, run_id, extraction_run_id, term
+        catalog_id, crawl_run_id, extraction_run_id, term
     )
     keys = [
         key
@@ -84,7 +84,7 @@ def read_resources(
     if not keys:
         raise TransformError(
             f"no {term} files under {prefix}. Check --catalog-id, "
-            "--run-id and --extraction-run-id."
+            "--crawl-run-id and --extraction-run-id."
         )
     resources: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     unreadable: list[dict[str, Any]] = []
@@ -197,7 +197,7 @@ def summary(
 @dataclass(frozen=True)
 class TransformRun:
     catalog_id: str
-    run_id: str
+    crawl_run_id: str
     extraction_run_id: str
     transform_run_id: str
     term: str
@@ -220,24 +220,29 @@ def run_transform(
             f"no transform for {run.term}. Classes: {', '.join(CLASSES)}"
         )
     out_prefix = transform_run_prefix(
-        run.catalog_id, run.run_id, run.transform_run_id
+        run.catalog_id, run.crawl_run_id, run.transform_run_id
     )
     if not run.dry_run and target.list_keys(under=out_prefix):
         raise TransformError(
             f"transform run {run.transform_run_id} already exists at "
-            f"{out_prefix}. Pass another --transform-run-id."
+            f"{out_prefix}. Pass another --run-id."
         )
     resources, unreadable = read_resources(
-        source, run.catalog_id, run.run_id, run.extraction_run_id, run.term
+        source,
+        run.catalog_id,
+        run.crawl_run_id,
+        run.extraction_run_id,
+        run.term,
     )
     courses = group_courses(resources, module, options)
     report = {
         "schema": SUMMARY_SCHEMA,
         "class": run.term,
         "catalog_folder": run.catalog_id,
-        "run_id": run.run_id,
-        "extraction_run_id": run_id_for_json(run.extraction_run_id),
-        "transform_run_id": run_id_for_json(run.transform_run_id),
+        "crawl_run_id": run_id_for_path(run.crawl_run_id),
+        "run_id": run_id_for_path(run.transform_run_id),
+        "extraction_run_id": run_id_for_path(run.extraction_run_id),
+        "transform_run_id": run_id_for_path(run.transform_run_id),
         "dry_run": run.dry_run,
         "options": {
             "owned_by": options.owned_by,
@@ -251,7 +256,7 @@ def run_transform(
     if run.dry_run:
         return report
     class_prefix = transform_class_prefix(
-        run.catalog_id, run.run_id, run.transform_run_id, run.term
+        run.catalog_id, run.crawl_run_id, run.transform_run_id, run.term
     )
     target.put_text(
         f"{class_prefix}/{transform_csv_name(run.term)}",
@@ -271,9 +276,10 @@ def manifest(courses: list[Course], run: TransformRun) -> dict[str, Any]:
     return {
         "class": run.term,
         "catalog_folder": run.catalog_id,
-        "run_id": run.run_id,
-        "extraction_run_id": run_id_for_json(run.extraction_run_id),
-        "transform_run_id": run_id_for_json(run.transform_run_id),
+        "crawl_run_id": run_id_for_path(run.crawl_run_id),
+        "run_id": run_id_for_path(run.transform_run_id),
+        "extraction_run_id": run_id_for_path(run.extraction_run_id),
+        "transform_run_id": run_id_for_path(run.transform_run_id),
         "csv": transform_csv_name(run.term),
         "courses": [
             {

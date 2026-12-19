@@ -12,6 +12,8 @@ def test_cli_returns_zero_for_top_level_help() -> None:
     assert result.exit_code == 0
     assert "catalog" in result.output
     assert "environment" in result.output
+    assert "clean" in result.output
+    assert "score" in result.output
 
 
 def test_environment_help_lists_verbs() -> None:
@@ -40,8 +42,11 @@ def test_score_extraction_match_help_lists_the_run_ids() -> None:
     result = CliRunner().invoke(cli, ["score", "extraction", "match", "--help"])
     assert result.exit_code == 0
     assert "--extraction-run-id" in result.output
-    assert "--scoring-run-id" in result.output
+    assert "--run-id" in result.output
+    assert "--crawl-run-id" in result.output
     assert "--baseline-uri" in result.output
+    assert "--target-uri" in result.output
+    assert "--target-azure-storage-connection-string" in result.output
     assert "--exactly" not in result.output
 
 
@@ -72,6 +77,7 @@ def test_catalog_crawl_help_lists_strategies() -> None:
         ["catalog", "discover"],
         ["catalog", "extract"],
         ["catalog", "transform"],
+        ["clean", "crawl"],
     ],
 )
 def test_every_etl_command_accepts_env(args: list[str]) -> None:
@@ -85,6 +91,10 @@ def test_catalog_transform_takes_no_strategy() -> None:
     result = CliRunner().invoke(cli, ["catalog", "transform", "--help"])
     assert result.exit_code == 0
     assert "--with-" not in result.output
+    assert "--crawl-run-id" in result.output
+    assert "--extraction-run-id" in result.output
+    assert "--run-id" in result.output
+    assert "--transform-run-id" not in result.output
 
 
 def test_page_download_is_gone() -> None:
@@ -121,3 +131,16 @@ def test_load_command_rejects_non_click_main() -> None:
             )
     finally:
         sys.modules.pop("xtra._fake_cmd", None)
+
+
+def test_clean_is_a_top_level_group():
+    result = CliRunner().invoke(cli, ["clean", "--help"])
+    assert result.exit_code == 0
+    assert set(cli.commands["clean"].commands) == {"crawl"}
+
+
+@pytest.mark.parametrize("verb", ["clean", "image", "markdown"])
+def test_obsolete_catalog_commands_are_removed(verb):
+    result = CliRunner().invoke(cli, ["catalog", verb, "--help"])
+    assert result.exit_code == 2
+    assert "No such command" in result.output

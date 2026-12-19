@@ -216,7 +216,7 @@ def test_crawl_json_has_no_family_template_or_institution(
         "discover_only",
     ):
         assert gone not in doc
-    assert doc["run_id"] == RUN
+    assert doc["run_id"] == RUN.replace(":", "-")
     assert doc["catalog_folder"] == FOLDER
 
 
@@ -709,7 +709,9 @@ def test_twenty_blocking_failures_in_a_row_stop_the_crawl(
     assert doc["pages_failed"] == 20
     assert doc["frontier_remaining"] == 5
     assert outcome.exit_code == 1
-    assert f"continue with --from-run-id {RUN}" in outcome.reason
+    assert (
+        f"continue with --from-run-id {RUN.replace(':', '-')}" in outcome.reason
+    )
 
 
 def test_a_success_clears_the_run_of_failures(tmp_path: Path) -> None:
@@ -814,9 +816,12 @@ def test_a_run_from_another_copies_its_pages_and_never_refetches_them(
         "https://catalog.example.edu/courses/math101",
     ]
     assert outcome.crawl_doc["pages_saved"] == 3
-    assert outcome.crawl_doc["from_run_id"] == RUN
-    assert f"COPY {SEED} (saved by run {RUN}, no GET)" in caplog.text
-    assert "CACHE run 2026-09-17T14:20:01Z saved 1 pages" in caplog.text
+    assert outcome.crawl_doc["from_run_id"] == RUN.replace(":", "-")
+    assert (
+        f"COPY {SEED} (saved by run {RUN.replace(':', '-')}, no GET)"
+        in caplog.text
+    )
+    assert "CACHE run 2026-09-17T14-20-01Z saved 1 pages" in caplog.text
 
 
 def test_a_copied_page_is_whole_in_the_new_run_and_says_where_from(
@@ -834,7 +839,7 @@ def test_a_copied_page_is_whole_in_the_new_run_and_says_where_from(
     new = json.loads(
         (next_dir(tmp_path) / "pages" / f"{stem}.meta.json").read_text()
     )
-    assert new["copied_from_run"] == RUN
+    assert new["copied_from_run"] == RUN.replace(":", "-")
     assert new["copied_at"]
     assert new["retrieved_at"] == old["retrieved_at"]
     assert new["sha256"] == old["sha256"]
@@ -959,7 +964,7 @@ def test_a_run_id_typed_with_hyphens_lands_in_the_same_folder(
         sleep=lambda seconds: None,
     )
     assert run_dir(tmp_path).is_dir()
-    assert outcome.crawl_doc["run_id"] == RUN
+    assert outcome.crawl_doc["run_id"] == RUN.replace(":", "-")
 
 
 def test_the_coverage_count_groups_urls_by_their_top_folder(
@@ -1133,8 +1138,8 @@ def test_a_run_id_already_used_is_refused_before_anything_is_written(
     with pytest.raises(RunExistsError) as refused:
         crawl(tmp_path, PAGES, calls=calls)
     message = str(refused.value)
-    assert f"run {RUN} of {FOLDER} already exists" in message
-    assert f"--from-run-id {RUN}" in message
+    assert f"run {RUN.replace(':', '-')} of {FOLDER} already exists" in message
+    assert f"--from-run-id {RUN.replace(':', '-')}" in message
     assert calls == []
     assert sorted(run_dir(tmp_path).rglob("*")) == before
 
@@ -1752,7 +1757,7 @@ def test_a_cached_challenge_page_is_fetched_again_not_copied(
         refetch[0]
         .getMessage()
         .startswith(
-            f"REFETCH {ENGL_URL} the page run {RUN} saved is a bot challenge "
+            f"REFETCH {ENGL_URL} the page run {RUN.replace(':', '-')} saved is a bot challenge "
             "(aws-waf)"
         )
     )
@@ -1874,7 +1879,9 @@ def test_ctrl_c_leaves_the_page_being_fetched_for_the_next_run(
         )
         stopped = crawl(tmp_path, PAGES, before=note_engl)
     assert stopped.exit_code == 130
-    assert f"continue with --from-run-id {RUN}" in stopped.reason
+    assert (
+        f"continue with --from-run-id {RUN.replace(':', '-')}" in stopped.reason
+    )
     assert stopped.crawl_doc["frontier_remaining"] == 2
     assert current_results(tmp_path) == {SEED: "saved"}
 
@@ -1955,7 +1962,9 @@ def test_sigterm_ends_a_run_the_way_ctrl_c_does(
         )
         stopped = crawl(tmp_path, PAGES, before=note_engl)
     assert stopped.exit_code == 130
-    assert f"continue with --from-run-id {RUN}" in stopped.reason
+    assert (
+        f"continue with --from-run-id {RUN.replace(':', '-')}" in stopped.reason
+    )
     assert "INTERRUPTED by SIGTERM" in caplog.text
     report = read_report(tmp_path)
     assert report["status"] == STATUS_INCOMPLETE
@@ -2256,7 +2265,7 @@ def test_a_new_run_writes_its_manifest_with_the_scope_it_was_given(
         seed_urls=("https://catalog.example.edu/courses/engl101",),
     )
     manifest = read_manifest(tmp_path)
-    assert manifest["run_id"] == RUN
+    assert manifest["run_id"] == RUN.replace(":", "-")
     assert manifest["from_run_id"] is None
     assert "created_for" not in manifest
     assert manifest["locked"] == {
@@ -2274,8 +2283,8 @@ def test_the_next_runs_manifest_names_the_run_it_copied_from(
 ) -> None:
     crawl(tmp_path, PAGES, limit=1)
     crawl_on(tmp_path, PAGES)
-    assert read_manifest(tmp_path, NEXT)["from_run_id"] == RUN
-    assert read_manifest(tmp_path, NEXT)["run_id"] == NEXT
+    assert read_manifest(tmp_path, NEXT)["from_run_id"] == RUN.replace(":", "-")
+    assert read_manifest(tmp_path, NEXT)["run_id"] == NEXT.replace(":", "-")
 
 
 def test_the_next_run_may_narrow_the_scope_and_copies_only_what_is_in_it(
@@ -2607,7 +2616,10 @@ def test_a_browser_that_will_not_start_stops_the_run_at_once(
     outcome = crawl(tmp_path, PAGES, factory=no_browser)
     assert outcome.exit_code == 1
     assert "browser could not start" in outcome.reason
-    assert f"start a new run with --from-run-id {RUN}" in outcome.reason
+    assert (
+        f"start a new run with --from-run-id {RUN.replace(':', '-')}"
+        in outcome.reason
+    )
     doc = json.loads((run_dir(tmp_path) / "crawl.json").read_text("utf-8"))
     assert doc["status"] == STATUS_INCOMPLETE
     assert doc["pages_saved"] == 0
@@ -2814,7 +2826,7 @@ def test_crawl_json_counts_copied_and_fetched_pages(tmp_path: Path) -> None:
     pages["https://catalog.example.edu/courses/engl101"] = ENGL
     crawl(tmp_path, pages, limit=1)
     doc = crawl_on(tmp_path, pages).crawl_doc
-    assert doc["from_run_id"] == RUN
+    assert doc["from_run_id"] == RUN.replace(":", "-")
     assert doc["pages_saved"] == 2
     assert doc["pages_copied"] == 1
     assert doc["pages_fetched"] == 1

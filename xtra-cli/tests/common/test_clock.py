@@ -8,7 +8,7 @@ import pytest
 from common.clock import (
     format_duration,
     is_iso8601_utc,
-    run_id_for_json,
+    new_run_id,
     run_id_for_path,
     utc_timestamp,
 )
@@ -53,10 +53,17 @@ def test_the_run_folder_is_the_same_on_every_operating_system(
     )
 
 
-def test_json_keeps_the_colon_form_whichever_was_typed() -> None:
-    assert run_id_for_json(HYPHEN) == COLON
-    assert run_id_for_json(COLON) == COLON
-    assert run_id_for_json("not-a-run-id") == "not-a-run-id"
+def test_run_ids_are_hyphenated_whichever_form_was_typed() -> None:
+    assert run_id_for_path(HYPHEN) == HYPHEN
+    assert run_id_for_path(COLON) == HYPHEN
+    assert run_id_for_path("not-a-run-id") == "not-a-run-id"
+    assert run_id_for_path(COLON + "__chrome__md") == HYPHEN + "__chrome__md"
+
+
+def test_new_run_id_is_safe_but_event_timestamp_is_iso8601() -> None:
+    moment = datetime(2026, 9, 17, 14, 20, 1, tzinfo=timezone.utc)
+    assert new_run_id(moment) == HYPHEN
+    assert utc_timestamp(moment) == COLON
 
 
 def test_a_duration_reads_as_hours_minutes_and_seconds() -> None:

@@ -26,7 +26,7 @@ from pathlib import Path
 import click
 from click.core import ParameterSource
 
-from common.clock import is_iso8601_utc, utc_timestamp
+from common.clock import is_iso8601_utc, new_run_id, run_id_for_path
 from common.keys import catalog_folder_name
 from common.object_store import open_store
 from implementations.crawl import (
@@ -147,8 +147,7 @@ def check_scope_prefix(url: str, scope_prefix: str | None) -> None:
     "--run-id",
     default=None,
     help=(
-        "UTC run id, yyyy-MM-ddTHH:mm:ssZ or yyyy-MM-ddTHH-mm-ssZ. "
-        "Default: now. A run id is used once."
+        "UTC run id, yyyy-MM-ddTHH-mm-ssZ. Default: now. A run id is used once."
     ),
 )
 @click.option(
@@ -233,7 +232,6 @@ def check_scope_prefix(url: str, scope_prefix: str | None) -> None:
 )
 @click.option(
     "--firecrawl-api-key",
-    envvar="FIRECRAWL_API_KEY",
     required=False,
     help="API key for --with-firecrawl. Never logged and never stored.",
 )
@@ -301,24 +299,27 @@ def main(
     except StrategyOptionError as exc:
         raise click.UsageError(str(exc)) from exc
 
-    run_id = run_id or utc_timestamp()
+    run_id = run_id or new_run_id()
     if not is_iso8601_utc(run_id):
         raise click.UsageError(
             f"--run-id {run_id!r} is not a UTC timestamp. "
-            "Use 2026-09-17T14:20:01Z or 2026-09-17T14-20-01Z."
+            "Use 2026-09-17T14-20-01Z."
         )
     if from_run_id is not None and not is_iso8601_utc(from_run_id):
         raise click.UsageError(
             f"--from-run-id {from_run_id!r} is not a UTC timestamp. "
-            "Use 2026-09-17T14:20:01Z or 2026-09-17T14-20-01Z."
+            "Use 2026-09-17T14-20-01Z."
         )
+    run_id = run_id_for_path(run_id)
+    if from_run_id is not None:
+        from_run_id = run_id_for_path(from_run_id)
     check_scope_prefix(url, scope_prefix)
     include_regex = compile_rules(include_regex, "--include-regex")
     exclude_regex = compile_rules(exclude_regex, "--exclude-regex")
 
     target_uri = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
     azure_storage_connection_string = resolve_connection(
-        azure_storage_connection_string, env_name=env_name
+        azure_storage_connection_string, target_uri
     )
 
     try:

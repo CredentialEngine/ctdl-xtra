@@ -1,7 +1,7 @@
 """xtra catalog crawl summary
 
   xtra catalog crawl summary --url https://catalog.example.edu
-      --run-id 2026-11-04T19:30:22Z --failed
+      --run-id 2026-11-04T19-30-22Z --failed
 
 What a run has done, one row per URL, then the totals line. Read-only:
 safe to run while the crawl is still going.

@@ -1,6 +1,6 @@
 """xtra catalog transform
 
-  xtra catalog transform ceterms:Course --catalog-id ID --run-id TS \
+  xtra catalog transform ceterms:Course --catalog-id ID --crawl-run-id TS \
     [--owned-by CTID]
 
 Turns one class of an extraction run into the Publisher's Bulk Upload CSV.
@@ -13,6 +13,7 @@ import re
 
 import click
 
+from common.keys import run_prefix
 from common.object_store import open_store
 from implementations.score_extraction_transform import latest_extraction_run_id
 from implementations.transform_course import Options
@@ -39,6 +40,7 @@ from xtra.version import get_version
 SUMMARY_KEYS = (
     "class",
     "catalog_folder",
+    "crawl_run_id",
     "run_id",
     "extraction_run_id",
     "transform_run_id",
@@ -78,10 +80,10 @@ def ctids_option(ctx, param, value):
 @target_uri_option()
 @click.option("--catalog-id", required=True, callback=non_empty_string)
 @click.option(
-    "--run-id",
+    "--crawl-run-id",
     required=True,
-    callback=non_empty_string,
-    help="Id of the crawl run whose extractions are read (from catalog crawl).",
+    callback=run_folder_name,
+    help="Original crawl run ID whose extractions are read.",
 )
 @click.option(
     "--extraction-run-id",
@@ -89,13 +91,10 @@ def ctids_option(ctx, param, value):
     help="The extraction run to read. Default: the newest one.",
 )
 @click.option(
-    "--transform-run-id",
+    "--run-id",
+    "transform_run_id",
     callback=new_run_folder_name,
-    help=(
-        "Id of this transform run, a UTC timestamp, and the name of its "
-        "output folder. Default: now. Not the --run-id, which names the "
-        "crawl run read."
-    ),
+    help="ID of this transformation run. Default: a new UTC run ID.",
 )
 @click.option(
     "--owned-by",
@@ -120,7 +119,7 @@ def main(
     source_uri: str | None,
     target_uri: str | None,
     catalog_id: str,
-    run_id: str,
+    crawl_run_id: str,
     extraction_run_id: str | None,
     transform_run_id: str,
     owned_by: str | None,
@@ -144,10 +143,21 @@ def main(
         raise click.UsageError(
             f"no transform for {term}. Classes: {', '.join(CLASSES)}"
         )
+    try:
+        original = run_prefix(catalog_id, crawl_run_id) == (
+            f"{catalog_id.strip('/')}/{crawl_run_id}"
+        )
+    except ValueError:
+        original = False
+    if not original:
+        raise click.BadParameter(
+            "Specify the original crawl run ID, not a derived run.",
+            param_hint="--crawl-run-id",
+        )
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
     target_uri = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
     azure_storage_connection_string = resolve_connection(
-        azure_storage_connection_string, env_name=env_name
+        azure_storage_connection_string, source_uri, target_uri
     )
     source = open_store(
         source_uri,
@@ -159,11 +169,11 @@ def main(
         azure_storage_connection_string=azure_storage_connection_string,
     )
     extraction_run_id = extraction_run_id or latest_extraction_run_id(
-        source, catalog_id, run_id
+        source, catalog_id, crawl_run_id
     )
     if not extraction_run_id:
         raise click.ClickException(
-            f"no extraction run for {catalog_id} {run_id}. "
+            f"no extraction run for {catalog_id} {crawl_run_id}. "
             "Run xtra catalog extract first."
         )
     options = Options(owned_by=owned_by, offered_by=offered_by)
@@ -173,7 +183,7 @@ def main(
             target,
             TransformRun(
                 catalog_id=catalog_id,
-                run_id=run_id,
+                crawl_run_id=crawl_run_id,
                 extraction_run_id=extraction_run_id,
                 transform_run_id=transform_run_id,
                 term=term,

@@ -46,7 +46,7 @@ def test_set_accepts_a_custom_secret_variable(
     )
 
     assert result.exit_code == 0, result.output
-    assert "Secret from: CE_SANDBOX_STORAGE" in result.output
+    assert "Suggested secret variable: CE_SANDBOX_STORAGE" in result.output
     stored = json.loads(
         (isolated_config_dir / "config.json").read_text(encoding="utf-8")
     )
@@ -85,7 +85,7 @@ def test_setting_the_active_environment_again_keeps_its_settings() -> None:
 
     assert result.exit_code == 0, result.output
     assert f"Data URI:    {UNIT_TEST_URI}" in result.output
-    assert "Secret from: CE_TEST_STORAGE" in result.output
+    assert "Suggested secret variable: CE_TEST_STORAGE" in result.output
 
 
 def test_switching_environments_does_not_carry_settings_over() -> None:
@@ -102,7 +102,10 @@ def test_switching_environments_does_not_carry_settings_over() -> None:
 
     assert result.exit_code == 0, result.output
     assert "Data URI:    (not set)" in result.output
-    assert "Secret from: AZURE_STORAGE_CONNECTION_STRING" in result.output
+    assert (
+        "Suggested secret variable: AZURE_STORAGE_CONNECTION_STRING"
+        in result.output
+    )
 
 
 def test_set_dev_needs_no_data_uri() -> None:
@@ -128,14 +131,10 @@ def test_show_without_a_configured_environment() -> None:
     assert "xtra environment set" in result.output
 
 
-def test_show_reports_whether_the_secret_is_set(monkeypatch) -> None:
+def test_show_requires_explicit_credentials(monkeypatch) -> None:
     run("set", "prod", "--data-uri", UNIT_TEST_URI)
-
-    monkeypatch.delenv("AZURE_STORAGE_CONNECTION_STRING", raising=False)
-    assert "Secret set:  no" in run("show").output
-
     monkeypatch.setenv("AZURE_STORAGE_CONNECTION_STRING", "secret")
-    assert "Secret set:  yes" in run("show").output
+    assert "Pass the connection string explicitly" in run("show").output
 
 
 def test_show_never_prints_the_secret(monkeypatch) -> None:
@@ -151,10 +150,10 @@ def test_show_honours_the_env_override() -> None:
     assert "Environment: dev" in result.output
 
 
-def test_show_reads_xtra_env(monkeypatch) -> None:
+def test_show_ignores_xtra_env(monkeypatch) -> None:
     run("set", "prod", "--data-uri", UNIT_TEST_URI)
     monkeypatch.setenv("XTRA_ENV", "dev")
-    assert "Environment: dev" in run("show").output
+    assert "Environment: prod" in run("show").output
 
 
 def test_show_reports_an_environment_without_a_container() -> None:

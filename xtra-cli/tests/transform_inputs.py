@@ -47,12 +47,12 @@ def course(
         "ceterms:inLanguage": "English",
         "ceterms:lifeCycleStatusType": "Active",
         "ceterms:inCatalog": url,
-        "ceterms:creditValue > ceterms:creditUnitType": (
+        "ceterms:creditValue.ceterms:creditUnitType": (
             unit if has_credit else None
         ),
-        "ceterms:creditValue > schema:value": credits,
-        "ceterms:creditValue > schema:minValue": minimum,
-        "ceterms:creditValue > schema:maxValue": maximum,
+        "ceterms:creditValue.schema:value": credits,
+        "ceterms:creditValue.schema:minValue": minimum,
+        "ceterms:creditValue.schema:maxValue": maximum,
     }
 
 

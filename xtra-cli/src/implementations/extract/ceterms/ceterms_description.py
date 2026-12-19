@@ -65,6 +65,7 @@ from implementations.extract_learning_program import (
     LEARNING_PROGRAM_TERM,
     program_name,
 )
+from implementations.extract_openai import openai_reader
 from implementations.extract_platform import DESCRIPTION_SELECTORS
 from implementations.extract_run import (
     HEADINGS,
@@ -75,12 +76,11 @@ from implementations.extract_run import (
     Reading,
     class_text,
     css_path,
+    naive_reader,
     shown,
 )
 
 PROPERTY = "ceterms:description"
-# The classes it is read from, each a CTDL class the command knows.
-CLASS = ("ceterms:Course", "ceterms:LearningProgram")
 
 STRATEGY_PROFILE_DESCRIPTION = "profile_description"
 STRATEGY_DESCRIPTION_CLASS = "description_class"
@@ -1035,3 +1035,68 @@ def _requirements_only(text: str) -> bool:
     return bool(sentences) and all(
         REQUIREMENT_SENTENCE_RE.search(s) for s in sentences
     )
+
+
+# Supported classes and extraction strategies.
+READERS = {
+    "ceterms:Course": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            "the full description of the course. If there are links, only "
+            "extract the text. Copy the entire course description verbatim "
+            "from its first word to its last, including every sentence and "
+            "paragraph in the original order. Retain historical course "
+            "references, former course codes or titles, renumbering notices "
+            "and introductory statements (such as “Was ...”), even if "
+            "repeated in the title. Do not summarize, deduplicate, omit, "
+            "rewrite or correct any description text. Exclude only separately "
+            "stated requirements, prerequisites, corequisites, course title, "
+            "credit and navigation; do not remove sentences from the "
+            "description merely because they mention these topics. Preserve "
+            "wording, spelling and punctuation; return the full description "
+            "in both value and evidence. Copy the requested value verbatim "
+            "from the supplied source. Preserve wording, spelling, "
+            "capitalization, punctuation, whitespace and printed numeric "
+            "representations, including written-out numbers and decimal "
+            "places. Return the value as a string, not a number, object or "
+            "standardized code. Do not summarize, paraphrase, translate, "
+            "normalize, infer, convert or map the value. Return null if "
+            "absent.",
+        ),
+    },
+    "ceterms:LearningProgram": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            "the description of the learning program. Pages often include "
+            "other sections aside from the basic description, for example "
+            "containing program requirements, restrictions, etc. We don't "
+            "want any of that - we only want the program description "
+            "(directly extracted from the page). Copy the COMPLETE "
+            "description, including every paragraph and sentence, in the "
+            "original order; do not truncate it to the first few paragraphs. "
+            "If there are links, only extract the text. Copy the requested "
+            "value verbatim from the supplied source. Preserve wording, "
+            "spelling, capitalization, punctuation, whitespace and printed "
+            "numeric representations, including written-out numbers and "
+            "decimal places. Return the value as a string, not a number, "
+            "object or standardized code. Do not summarize, paraphrase, "
+            "translate, normalize, infer, convert or map the value. Return "
+            "null if absent.",
+        ),
+    },
+    "ceterms:Credential": {
+        "openai": openai_reader(
+            "the description of the credential. Can be a short description or "
+            "a long description, make sure to include all the details of the "
+            "credential such as the opportunities it provides or descriptions "
+            "of roles in the industry. Copy the full description verbatim. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+    },
+}

@@ -52,7 +52,8 @@ def environment_group() -> None:
     "--connection-string-env",
     default="",
     help=(
-        "Name of the variable holding this environment's Azure connection "
+        "Suggested shell variable for explicitly passing this environment's Azure "
+        "connection "
         "string. The secret itself is never saved to disk."
     ),
 )
@@ -89,7 +90,9 @@ def environment_set(
     click.echo(f"Active environment set to {environment.name}.")
     click.echo(f"Data URI:    {environment.data_uri or '(not set)'}")
     click.echo(f"Baseline URI: {environment.baseline_uri or '(not set)'}")
-    click.echo(f"Secret from: {environment.connection_string_env}")
+    click.echo(
+        f"Suggested secret variable: {environment.connection_string_env}"
+    )
     click.echo(f"Config:      {path}")
 
 
@@ -99,7 +102,6 @@ def environment_set(
     "env_name",
     type=_ENV_CHOICE,
     default=None,
-    envvar="XTRA_ENV",
     help="Show this environment instead of the active one.",
 )
 def environment_show(env_name: str | None) -> None:
@@ -112,10 +114,10 @@ def environment_show(env_name: str | None) -> None:
     click.echo(f"Environment: {environment.name}")
     click.echo(f"Data URI:    {environment.data_uri or '(not set)'}")
     click.echo(f"Baseline URI: {environment.baseline_uri or '(not set)'}")
-    click.echo(f"Secret from: {environment.connection_string_env}")
     click.echo(
-        "Secret set:  " + ("yes" if environment.connection_string() else "no")
+        f"Suggested secret variable: {environment.connection_string_env}"
     )
+    click.echo("Pass the connection string explicitly when using Azure.")
 
 
 @environment_group.command("list")

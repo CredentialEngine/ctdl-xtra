@@ -6,9 +6,9 @@ properties** that have golden data but no extractor:
 | Property (sheet path) | Studio label | Extractor file it would be |
 |---|---|---|
 | `ceterms:inCatalog` | In Catalog | `ceterms/ceterms_inCatalog.py` |
-| `ceterms:creditValue>schema:value` | Credit Unit Value | `ceterms/ceterms_creditValue__schema_value.py` |
-| `ceterms:creditValue>schema:minValue` | Credit Unit Min Value | `ceterms/ceterms_creditValue__schema_minValue.py` |
-| `ceterms:creditValue>schema:maxValue` | Credit Unit Max Value | `ceterms/ceterms_creditValue__schema_maxValue.py` |
+| `ceterms:creditValue.schema:value` | Credit Unit Value | `ceterms/ceterms_creditValue__schema_value.py` |
+| `ceterms:creditValue.schema:minValue` | Credit Unit Min Value | `ceterms/ceterms_creditValue__schema_minValue.py` |
+| `ceterms:creditValue.schema:maxValue` | Credit Unit Max Value | `ceterms/ceterms_creditValue__schema_maxValue.py` |
 
 File names follow `common.keys.property_key`: `>` becomes `__`, `:` becomes `_`. The `xtra catalog extract` command
 refuses a module whose name doesn't match its `PROPERTY` (`src/xtra/catalog/extract.py`, `_named_for`).

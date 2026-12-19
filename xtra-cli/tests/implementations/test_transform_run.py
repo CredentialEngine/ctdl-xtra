@@ -41,7 +41,7 @@ OPTIONS = Options(owned_by=OWNER)
 def _run(transform_run_id: str = "t1", **kwargs) -> TransformRun:
     return TransformRun(
         catalog_id=CATALOG,
-        run_id=RUN,
+        crawl_run_id=RUN,
         extraction_run_id=EXTRACTION,
         transform_run_id=transform_run_id,
         term=TERM,
@@ -131,6 +131,8 @@ def test_the_run_writes_the_csv_summary_and_manifest_only(written) -> None:
 def test_the_report_counts_rows_and_courses(written) -> None:
     _, report = written
     assert report["schema"] == SUMMARY_SCHEMA
+    assert report["crawl_run_id"] == RUN
+    assert report["run_id"] == report["transform_run_id"] == "t1"
     assert report["extraction_run_id"] == EXTRACTION
     assert report["resource_files"] == 14
     assert report["rows"] == 14
@@ -207,6 +209,8 @@ def test_the_rows_are_in_identifier_order(written) -> None:
 def test_the_manifest_names_the_extraction_and_each_course(written) -> None:
     target, _ = written
     manifest = _manifest(target)
+    assert manifest["crawl_run_id"] == RUN
+    assert manifest["run_id"] == "t1"
     assert manifest["extraction_run_id"] == EXTRACTION
     assert manifest["transform_run_id"] == "t1"
     assert manifest["csv"] == "ceterms_Course.csv"
@@ -342,3 +346,21 @@ def test_rows_are_one_course_by_identifier_else_each_alone() -> None:
     ]
     assert [c.identifier for c in courses] == ["A", "B", None, None]
     assert all("CTID" not in row for c in courses for _, row in c.rows)
+
+
+def test_spelled_out_credit_is_preserved_in_csv(tmp_path: Path) -> None:
+    source = open_store(str(tmp_path / "source"))
+    target = tmp_path / "target"
+    _put(source, "c1", "ceterms:identifier", {"value": "C1"})
+    _put(source, "c1", "ceterms:creditValue.schema:value", {"value": "three"})
+    _put(
+        source,
+        "c1",
+        "ceterms:creditValue.ceterms:creditUnitType",
+        {"value": "credit hours"},
+    )
+    report = run_transform(source, open_store(str(target)), _run(), OPTIONS)
+    row = _rows_of(target, "C1")[0]
+    assert row["Credit Value"] == "three"
+    assert row["Credit Unit Type"] == "credit hours"
+    assert report["ignored_properties"] == []

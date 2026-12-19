@@ -20,17 +20,16 @@ from __future__ import annotations
 
 from implementations.discover_rules import collapse
 from implementations.extract_course import course_code
+from implementations.extract_openai import openai_reader
 from implementations.extract_run import (
     REASON_NO_CANDIDATE,
     Occurrence,
     Page,
     Reading,
+    naive_reader,
 )
 
 PROPERTY = "ceterms:codedNotation"
-# The classes it is read from, each a CTDL class the command knows.
-CLASS = ("ceterms:Course",)
-
 STRATEGY_COURSE_CODE = "course_code"
 
 
@@ -51,3 +50,37 @@ def read(occurrence: Occurrence, page: Page) -> Reading:
         strategy=STRATEGY_COURSE_CODE,
         css_path=occurrence.css_path,
     )
+
+
+# Supported classes and extraction strategies.
+READERS = {
+    "ceterms:Course": {
+        "naive": naive_reader(read),
+        "openai": openai_reader(
+            'code/identifier for the course (example: "AGRI 101").Copy the '
+            "exact printed course code, preserving punctuation inside the "
+            "code and whitespace. Return null if absent. Copy the requested "
+            "value verbatim from the supplied source. Preserve wording, "
+            "spelling, capitalization, punctuation, whitespace and printed "
+            "numeric representations, including written-out numbers and "
+            "decimal places. Return the value as a string, not a number, "
+            "object or standardized code. Do not summarize, paraphrase, "
+            "translate, normalize, infer, convert or map the value. Return "
+            "null if absent.",
+        ),
+    },
+    "ceterms:LearningProgram": {
+        "openai": openai_reader(
+            "code/identifier for the learning program.Copy only the "
+            "explicitly printed program code, preserving punctuation and "
+            "whitespace. A program name is not a printed code. Return null if "
+            "absent. Copy the requested value verbatim from the supplied "
+            "source. Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+    },
+}

@@ -1,7 +1,7 @@
 """Built-in environment definitions.
 
 An xTRA environment names *where a run is written*, not a Keycloak realm:
-the storage account/container and which variable holds its secret.
+the storage account/container and a suggested shell variable name for passing its secret.
 
 Only `dev` ships with a usable default (Azurite). The shared environments are
 deliberately blank so nobody guesses a production account name; supply the
@@ -18,25 +18,21 @@ ENVIRONMENTS: dict[str, dict[str, str]] = {
         "data_uri": AZURITE_DATA_URI,
         "baseline_uri": "",
         "connection_string_env": DEFAULT_CONNECTION_STRING_ENV,
-        "fallback_connection_string": AZURITE_CONNECTION_STRING,
     },
     "test": {
         "data_uri": "",
         "baseline_uri": "",
         "connection_string_env": DEFAULT_CONNECTION_STRING_ENV,
-        "fallback_connection_string": "",
     },
     "sandbox": {
         "data_uri": "",
         "baseline_uri": "",
         "connection_string_env": DEFAULT_CONNECTION_STRING_ENV,
-        "fallback_connection_string": "",
     },
     "prod": {
         "data_uri": "",
         "baseline_uri": "",
         "connection_string_env": DEFAULT_CONNECTION_STRING_ENV,
-        "fallback_connection_string": "",
     },
 }
 
