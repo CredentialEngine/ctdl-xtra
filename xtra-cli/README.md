@@ -1661,6 +1661,31 @@ The legacy source and migration inventory are retained under
 which behaviors were adapted and which are reference-only rather than
 silently changing the new CLI's contracts.
 
+## Requisites with the fine-tuned model (`--with-qwen`, local only)
+
+`ceterms:requires` on `ceterms:Course` also accepts `--with-qwen`: a
+Qwen2.5-3B-Instruct model fine-tuned (LoRA) to read a course block's
+requisite lines and answer with structured profiles instead of a verbatim
+sentence. The value has up to six keys (`prerequisite`, `corequisite`,
+`coPrerequisite`, `requires`, `recommends`, `entryCondition`), each a
+ConditionProfile with `targetLearningOpportunity`, `condition`,
+`alternativeCondition`, `requiredNumber` and `description`:
+
+```json
+{"prerequisite": {"alternativeCondition": [{"targetLearningOpportunity": ["ACE 542"]},
+                                           {"condition": ["equivalent"]}]}}
+```
+
+The model runs outside xtra. `--qwen-url` says where:
+
+```bash
+
+xtra catalog extract ceterms:requires --with-qwen --qwen-url http://127.0.0.1:8080 \
+  --catalog-id <id> --crawl-run-id <run> --limit 5
+
+```
+
+
 ## Cleaning saved crawl pages
 
 Cleaning is a top-level group, like scoring. `xtra clean crawl` is the

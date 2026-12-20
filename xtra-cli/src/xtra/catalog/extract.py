@@ -75,6 +75,8 @@ from xtra.click import (
     non_empty_string,
     openai_options,
     openai_reader,
+    qwen_options,
+    qwen_reader,
     resolve_connection,
     resolve_uri,
     run_folder_name,
@@ -337,7 +339,8 @@ class _ExtractionCommand(click.Command):
     default=None,
     help="Read at most this many pages. Use 5 while testing.",
 )
-@openai_options(strategies=("naive", "openai"))
+@openai_options(strategies=("naive", "openai", "qwen"))
+@qwen_options()
 @storage_connection_options()
 def main(
     prop: str | None,
@@ -358,6 +361,8 @@ def main(
     openai_model: str | None = None,
     openai_timeout: int = 120,
     cleaned_run_id: str | None = None,
+    qwen_url: str | None = None,
+    qwen_timeout: int = 120,
 ) -> None:
     """Extract registered class/property pairs for the selected strategy.
 
@@ -396,12 +401,14 @@ def main(
     reader = openai_reader(
         strategy, openai_api_key, openai_model, openai_timeout
     )
+    # The qwen requisite model's client is the readers' context; it has no OpenAI audit or usage.
+    qwen = qwen_reader(strategy, qwen_url, qwen_timeout)
     from implementations.openai_audit import OpenAIAudit
 
     selected = []
     for term, property_name, bind in selections:
         context = replace(reader, audit=OpenAIAudit()) if reader else None
-        extractor = bind(property_name, CLASSES[term], context)
+        extractor = bind(property_name, CLASSES[term], context or qwen)
         selected.append((extractor, context))
 
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
@@ -567,7 +574,11 @@ def main(
                         if discovery_source_run_id
                         else {}
                     ),
-                    **({"model": reader.model} if reader else {}),
+                    **(
+                        {"model": (reader or qwen).model}
+                        if reader or qwen
+                        else {}
+                    ),
                 },
             )
             extraction_run_id = stage["stage_run_id"]

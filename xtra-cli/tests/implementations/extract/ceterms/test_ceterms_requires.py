@@ -11,6 +11,6 @@ def test_requires_uses_the_existing_condition_profile_shape():
     ]
 
 
-def test_requires_registers_its_supported_strategy():
+def test_requires_registers_its_supported_strategies():
     assert PROPERTY == "ceterms:requires"
-    assert set(READERS["ceterms:Course"]) == {"openai"}
+    assert set(READERS["ceterms:Course"]) == {"openai", "qwen"}
