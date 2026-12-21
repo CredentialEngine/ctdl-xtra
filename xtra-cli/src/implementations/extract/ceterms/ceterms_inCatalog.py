@@ -1,5 +1,5 @@
-"""ceterms:inCatalog, read from a ceterms:Course: the address of the catalog
-page that lists the course.
+"""ceterms:inCatalog, read from a ceterms:Course or a ceterms:LearningProgram:
+the address of the catalog page that lists it.
 
 https://credreg.net/ctdl/terms/inCatalog, "An inventory or listing of
 resources that includes this resource."
@@ -14,6 +14,9 @@ them: every golden value is the page's address as crawled.
 The address is written exactly as the crawl recorded it, never rebuilt
 from the page's markup (a canonical link or `og:url` can name another
 year's catalog).
+
+A learning program is read the same way: its inCatalog is the address of
+its own page, as every golden learning program value is.
 """
 
 from __future__ import annotations
@@ -32,7 +35,8 @@ STRATEGY_PAGE_URL = "page_url"
 
 
 def read(occurrence: Occurrence, page: Page) -> Reading:
-    """The address of the page the course is listed on."""
+    """The address of the page the course or learning program is listed
+    on."""
     url = page.url.strip()
     if not url:
         return Reading(
@@ -70,6 +74,7 @@ READERS = {
         ),
     },
     "ceterms:LearningProgram": {
+        "naive": naive_reader(read),
         "openai": openai_reader(
             "Copy the exact string from the top-level url field of the input "
             "JSON into both value and evidence. Preserve the complete URL, "

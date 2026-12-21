@@ -1,5 +1,5 @@
-"""ceterms:lifeCycleStatusType, read from a ceterms:Course: where the course
-is in its life cycle.
+"""ceterms:lifeCycleStatusType, read from a ceterms:Course or a
+ceterms:LearningProgram: where it is in its life cycle.
 
 https://credreg.net/ctdl/terms/lifeCycleStatusType, "Type of state of the
 resource in terms of its stage in a life cycle; select from an enumeration
@@ -27,6 +27,21 @@ found wins:
 3. `course_statement`: a sentence about the course, "This course is no
    longer offered", "This course will be discontinued after Spring 2027".
 4. `listed_in_catalog`: none of these, so Active.
+
+A learning program is Active the same way, unless the page says
+otherwise of the program; every golden learning program value is Active.
+A program page lists its courses, and many print each course's status
+("ENGL 61 Literature and Film (Historical)"), so what is read is only
+what is said of the program:
+
+1. `status_label`: a label naming the program's status, "Program Status:
+   Inactive".
+2. `title_marker`: a status marked in the program's name, "Reading, Ph.D.
+   (Inactive)".
+3. `program_statement`: a sentence about the program, "The Reading Ph.D.
+   program is not currently accepting new applicants", "This program has
+   been discontinued".
+4. `listed_in_catalog`: none of these, so Active.
 """
 
 from __future__ import annotations
@@ -36,11 +51,14 @@ import re
 from implementations.discover_rules import collapse
 from implementations.extract.ceterms.ceterms_description import shown_text
 from implementations.extract_course import CODE_NEAR_START
+from implementations.extract_learning_program import (
+    LEARNING_PROGRAM_TERM,
+    program_name,
+)
 from implementations.extract_openai import openai_reader
 from implementations.extract_run import Occurrence, Page, Reading, naive_reader
 
 PROPERTY = "ceterms:lifeCycleStatusType"
-# The classes it is read from, each a CTDL class the command knows.
 ACTIVE = "Active"
 CEASED = "Ceased"
 CEASING = "Ceasing"
@@ -51,15 +69,25 @@ STRATEGY_STATUS_LABEL = "status_label"
 STRATEGY_TITLE_MARKER = "title_marker"
 STRATEGY_COURSE_STATEMENT = "course_statement"
 STRATEGY_LISTED_IN_CATALOG = "listed_in_catalog"
+STRATEGY_PROGRAM_STATEMENT = "program_statement"
+
+# Who a program that stops admitting has stopped taking: "new applicants",
+# "applications", "students".
+_NEW_STUDENTS = r"(?:new\s+)?(?:applicants|applications|students|admissions?)"
 
 # What a catalog prints for each status, the first match naming it. Ceasing
 # and Suspended come before Ceased, so "phasing out" and "temporarily
 # inactive" are not taken for a course that is gone.
 STATUS_WORDS: tuple[tuple[str, str], ...] = (
-    (r"phas(?:ed|ing)\s+out|teach[- ]?out|sunsett?ing", CEASING),
+    (
+        r"phas(?:ed|ing)\s+out|teach[- ]?out|sunsett?ing"
+        rf"|no\s+longer\s+accepting\s+{_NEW_STUDENTS}",
+        CEASING,
+    ),
     (
         r"suspended|on\s+hold|paused|not\s+currently\s+offered"
-        r"|temporarily\s+(?:inactive|unavailable|not\s+offered)",
+        r"|temporarily\s+(?:inactive|unavailable|not\s+offered)"
+        rf"|not\s+(?:currently\s+)?accepting\s+{_NEW_STUDENTS}",
         SUSPENDED,
     ),
     (
@@ -130,6 +158,19 @@ COURSE_STATEMENT_RE = re.compile(
 )
 
 
+# "The Reading Ph.D. program is not currently accepting new applicants",
+# "This program has been discontinued": at most four words name the
+# program, so "At this time, the Chemistry program…" starts at "the".
+PROGRAM_STATEMENT_RE = re.compile(
+    r"\b(?:this|the)\s+(?:(?!(?:this|the)\b)[\w&'’.,-]+\s+){0,4}?"
+    r"program\s+"
+    r"(?P<verb>is\s+being|is|has\s+been|was|will(?:\s+be)?)\s+"
+    r"(?:(?P<adverb>permanently|temporarily)\s+)?"
+    rf"(?P<status>{_ANY_STATUS})\b",
+    re.IGNORECASE,
+)
+
+
 def status_of(words: str) -> str | None:
     """The ceterms:LifeCycleStatus label the printed words name, or None."""
     for pattern, status in STATUS_WORDS:
@@ -139,6 +180,39 @@ def status_of(words: str) -> str | None:
 
 
 def read(occurrence: Occurrence, page: Page) -> Reading:
+    """The course's or the learning program's life cycle status. The
+    occurrence's class says which."""
+    if occurrence.term == LEARNING_PROGRAM_TERM:
+        return read_learning_program(occurrence, page)
+    return read_course(occurrence, page)
+
+
+def read_learning_program(occurrence: Occurrence, page: Page) -> Reading:
+    """The learning program's status: what is said of the program, else
+    Active."""
+    text = shown_text(occurrence.element)
+    for found in (
+        _status_label(text, program=True),
+        _program_name_marker(page),
+        _statement(PROGRAM_STATEMENT_RE, text, STRATEGY_PROGRAM_STATEMENT),
+    ):
+        if found is not None:
+            status, raw_text, strategy = found
+            return Reading(
+                value=status,
+                raw_text=raw_text,
+                strategy=strategy,
+                css_path=occurrence.css_path,
+            )
+    return Reading(
+        value=ACTIVE,
+        raw_text=None,
+        strategy=STRATEGY_LISTED_IN_CATALOG,
+        css_path=occurrence.css_path,
+    )
+
+
+def read_course(occurrence: Occurrence, page: Page) -> Reading:
     """The course's life cycle status: what it prints, else Active."""
     text = shown_text(occurrence.element)
     for find in (_status_label, _title_marker, _course_statement):
@@ -159,12 +233,22 @@ def read(occurrence: Occurrence, page: Page) -> Reading:
     )
 
 
-def _status_label(text: str) -> tuple[str, str, str] | None:
+def _status_label(
+    text: str, *, program: bool = False
+) -> tuple[str, str, str] | None:
+    """The first status label that is the course's, or, with `program`,
+    the first "Program Status"."""
+
+    def is_wanted(whose: str) -> bool:
+        if program:
+            return whose == "program"
+        return whose not in NOT_THE_COURSES
+
     match = next(
         (
             m
             for m in STATUS_LABEL_RE.finditer(text)
-            if (m.group("whose") or "").lower() not in NOT_THE_COURSES
+            if is_wanted((m.group("whose") or "").lower())
         ),
         None,
     )
@@ -178,7 +262,16 @@ def _status_label(text: str) -> tuple[str, str, str] | None:
 
 def _title_marker(text: str) -> tuple[str, str, str] | None:
     """A status marked in the first line, the one that names the course."""
-    opening = text.split("\n\n", 1)[0][:CODE_NEAR_START]
+    return _marker(text.split("\n\n", 1)[0][:CODE_NEAR_START])
+
+
+def _program_name_marker(page: Page) -> tuple[str, str, str] | None:
+    """A status marked in the heading that names the learning program."""
+    name = program_name(page)
+    return _marker(name) if name else None
+
+
+def _marker(opening: str) -> tuple[str, str, str] | None:
     match = TITLE_MARKER_RE.search(opening)
     if match is None:
         return None
@@ -189,7 +282,14 @@ def _title_marker(text: str) -> tuple[str, str, str] | None:
 
 
 def _course_statement(text: str) -> tuple[str, str, str] | None:
-    match = COURSE_STATEMENT_RE.search(text)
+    return _statement(COURSE_STATEMENT_RE, text, STRATEGY_COURSE_STATEMENT)
+
+
+def _statement(
+    pattern: re.Pattern[str], text: str, strategy: str
+) -> tuple[str, str, str] | None:
+    """A sentence saying what has become of the course or the program."""
+    match = pattern.search(text)
     if match is None:
         return None
     status = status_of(match.group("status"))
@@ -205,7 +305,7 @@ def _course_statement(text: str) -> tuple[str, str, str] | None:
     elif status == CEASED and (verb.startswith("will") or "being" in verb):
         # Not gone yet, going.
         status = CEASING
-    return status, collapse(match.group(0)), STRATEGY_COURSE_STATEMENT
+    return status, collapse(match.group(0)), strategy
 
 
 # Supported classes and extraction strategies.
@@ -224,5 +324,8 @@ READERS = {
             "normalize, infer, convert or map the value. Return null if "
             "absent.",
         ),
+    },
+    "ceterms:LearningProgram": {
+        "naive": naive_reader(read),
     },
 }

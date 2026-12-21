@@ -374,10 +374,14 @@ def test_registry_selects_properties_by_class_and_strategy():
         "ceterms:creditValue.schema:minValue",
         "ceterms:creditValue.schema:maxValue",
         "ceterms:creditValue.ceterms:creditUnitType",
+        "ceterms:inCatalog",
+        "ceterms:inLanguage",
+        "ceterms:lifeCycleStatusType",
     }
     assert set(supported_properties(registry, LEARNING_PROGRAM, "openai")) == (
-        set(program_naive) | {CODED_NOTATION, "ceterms:inCatalog"}
-    )
+        set(program_naive)
+        - {"ceterms:inLanguage", "ceterms:lifeCycleStatusType"}
+    ) | {CODED_NOTATION}
 
 
 def test_removed_deterministic_strategy_is_not_an_alias():
