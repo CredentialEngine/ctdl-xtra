@@ -1,6 +1,13 @@
-"""Extract explicitly stated course prerequisites."""
+"""Extract explicitly stated course prerequisites.
+
+Two strategies:
+- openai: the prerequisite sentence, copied verbatim, as [{"ceterms:name": text}].
+- qwen: the fine-tuned requisite model's structured profiles (prerequisite, corequisite, coPrerequisite, requires,
+  recommends, entryCondition); see implementations/extract_qwen.py.
+"""
 
 from implementations.extract_openai import openai_reader
+from implementations.extract_qwen import qwen_reader
 
 PROPERTY = "ceterms:requires"
 
@@ -33,5 +40,6 @@ READERS = {
             "map the value. Return null if absent.",
             convert=None,
         ),
+        "qwen": qwen_reader(),
     },
 }

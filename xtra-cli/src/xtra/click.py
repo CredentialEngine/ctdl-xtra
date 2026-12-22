@@ -309,6 +309,46 @@ def openai_options(*, strategies=("openai", "deterministic")):
     return decorator
 
 
+def qwen_options():
+    """The qwen strategy's model server (implementations/extract_qwen.py)."""
+
+    def decorator(func):
+        func = click.option(
+            "--qwen-timeout",
+            type=POSITIVE_INT,
+            default=120,
+            show_default=True,
+            help="Requisite model request timeout in seconds.",
+        )(func)
+        func = click.option(
+            "--qwen-url",
+            default=None,
+            help=(
+                "Where the qwen requisite model runs: http://host:port (llama-server) "
+                "or sagemaker://<endpoint>. Required with --with-qwen."
+            ),
+        )(func)
+        return func
+
+    return decorator
+
+
+def qwen_reader(strategy, qwen_url, qwen_timeout):
+    """The qwen model client, only for the qwen strategy."""
+    if strategy != "qwen":
+        return None
+    if not qwen_url or not qwen_url.strip():
+        raise click.UsageError(
+            "--with-qwen requires --qwen-url, e.g. http://127.0.0.1:8080"
+        )
+    from implementations.extract_qwen import qwen_client
+
+    try:
+        return qwen_client(qwen_url.strip(), qwen_timeout)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
+
+
 def openai_reader(strategy, openai_api_key, openai_model, openai_timeout):
     """Resolve credentials only for the OpenAI strategy; never store the key."""
     if strategy != "openai":
