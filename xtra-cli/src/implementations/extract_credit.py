@@ -5,16 +5,17 @@ ceterms:creditUnitType.
 https://credreg.net/ctdl/terms/creditValue, a ceterms:ValueProfile. The
 credit text is found inside the course's own occurrence, then split:
 
-    "3 Credit hours"        value 3                unit "Credit hours"
-    "1-4 Credit hours"      min 1, max 4           unit "Credit hours"
-    "3,4 Hours."            min 3, max 4           unit "Hours"
-    "Three credit hours."   value 3                unit "credit hours"
-    "(1.0-3.0)"             min 1, max 3           unit "credit" (CurriQunet)
+    "3 Credit hours"        value "3"              unit "Credit hours"
+    "1-4 Credit hours"      min "1", max "4"       unit "Credit hours"
+    "3,4 Hours."            min "3", max "4"       unit "Hours"
+    "Three credit hours."   value "Three"          unit "credit hours"
+    "(1.0-3.0)"             min "1.0", max "3.0"   unit "credit" (CurriQunet)
 
 A choice ("3,4 Hours", "Two or three credit hours") is a range, as the
-golden data has it (Jared, Dec 2026). Numbers keep their fraction (0.5,
-2.5); a whole number is an int ("3.0" is 3). The text as printed is kept
-in `printed`, so nothing is lost.
+golden data has it (Jared, Dec 2026). Each amount is kept verbatim, as
+printed: "Three" stays "Three" and "3.0" stays "3.0". The scorer compares
+amounts as numbers (`credit_number`). The whole credit text as printed is
+kept in `printed`.
 
 The text is looked for in this order, first hit wins:
 
@@ -32,10 +33,10 @@ The text is looked for in this order, first hit wins:
 A ceterms:LearningProgram's credits are the whole program's total, split
 the same way (`learning_program_credits`):
 
-    "A minimum of 120 credit hours are required"  value 120  "credit hours"
-    "Total Credit Hours 32-36"                    min 32, max 36
-    "Total : 9.5" under a "UNITS" column          value 9.5  "UNITS"
-    "requires 30-33 credit hours"                 min 30, max 33
+    "A minimum of 120 credit hours are required"  value "120"  "credit hours"
+    "Total Credit Hours 32-36"                    min "32", max "36"
+    "Total : 9.5" under a "UNITS" column          value "9.5"  "UNITS"
+    "requires 30-33 credit hours"                 min "30", max "33"
 """
 
 from __future__ import annotations
@@ -125,12 +126,12 @@ PARENTHESES_RE = re.compile(rf"\(\s*({_AMOUNT})\s*\)")
 
 @dataclass(frozen=True)
 class CreditReading:
-    """A course's credits: one value, or a range from min to max."""
+    """Credits: one value, or a range from min to max, each as printed."""
 
     printed: str
-    value: int | float | None
-    min: int | float | None
-    max: int | float | None
+    value: str | None
+    min: str | None
+    max: str | None
     unit: str | None
     strategy: str
 
@@ -161,15 +162,15 @@ def course_credits(occurrence: Occurrence, page: Page) -> CreditReading | None:
     if found is None:
         return None
     strategy, printed, amount, unit = found
-    numbers = [credit_number(n) for n in NUM_RE.findall(amount)]
+    amounts = NUM_RE.findall(amount)
     if not unit:
         unit = UNIT_WITHOUT_WORD.get(page.platform)
-    single = len(numbers) == 1
+    single = len(amounts) == 1
     return CreditReading(
         printed=printed,
-        value=numbers[0] if single else None,
-        min=None if single else numbers[0],
-        max=None if single else numbers[-1],
+        value=amounts[0] if single else None,
+        min=None if single else amounts[0],
+        max=None if single else amounts[-1],
         unit=unit or None,
         strategy=strategy,
     )
@@ -410,13 +411,13 @@ def learning_program_credits(
     if not candidates:
         return _clock_hours(blocks)
     strategy, printed, amount, unit = candidates[0]
-    numbers = [credit_number(n) for n in re.findall(_PROGRAM_NUMBER, amount)]
-    single = len(numbers) == 1
+    amounts = re.findall(_PROGRAM_NUMBER, amount)
+    single = len(amounts) == 1
     return CreditReading(
         printed=printed,
-        value=numbers[0] if single else None,
-        min=None if single else numbers[0],
-        max=None if single else numbers[-1],
+        value=amounts[0] if single else None,
+        min=None if single else amounts[0],
+        max=None if single else amounts[-1],
         unit=" ".join(unit.split()) if unit else None,
         strategy=strategy,
     )

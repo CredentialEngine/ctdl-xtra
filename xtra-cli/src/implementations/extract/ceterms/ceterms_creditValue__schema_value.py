@@ -1,9 +1,9 @@
 """ceterms:creditValue.schema:value, read from a ceterms:Course or a ceterms:LearningProgram: the credits when they are one amount.
 
-https://credreg.net/ctdl/terms/creditValue. "3 Credit hours" is 3, "(1.0)" is 1, "Three credit hours." is 3,
-"0.5 Units" is 0.5. A range ("1-4 Credit hours") has no value; its ends
+https://credreg.net/ctdl/terms/creditValue. "3 Credit hours" is "3", "(1.0)" is "1.0", "Three credit hours." is "Three",
+"0.5 Units" is "0.5": the amount verbatim. A range ("1-4 Credit hours") has no value; its ends
 are minValue and maxValue. A learning program's is its total: "A minimum of
-120 credit hours are required" is 120.
+120 credit hours are required" is "120".
 Read with the other credit parts by `extract_credit.course_credits`, or
 `extract_credit.learning_program_credits`, so the four always agree.
 """
@@ -18,7 +18,7 @@ PROPERTY = "ceterms:creditValue.schema:value"
 
 
 def read(occurrence: Occurrence, page: Page) -> Reading:
-    """The number of credits, or None for a range."""
+    """The amount of credits as printed, or None for a range."""
     return read_part(occurrence, page, "value")
 
 

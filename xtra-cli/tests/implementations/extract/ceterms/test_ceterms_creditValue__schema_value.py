@@ -38,11 +38,11 @@ def test_wvu_titles() -> None:
     assert (got["PHAR 191"], got["PHAR 199"], got["PHAR 410"]) == (
         None,
         None,
-        3,
+        "3",
     )
 
 
 def test_one_course_pages() -> None:
     # AVC AJ 101 "3.0 Units", UALR COMM 79073 "Three credit hours."
-    assert values("elumen-course") == {"AJ 101": 3}
-    assert values("acalog-course") == {"COMM 79073": 3}
+    assert values("elumen-course") == {"AJ 101": "3.0"}
+    assert values("acalog-course") == {"COMM 79073": "Three"}

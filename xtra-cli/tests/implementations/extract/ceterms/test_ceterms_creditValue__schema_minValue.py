@@ -35,7 +35,11 @@ def test_course_supports_naive_and_openai() -> None:
 def test_wvu_titles() -> None:
     # PHAR 191 "1-3 Hours.", PHAR 199 "1,2 Hour.", PHAR 410 "3 Hours."
     got = values("courseleaf-courseblocks")
-    assert (got["PHAR 191"], got["PHAR 199"], got["PHAR 410"]) == (1, 1, None)
+    assert (got["PHAR 191"], got["PHAR 199"], got["PHAR 410"]) == (
+        "1",
+        "1",
+        None,
+    )
 
 
 def test_one_course_pages() -> None:
