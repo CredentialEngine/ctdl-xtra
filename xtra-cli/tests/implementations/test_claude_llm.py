@@ -115,3 +115,43 @@ def test_authentication_failure_does_not_expose_api_key(monkeypatch):
     )
     with pytest.raises(ClaudeError, match="^Claude HTTP 401$"):
         ClaudeReader("fake-key").complete("Copy", {}, SCHEMA)
+
+
+def test_audit_write_failure_does_not_discard_model_response(
+    monkeypatch, caplog
+):
+    class FailingStore:
+        def put_json(self, key, payload):
+            raise OSError("audit storage unavailable")
+
+    monkeypatch.setattr(
+        httpx2,
+        "post",
+        lambda *a, **k: response({"value": "three"}),
+    )
+    reader = ClaudeReader("test-secret")
+    reader.audit.bind(FailingStore(), "run/claude")
+    assert reader.complete("Copy", {}, SCHEMA) == {"value": "three"}
+    summary = reader.audit.finish()
+    assert summary["calls"] == 1
+    assert summary["audit_write_errors"] == 2
+    assert summary["summary_key"] is None
+    assert len([record for record in caplog.records if record.exc_info]) == 2
+
+
+def test_audit_record_failure_does_not_discard_model_response(
+    monkeypatch, caplog
+):
+    def fail(**kwargs):
+        raise RuntimeError("audit calculation failed")
+
+    monkeypatch.setattr(
+        httpx2,
+        "post",
+        lambda *a, **k: response({"value": "three"}),
+    )
+    reader = ClaudeReader("test-secret")
+    monkeypatch.setattr(reader.audit, "record", fail)
+    assert reader.complete("Copy", {}, SCHEMA) == {"value": "three"}
+    assert reader.audit.write_errors == 1
+    assert any(record.exc_info for record in caplog.records)

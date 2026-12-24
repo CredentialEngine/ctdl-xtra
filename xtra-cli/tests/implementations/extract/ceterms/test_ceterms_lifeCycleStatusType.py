@@ -246,8 +246,10 @@ def test_a_learning_program_a_catalog_lists_is_active(name: str) -> None:
     ("sentence", "expected"),
     [
         (
-            "The Reading Ph.D. program is not currently accepting new"
-            " applicants",
+            (
+                "The Reading Ph.D. program is not currently accepting new"
+                " applicants"
+            ),
             "Suspended",
         ),
         ("This program has been discontinued.", "Ceased"),

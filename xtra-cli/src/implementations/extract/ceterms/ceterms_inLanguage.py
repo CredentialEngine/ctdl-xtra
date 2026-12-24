@@ -108,9 +108,9 @@ _PRINTED_NAMES: dict[str, str] = {
 # count: the course can still be taught in English.
 # A sentence about the learning program, not about one of its courses.
 PROGRAM_NOUN_RE = re.compile(
-    r"\b(?:programs?|degrees?|majors?|minors?|certificates?)\b", re.I
+    r"\b(?:programs?|degrees?|majors?|minors?|certificates?)\b", re.IGNORECASE
 )
-COURSE_NOUN_RE = re.compile(r"\bcourses?\b", re.I)
+COURSE_NOUN_RE = re.compile(r"\bcourses?\b", re.IGNORECASE)
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
 
 _STATED_RE = re.compile(
@@ -169,7 +169,7 @@ def _markup_lang(element: Tag) -> str | None:
 def _content_language(page: Page) -> str | None:
     meta = page.soup.find(
         "meta",
-        attrs={"http-equiv": re.compile(r"^content-language$", re.I)},
+        attrs={"http-equiv": re.compile(r"^content-language$", re.IGNORECASE)},
     )
     content = meta.get("content") if isinstance(meta, Tag) else None
     if not isinstance(content, str):

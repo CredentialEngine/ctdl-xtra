@@ -142,3 +142,63 @@ def test_unreadable_json_is_an_error(monkeypatch):
     )
     with pytest.raises(OpenAIError, match="unreadable response"):
         OpenAIReader("secret").complete("task", {}, SCHEMA)
+
+
+def test_audit_write_failure_does_not_discard_model_response(
+    monkeypatch, caplog
+):
+    class FailingStore:
+        def put_json(self, key, payload):
+            raise OSError("audit storage unavailable")
+
+    monkeypatch.setattr(
+        httpx2,
+        "post",
+        lambda *a, **k: httpx2.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": '{"name":"Math"}'},
+                    }
+                ]
+            },
+        ),
+    )
+    reader = OpenAIReader("test-secret")
+    reader.audit.bind(FailingStore(), "run/openai")
+    assert reader.complete("Copy", {}, SCHEMA) == {"name": "Math"}
+    summary = reader.audit.finish()
+    assert summary["calls"] == 1
+    assert summary["audit_write_errors"] == 2
+    assert summary["summary_key"] is None
+    assert len([record for record in caplog.records if record.exc_info]) == 2
+
+
+def test_audit_record_failure_does_not_discard_model_response(
+    monkeypatch, caplog
+):
+    def fail(**kwargs):
+        raise RuntimeError("audit calculation failed")
+
+    monkeypatch.setattr(
+        httpx2,
+        "post",
+        lambda *a, **k: httpx2.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": '{"name":"Math"}'},
+                    }
+                ]
+            },
+        ),
+    )
+    reader = OpenAIReader("test-secret")
+    monkeypatch.setattr(reader.audit, "record", fail)
+    assert reader.complete("Copy", {}, SCHEMA) == {"name": "Math"}
+    assert reader.audit.write_errors == 1
+    assert any(record.exc_info for record in caplog.records)

@@ -695,8 +695,10 @@ def test_a_page_that_never_goes_network_idle_is_taken_at_the_cap(
                 "Execution context was destroyed, most likely because of a "
                 "navigation"
             ),
-            "Execution context was destroyed, most likely because of a "
-            "navigation",
+            (
+                "Execution context was destroyed, most likely because of a "
+                "navigation"
+            ),
         ),
     ],
 )

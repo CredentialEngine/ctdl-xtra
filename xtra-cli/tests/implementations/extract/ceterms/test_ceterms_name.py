@@ -64,8 +64,10 @@ def test_course_supports_naive_and_openai() -> None:
         ),
         # Acalog: "CODE - Title", with a former number sometimes.
         (
-            "COMM 79073\xa0-\xa0(was ACOM 7390) Introduction to Applied "
-            "Communication Studies",
+            (
+                "COMM 79073\xa0-\xa0(was ACOM 7390) Introduction to Applied "
+                "Communication Studies"
+            ),
             "Introduction to Applied Communication Studies",
         ),
         (
@@ -73,8 +75,10 @@ def test_course_supports_naive_and_openai() -> None:
             "C P R",
         ),
         (
-            "ECEG 8000V\xa0-\xa0Electrical and Computer Engineering "
-            "Master's Thesis",
+            (
+                "ECEG 8000V\xa0-\xa0Electrical and Computer Engineering "
+                "Master's Thesis"
+            ),
             "Electrical and Computer Engineering Master's Thesis",
         ),
         # CourseLeaf detail theme: code, then title, a space between.

@@ -243,7 +243,7 @@ def harvest_with_playwright(
                 iter_json_codes(data, json_codes)
             # A response handler that raises would stop the crawl over
             # one unreadable body.
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return
 
         page.on("response", on_response)

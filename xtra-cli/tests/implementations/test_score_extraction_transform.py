@@ -130,6 +130,21 @@ def test_a_page_records_follow_the_order_the_page_prints(
     )
 
 
+def test_a_resource_with_invalid_css_is_placed_after_valid_resources(
+    tmp_path: Path,
+) -> None:
+    store = open_store(str(tmp_path))
+    seed_crawl_page(store, FOLDER, RUN, STEM, PAGE, URL)
+    _write(store, _value("c_A", NAME, "Unplaced", css="["))
+    _write(store, _value("c_B", NAME, "Natural", css=FIRST_H2))
+    records = _records(store)
+    assert records[record_key(FOLDER, RUN, STEM)]["record_id"] == "c_B"
+    assert (
+        records[record_key(FOLDER, RUN, f"{STEM}--resource-002")]["record_id"]
+        == "c_A"
+    )
+
+
 def test_without_the_saved_page_a_page_records_go_by_resource_id(
     tmp_path: Path,
 ) -> None:

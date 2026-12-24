@@ -319,8 +319,10 @@ REQUIRED_TOTAL_RES = (
 TOTAL_STATEMENT_RES = tuple(
     _statement(pattern)
     for pattern in (
-        r"\bmust\s+(?:earn|complete)\s+(?:a\s+minimum\s+of\s+|at\s+least\s+)?"
-        r"{amount}\s+{unit}(?!\s+(?:from|in|with|chosen|selected)\b)",
+        (
+            r"\bmust\s+(?:earn|complete)\s+(?:a\s+minimum\s+of\s+|at\s+least\s+)?"
+            r"{amount}\s+{unit}(?!\s+(?:from|in|with|chosen|selected)\b)"
+        ),
         r"\b{amount}\s+(?:minimum\s+)?total\s+(?:minimum\s+)?{unit}",
         r"\b{amount}\s+{unit}\s+total\b",
         r"\btotal\s+of\s+{amount}\s+{unit}" + _NOT_A_PART,
@@ -338,8 +340,10 @@ REQUIRES_STATEMENT_RES = tuple(
         r"(?:a\s+minimum\s+of\s+|at\s+least\s+|a\s+total\s+of\s+)?"
         r"{amount}\s+{unit}" + _NOT_A_PART,
         r"\bwill\s+complete\s+{amount}\s+{unit}" + _NOT_A_PART,
-        r"\bearned\s+by\s+(?:taking|completing)\s+(?:a\s+minimum\s+of\s+"
-        r"|at\s+least\s+)?{amount}\s+{unit}",
+        (
+            r"\bearned\s+by\s+(?:taking|completing)\s+(?:a\s+minimum\s+of\s+"
+            r"|at\s+least\s+)?{amount}\s+{unit}"
+        ),
         r"\bprogram\s+requirements\s*\(\s*{amount}\s+{unit}\s*\)",
         r"\bconsists?\s+of\s+(?:a\s+minimum\s+of\s+|at\s+least\s+)?"
         r"{amount}\s+{unit}" + _NOT_A_PART,

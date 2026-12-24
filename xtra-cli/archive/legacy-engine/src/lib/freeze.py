@@ -129,7 +129,7 @@ def maybe_upload_blob(dest: Path) -> None:
         with dest.open("rb") as fh:
             client.upload_blob(fh, overwrite=False)
         print(f"uploaded {rel}", flush=True)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"blob upload skipped ({exc})", file=sys.stderr)
 
 
@@ -318,7 +318,7 @@ def fetch_missing() -> list[dict]:
                 )
                 if not wrote:
                     status = "refused"
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 status = "error"
                 error = str(exc)
             rows.append(

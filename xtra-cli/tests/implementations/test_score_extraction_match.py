@@ -12,6 +12,7 @@ from implementations.score_extraction_match import (
     PARTIAL_THRESHOLD,
     ExtractionMatchError,
     baseline_entities,
+    baseline_entity_classes,
     baseline_ids,
     extracted_values,
     is_exact,
@@ -31,6 +32,13 @@ DESCRIPTION = (
     "Work Experience Education is supervised employment designed to "
     "provide students a realistic learning experience through work."
 )
+
+
+def test_baseline_entity_classes_rejects_invalid_type() -> None:
+    with pytest.raises(
+        TypeError, match="a baseline file is a list of entities"
+    ):
+        baseline_entity_classes("not a list or entity")
 
 
 def baseline_field(prop: str, value: object) -> dict:

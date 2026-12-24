@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 
 from common.local_storage_writer import LocalStorageWriter
@@ -80,3 +82,34 @@ def test_the_staging_folder_is_gone() -> None:
     from common import local_storage_writer
 
     assert not hasattr(local_storage_writer, "WRITE_ONCE_STAGING_DIR")
+
+
+def test_delete_batch_records_expected_failures_and_continues(
+    tmp_path, monkeypatch
+) -> None:
+    storage = LocalStorageWriter(root_path=str(tmp_path), write_concurrency=2)
+    path = tmp_path / "good.json"
+    path.write_text("{}", encoding="utf-8")
+    original = storage.overflow.delete_local
+
+    def delete(path, key):
+        if key == "locked.json":
+            raise PermissionError("access denied")
+        if key == "overflow.json":
+            raise sqlite3.OperationalError("database is locked")
+        if key == "invalid.json":
+            raise ValueError("invalid path")
+        original(path, key)
+
+    monkeypatch.setattr(storage.overflow, "delete_local", delete)
+    errors: list[str] = []
+    assert storage.delete_batch(
+        keys=["locked.json", "overflow.json", "invalid.json", "good.json"],
+        errors=errors,
+    ) == ["good.json"]
+    assert not path.exists()
+    assert set(errors) == {
+        "locked.json: access denied",
+        "overflow.json: database is locked",
+        "invalid.json: invalid path",
+    }

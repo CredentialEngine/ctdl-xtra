@@ -250,11 +250,13 @@ def test_a_registered_property_is_chosen() -> None:
         ("name", "is not a CTDL property"),
         (
             "ceterms:nope",
-            "Properties: ceterms:codedNotation, "
-            "ceterms:creditValue.ceterms:creditUnitType, ceterms:creditValue.schema:maxValue, "
-            "ceterms:creditValue.schema:minValue, ceterms:creditValue.schema:value, "
-            "ceterms:description, ceterms:identifier, "
-            "ceterms:inCatalog, ceterms:inLanguage, ceterms:lifeCycleStatusType, ceterms:name",
+            (
+                "Properties: ceterms:codedNotation, "
+                "ceterms:creditValue.ceterms:creditUnitType, ceterms:creditValue.schema:maxValue, "
+                "ceterms:creditValue.schema:minValue, ceterms:creditValue.schema:value, "
+                "ceterms:description, ceterms:identifier, "
+                "ceterms:inCatalog, ceterms:inLanguage, ceterms:lifeCycleStatusType, ceterms:name"
+            ),
         ),
     ],
 )

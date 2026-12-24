@@ -164,7 +164,7 @@ def score_property(
         )
     except (ExtractionReportError, ExtractionMatchError) as exc:
         raise click.ClickException(str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - storage SDKs raise their own types
+    except Exception as exc:
         raise click.ClickException(f"matching failed: {exc}") from exc
 
     score = {

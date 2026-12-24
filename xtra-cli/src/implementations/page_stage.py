@@ -10,7 +10,7 @@ import hashlib
 import logging
 import re
 from contextlib import suppress
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -468,7 +468,7 @@ def reserve_run(
     parent = stage_document(source, catalog, input_id)
     start = datetime.strptime(
         run_id_for_path(candidate or utc_timestamp()), RUN_ID_UTC
-    )
+    ).replace(tzinfo=timezone.utc)
     # Preprocessing appends only the filter name to the existing lineage.
     # Use a small numeric suffix on collision; never overwrite an earlier run.
     # Discovery and extraction have timestamped folders inside the crawl.

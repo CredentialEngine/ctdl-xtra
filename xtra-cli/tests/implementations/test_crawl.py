@@ -2090,10 +2090,14 @@ def test_a_list_is_crawled_through_its_page_buttons(
     # to it, so a limited run goes down the list.
     assert calls[:3] == [SEED, LIST, f"{LIST}?page=2"]
     assert list_lines(caplog) == [
-        f"LIST {LIST} is page 1 of 3; queued page 2 to check the list opens "
-        "by page number",
-        f"LIST {LIST}?page=2 opened as page 2 of 3; queued 1 more page(s) of "
-        "the list",
+        (
+            f"LIST {LIST} is page 1 of 3; queued page 2 to check the list opens "
+            "by page number"
+        ),
+        (
+            f"LIST {LIST}?page=2 opened as page 2 of 3; queued 1 more page(s) of "
+            "the list"
+        ),
     ]
 
 
@@ -2110,9 +2114,11 @@ def test_a_list_that_ignores_page_numbers_costs_one_page_and_a_warning(
     # The home page, the list under two addresses, and its two courses.
     assert doc["pages_saved"] == 5
     assert list_lines(caplog, logging.WARNING) == [
-        f"LIST {LIST}?page=2 asked for page 2 and the site showed page 1, so "
-        "this list does not open by page number and the rest of it is not "
-        "queued"
+        (
+            f"LIST {LIST}?page=2 asked for page 2 and the site showed page 1, so "
+            "this list does not open by page number and the rest of it is not "
+            "queued"
+        )
     ]
 
 
@@ -2193,8 +2199,10 @@ def test_a_list_saved_before_it_loaded_is_warned_about(
         doc = crawl(tmp_path, pages).crawl_doc
     assert doc["pages_saved"] == 2
     assert list_lines(caplog, logging.WARNING) == [
-        f"LIST {LIST} was saved before its list loaded (Loading results...), "
-        "so the pages after it are not known"
+        (
+            f"LIST {LIST} was saved before its list loaded (Loading results...), "
+            "so the pages after it are not known"
+        )
     ]
 
 
@@ -2215,8 +2223,10 @@ def test_a_row_that_marks_no_page_is_warned_about(
         crawl(tmp_path, pages, calls=calls)
     assert calls == [SEED, LIST]
     assert list_lines(caplog, logging.WARNING) == [
-        f"LIST {LIST} has page buttons up to 3 but none marks the page on "
-        "screen, so the rest of the list is not queued"
+        (
+            f"LIST {LIST} has page buttons up to 3 but none marks the page on "
+            "screen, so the rest of the list is not queued"
+        )
     ]
 
 
@@ -2233,8 +2243,10 @@ def test_a_list_longer_than_the_cap_is_queued_up_to_it_and_says_so(
     with caplog.at_level(logging.WARNING):
         crawl(tmp_path, pages, calls=calls)
     assert list_lines(caplog, logging.WARNING) == [
-        f"LIST {LIST}?page=2 says the list has {last} pages; only pages up "
-        f"to {MAX_LIST_PAGES} are queued"
+        (
+            f"LIST {LIST}?page=2 says the list has {last} pages; only pages up "
+            f"to {MAX_LIST_PAGES} are queued"
+        )
     ]
     asked = [url for url in calls if url.startswith(f"{LIST}?page=")]
     assert len(asked) == MAX_LIST_PAGES - 1

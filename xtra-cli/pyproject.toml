@@ -75,9 +75,7 @@ target-version = "py310"
 extend-exclude = ["htmlcov", "archive"]
 
 [tool.ruff.lint]
-# The ceops rule set, listed so a ruff upgrade cannot change what CI checks.
-select = ["E", "F", "I", "UP", "B", "SIM"]
-ignore = ["E501"]
+ignore = ["N999"]
 
 [tool.ruff.lint.per-file-ignores]
 # load_engine() has to put src/lib/ on sys.path before the bare-name imports.

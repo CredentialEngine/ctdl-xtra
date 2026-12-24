@@ -123,8 +123,8 @@ class Crawl4aiFetcher:
         """Shut the crawler and its loop down on the thread that owns them."""
         try:
             self._loop.run_until_complete(self._crawler.close())
-        except Exception as exc:  # noqa: BLE001 - a failed close must not fail a run
-            logger.warning("crawl4ai did not close cleanly: %s", exc)
+        except Exception:
+            logger.exception("crawl4ai did not close cleanly")
         finally:
             self._loop.close()
 

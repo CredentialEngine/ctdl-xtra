@@ -24,6 +24,8 @@ from collections import defaultdict
 from collections.abc import Iterator
 from typing import Any
 
+from soupsieve import SelectorSyntaxError
+
 from common.clock import is_iso8601_utc
 from common.keys import (
     EXTRACTION_SCORING_DIR,
@@ -354,7 +356,7 @@ def _in_page_order(
         css = resource["_css"]
         try:
             tag = soup.select_one(css) if css else None
-        except Exception:  # a hand-edited path; soupsieve's own error type
+        except SelectorSyntaxError:  # a hand-edited path
             tag = None
         return position.get(id(tag), unplaced) if tag is not None else unplaced
 

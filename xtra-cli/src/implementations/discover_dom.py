@@ -44,11 +44,12 @@ so there is still one file to read when a page is read wrong.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import BeautifulSoup, FeatureNotFound, NavigableString, Tag
 
 from implementations.discover_rules import (
     CHROME_CLASS_RE,
@@ -145,6 +146,7 @@ _CONTENT_BREAK_TAGS = frozenset(
 # page the way a browser does. html.parser ships with Python and is the
 # fallback, so a thin install still profiles pages rather than crashing.
 _PARSERS = ("lxml", "html.parser")
+logger = logging.getLogger(__name__)
 
 
 def parse(html: str) -> BeautifulSoup:
@@ -154,7 +156,10 @@ def parse(html: str) -> BeautifulSoup:
         try:
             return BeautifulSoup(html or "", parser)
         # Any parser failure means try the next one, not give up.
-        except Exception as exc:  # noqa: BLE001  # pragma: no cover
+        except FeatureNotFound as exc:
+            last = exc
+        except Exception as exc:
+            logger.exception("HTML parser %s failed", parser)
             last = exc
     raise RuntimeError(f"no usable HTML parser: {last}")
 
