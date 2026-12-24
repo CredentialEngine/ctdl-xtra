@@ -28,7 +28,7 @@ def test_the_module_declares_its_ctdl_property() -> None:
 
 
 def test_course_supports_naive_and_openai() -> None:
-    assert set(READERS["ceterms:Course"]) == {"naive", "openai"}
+    assert set(READERS["ceterms:Course"]) == {"naive", "openai", "claude"}
 
 
 def notations(page: Page) -> list[str | None]:

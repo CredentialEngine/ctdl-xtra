@@ -940,11 +940,11 @@ read all property folders from that run. Nested paths use dots; legacy baseline
 and extraction paths are normalized on read without rewriting stored data. The explicit-property
 form still extracts only that property. Class-wide mode works for any supported
 class: it selects every implemented property for the requested strategy.
-Extraction defaults to `--with-naive`; use `--with-openai` for model extraction.
+Extraction defaults to `--with-naive`; use `--with-openai` or `--with-claude` for model extraction.
 LearningProgram supports name, description, identifier and the four
 creditValue parts with either strategy; codedNotation and inCatalog are
-available with OpenAI only. Course requires is OpenAI-only. No naive reader
-is called to produce OpenAI property values, including identifier. Shared
+available with either model strategy only. Course requires is model-only. No naive reader
+is called to produce model property values, including identifier. Shared
 occurrence selection and record identity are independent of property readers;
 the program identifier prompt asks the model to follow the existing
 generated identifier convention, and its response is written directly. A program reader uses saved HTML to identify the occurrence;
@@ -968,10 +968,16 @@ READERS = {
         "openai": openai_reader(
             "The course title without course code or credit amount. Do not paraphrase."
         ),
+        "claude": claude_reader(
+            "The course title without course code or credit amount. Do not paraphrase."
+        ),
     },
     "ceterms:LearningProgram": {
         "naive": naive_reader(read),
         "openai": openai_reader(
+            "The complete printed learning program name verbatim."
+        ),
+        "claude": claude_reader(
             "The complete printed learning program name verbatim."
         ),
     },
@@ -979,9 +985,12 @@ READERS = {
 ```
 
 The registry discovers these declarations automatically. Add a strategy to the
-same property file, not a second property module. Use the same
-`openai_reader(...)` factory for every class; it chooses the request shape
-from the shared entity locator. Only implemented strategies
+same property file, not a second property module. Declare a separate
+`openai_reader(...)` and `claude_reader(...)` for each supported class. Each
+strategy has its own prompt and options; edit them independently. The two
+reader factories live in `extract_openai.py` and `extract_claude.py`, with
+separate tests. Both use
+the shared entity locator to choose the request shape. Only implemented strategies
 are selectable. `implementations/extract_entities.py` lists every CTDL
 class once, using the common `CtdlClass` type. Property readers bind to the
 same class object regardless of strategy. A class supplies its shared
@@ -1550,12 +1559,12 @@ The CLI is installed editable from the active source tree. On arm64 build with `
 - Normalize, classify, or template-match inside the crawler
 - Run a model during crawling: semantic discovery happens separately
 
-## OpenAI discovery and extraction (opt-in)
+## OpenAI and Claude discovery and extraction (opt-in)
 
 Discovery and extraction both default to `--with-naive` (the existing
-rule-based implementations) and also accept `--with-openai`. Neither has a
+rule-based implementations) and also accept `--with-openai` and `--with-claude`. Neither has a
 `--with-deterministic` alias.
-Crawl is unchanged. Neither OpenAI strategy fetches a catalog page: both read
+Crawl is unchanged. Neither model provider fetches a catalog page: both read
 only the page artifacts and metadata already saved under the requested input run, using
 the same local/Azure storage interfaces as the deterministic commands.
 
@@ -1587,21 +1596,50 @@ xtra catalog extract 'ceterms:creditValue.schema:minValue' --with-openai --opena
   --source-uri ./.cache --target-uri ./.cache --limit 5
 ```
 
+### Claude
+
+Claude has independent discovery, extraction, request, and audit implementations.
+Its discovery and property prompts are initially identical to OpenAI but can
+evolve independently. Both strategies use the same
+entity classes, verbatim extraction schemas, and output layout. No conversion
+or source-matching validator is added. Explicitly pass `--claude-api-key`;
+the CLI does not read `ANTHROPIC_API_KEY` automatically.
+`--claude-model` defaults to `claude-haiku-4-5-20251001` and
+`--claude-timeout` defaults to 120 seconds. Use a model with JSON structured
+output support on the Anthropic Messages API.
+
+```sh
+xtra catalog discover --with-claude --claude-api-key "$ANTHROPIC_API_KEY" \
+  --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID \
+  --source-uri ./.cache --target-uri ./.cache
+
+xtra catalog extract --with-claude --claude-api-key "$ANTHROPIC_API_KEY" \
+  --catalog-id catalog-example-edu --crawl-run-id CRAWL-RUN-ID \
+  --discovery-run-id DISCOVERY-RUN-ID --class ceterms:Course \
+  --class ceterms:LearningProgram --source-uri ./.cache --target-uri ./.cache
+```
+
+Use the same cleaning, scoring and transformation commands as with OpenAI.
+Claude request/response audits are stored in `claude/` under the run, with
+token usage, elapsed time and estimated cost. Summaries use `claude_usage`.
+Unknown model prices or unsupported billing tiers have a null cost estimate.
+Secrets are passed as request headers and excluded from audits.
+
 Discovery keeps the existing `pages.jsonl`, `labels.json`, `patterns.json`,
 `patterns.md`, `field-labels.csv`, `entities.csv`, golden sample and
 `summary.json` contracts under `discovery/<discovery-run-id>/`. The model
 classifies described courses, programs, credentials and competencies rather
 than links-only/category pages, citing visible evidence. Structural measurements,
 platform detection, markers, pattern grouping, duplicate detection and sample
-selection still use the current code. OpenAI profiles additionally record
-`openai_page_shape`; the summary identifies the strategy, model and prompt
+selection still use the current code. Model profiles additionally record
+`page_shape`; the summary identifies the strategy, model and prompt
 version. `--sample-label` continues to select the sample population; use
 `LearningOpportunity`, `Credential` or `Competency` for those entities.
 
 Extraction still writes one property of one resource to
 `extractions/<extraction-run-id>/<class-key>/<property-key>/<resource-id>.json`,
 plus `_index.jsonl` and `_summary.json`. The same course occurrence boundaries,
-IDs, provenance, and null-value conventions apply. With `--with-openai`, every
+IDs, provenance, and null-value conventions apply. With either model strategy, every
 registered Course property, including `inCatalog` and `identifier`, is sent to
 the model independently; deterministic resource identity is unchanged. Reports identify the model and
 strategy; the model’s returned evidence goes into `raw_text` unchanged. Course
@@ -1615,10 +1653,10 @@ into both value and evidence. No extraction result is corrected or replaced
 before scoring.
 Transport, refusal and schema failures stop the run rather than being treated as absences.
 
-The naive strategy supports eleven Course properties. The OpenAI strategy
-supports those eleven plus `ceterms:requires` (explicit prerequisite/advised-course text, mapped as the
+The naive strategy supports eleven Course properties. Both model strategies
+support those eleven plus `ceterms:requires` (explicit prerequisite/advised-course text, mapped as the
 existing library's condition-profile value). Additional classes are selected via
-`--class` with `--with-openai`. Omit the property to extract all supported
+`--class` with `--with-openai` or `--with-claude`. Omit the property to extract all supported
 properties of the selected class and strategy:
 
 | Class | Available properties | Discovery label |
@@ -1671,10 +1709,10 @@ applicable) OpenAI credential options used by other commands.
 
 | Command | Accepted input representation | Strategy | Output |
 | --- | --- | --- | --- |
-| `clean crawl` | HTML | `--with-site-chrome-removal` (default), `--with-openai` | Cleaned HTML and deletion audit |
+| `clean crawl` | HTML | `--with-site-chrome-removal` (default) | Cleaned HTML and deletion audit |
 | `clean crawl` | HTML | `--with-markdown` | Compact Markdown referencing its source HTML |
-| `catalog discover` | HTML, Markdown, PNG | `--with-naive` (default), `--with-openai` | Discovery reports and page references |
-| `catalog extract [PROPERTY]` | Discovery run | `--with-naive` (default), `--with-openai` | Existing per-property records and reports |
+| `catalog discover` | HTML, Markdown, PNG | `--with-naive` (default), `--with-openai`, `--with-claude` | Discovery reports and page references |
+| `catalog extract [PROPERTY]` | Discovery run | `--with-naive` (default), `--with-openai`, `--with-claude` | Existing per-property records and reports |
 
 Every processing command takes the original `--crawl-run-id`. Select a
 numbered cleaning with `--cleaned-run-id 00_chrome`. Omitting the selector
@@ -1710,13 +1748,14 @@ The recommended sequence is `--with-site-chrome-removal`, followed by
 `--with-markdown`. The former groups asset, landmark, control, and empty
 container removal with the original chrome rules into one pass. The former
 individual flags and the `clean crawl --with-deterministic` alias have
-been removed. Discovery and extraction use `--with-naive`.
+been removed. Cleaning makes no LLM calls and requires no LLM API key.
+Discovery and extraction support `--with-naive`, `--with-openai`, and
+`--with-claude`.
 
 | Flag | Responsibility |
 | --- | --- |
 | `--with-site-chrome-removal` | Remove recognizable global menus, headers, footers, tracking and presentation assets, controls, inactive catalog choices, and empty wrappers. Keep educational text, useful links, data tables, headings, and structured metadata. |
 | `--with-markdown` | Convert the selected HTML to Markdown, flatten presentation-only nested tables, and preserve meaningful headings, data tables, lists, and links. No model call. |
-| `--with-openai` | Optional chrome rules plus model-selected block deletion for ambiguous site furniture. This does not generate replacement HTML or rewrite text. |
 
 Windows CMD (use your actual crawl ID and storage root):
 
@@ -1801,9 +1840,9 @@ crawl. Markdown and image metadata reference the HTML owner through
 and `page_stems` to refer to the exact selected representation. Source HTML
 paths in extraction records point to the real evidence file, not a copy.
 
-When explicitly moving between different stores, page preprocessing and
-discovery copy only the selected artifacts needed by the destination.
-Extraction writes records and reports without copying any source pages.
+When explicitly moving between different stores, page preprocessing writes
+selected cleaned artifacts. Discovery writes reports and references only;
+extraction also writes records and reports without copying source pages.
 Keep the original source URI available if you need to inspect evidence.
 
 Manifests retain command, strategy, input and output IDs, root crawl ID,
@@ -1814,8 +1853,7 @@ cleaning from the original crawl again to create the new layout.
 
 ### Strategy details and limitations
 
-- Cleaning uses consolidated DOM chrome rules or rules plus OpenAI-selected deletion
-  IDs. `--content-selector '#main-content'` is optional on `clean crawl`;
+- Cleaning uses consolidated DOM chrome rules. `--content-selector '#main-content'` is optional on `clean crawl`;
   it must match exactly one nonempty body element. It preserves HTML structure,
   metadata, headings and tables. The deletion audit records the exact input
   HTML hash and removal paths; the resulting HTML is the evidence source for

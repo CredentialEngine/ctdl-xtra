@@ -34,6 +34,7 @@ from implementations.discover_rules import (
     COURSE_CODE_RE,
     collapse,
 )
+from implementations.extract_claude import claude_reader
 from implementations.extract_course import code_at_end, code_at_start
 from implementations.extract_learning_program import (
     LEARNING_PROGRAM_TERM,
@@ -400,6 +401,18 @@ READERS = {
             "translate, normalize, infer, convert or map the value. Return "
             "null if absent.",
         ),
+        "claude": claude_reader(
+            'name for the course (for example "Landscape Design"). Copy the '
+            "complete printed course title without the separately printed "
+            "course code or credit amount. Do not paraphrase. Copy the "
+            "requested value verbatim from the supplied source. Preserve "
+            "wording, spelling, capitalization, punctuation, whitespace and "
+            "printed numeric representations, including written-out numbers "
+            "and decimal places. Return the value as a string, not a number, "
+            "object or standardized code. Do not summarize, paraphrase, "
+            "translate, normalize, infer, convert or map the value. Return "
+            "null if absent.",
+        ),
     },
     "ceterms:LearningProgram": {
         "naive": naive_reader(read),
@@ -414,9 +427,33 @@ READERS = {
             "summarize, paraphrase, translate, normalize, infer, convert or "
             "map the value. Return null if absent.",
         ),
+        "claude": claude_reader(
+            'name for the learning program (example: "Bachelor of Science in '
+            'Computer Science"). Copy the complete printed name verbatim. '
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
     },
     "ceterms:Credential": {
         "openai": openai_reader(
+            'name for the credential or certificate (example: "Computer '
+            'Science"). Do not confuse the category of the credential with '
+            "the specific name. Copy the exact printed name. Exclude the "
+            "award type only if it is separately stated; if it is part of the "
+            "printed name, retain it. Copy the requested value verbatim from "
+            "the supplied source. Preserve wording, spelling, capitalization, "
+            "punctuation, whitespace and printed numeric representations, "
+            "including written-out numbers and decimal places. Return the "
+            "value as a string, not a number, object or standardized code. Do "
+            "not summarize, paraphrase, translate, normalize, infer, convert "
+            "or map the value. Return null if absent.",
+        ),
+        "claude": claude_reader(
             'name for the credential or certificate (example: "Computer '
             'Science"). Do not confuse the category of the credential with '
             "the specific name. Copy the exact printed name. Exclude the "

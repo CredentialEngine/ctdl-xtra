@@ -60,6 +60,7 @@ from implementations.discover_rules import (
     WHITESPACE_RE,
     collapse,
 )
+from implementations.extract_claude import claude_reader
 from implementations.extract_course import code_at_start
 from implementations.extract_learning_program import (
     LEARNING_PROGRAM_TERM,
@@ -1063,6 +1064,28 @@ READERS = {
             "normalize, infer, convert or map the value. Return null if "
             "absent.",
         ),
+        "claude": claude_reader(
+            "the full description of the course. If there are links, only "
+            "extract the text. Copy the entire course description verbatim "
+            "from its first word to its last, including every sentence and "
+            "paragraph in the original order. Retain historical course "
+            "references, former course codes or titles, renumbering notices "
+            "and introductory statements (such as “Was ...”), even if "
+            "repeated in the title. Do not summarize, deduplicate, omit, "
+            "rewrite or correct any description text. Exclude only separately "
+            "stated requirements, prerequisites, corequisites, course title, "
+            "credit and navigation; do not remove sentences from the "
+            "description merely because they mention these topics. Preserve "
+            "wording, spelling and punctuation; return the full description "
+            "in both value and evidence. Copy the requested value verbatim "
+            "from the supplied source. Preserve wording, spelling, "
+            "capitalization, punctuation, whitespace and printed numeric "
+            "representations, including written-out numbers and decimal "
+            "places. Return the value as a string, not a number, object or "
+            "standardized code. Do not summarize, paraphrase, translate, "
+            "normalize, infer, convert or map the value. Return null if "
+            "absent.",
+        ),
     },
     "ceterms:LearningProgram": {
         "naive": naive_reader(read),
@@ -1083,9 +1106,39 @@ READERS = {
             "translate, normalize, infer, convert or map the value. Return "
             "null if absent.",
         ),
+        "claude": claude_reader(
+            "the description of the learning program. Pages often include "
+            "other sections aside from the basic description, for example "
+            "containing program requirements, restrictions, etc. We don't "
+            "want any of that - we only want the program description "
+            "(directly extracted from the page). Copy the COMPLETE "
+            "description, including every paragraph and sentence, in the "
+            "original order; do not truncate it to the first few paragraphs. "
+            "If there are links, only extract the text. Copy the requested "
+            "value verbatim from the supplied source. Preserve wording, "
+            "spelling, capitalization, punctuation, whitespace and printed "
+            "numeric representations, including written-out numbers and "
+            "decimal places. Return the value as a string, not a number, "
+            "object or standardized code. Do not summarize, paraphrase, "
+            "translate, normalize, infer, convert or map the value. Return "
+            "null if absent.",
+        ),
     },
     "ceterms:Credential": {
         "openai": openai_reader(
+            "the description of the credential. Can be a short description or "
+            "a long description, make sure to include all the details of the "
+            "credential such as the opportunities it provides or descriptions "
+            "of roles in the industry. Copy the full description verbatim. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+        "claude": claude_reader(
             "the description of the credential. Can be a short description or "
             "a long description, make sure to include all the details of the "
             "credential such as the opportunities it provides or descriptions "

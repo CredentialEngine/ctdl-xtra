@@ -47,49 +47,17 @@ def test_selector_fails_instead_of_silently_using_wrong_page(selector):
         )
 
 
-class Reader:
-    model = "test-model"
-
-    def __init__(self, invalid=False):
-        self.invalid = invalid
-        self.calls = 0
-
-    def complete(self, task, data, schema):
-        self.calls += 1
-        assert all(
-            "Write clearly" not in block["text"] for block in data["candidates"]
-        )
-        if self.invalid:
-            return {"remove_ids": [9999]}
-        return {
-            "remove_ids": [
-                block["id"]
-                for block in data["candidates"]
-                if block["text"] == "Institution-wide slogan"
-            ]
-        }
-
-
-def test_openai_deletes_only_selected_known_blocks_and_replays():
-    html = "<body><div>Institution-wide slogan</div><main><h1>ENG 101</h1><p>Write clearly.</p></main><div>Campus contact</div></body>"
-    reader = Reader()
-    result = Cleaner("openai", reader).clean(html)
-    assert reader.calls == 1
-    assert "Institution-wide slogan" not in result.html
-    assert "Campus contact" in result.html and "Write clearly." in result.html
-    assert result.audit["model"] == "test-model"
-    assert replay(html, result.audit).html == result.html
-    with pytest.raises(CleaningError, match="does not match"):
-        replay(html + " ", result.audit)
-    with pytest.raises(CleaningError, match="unknown candidate"):
-        Cleaner("openai", Reader(invalid=True)).clean(html)
-
-
 def test_replay_rejects_tampered_result():
     result = Cleaner("site-chrome-removal").clean(HTML)
     result.audit["cleaned_sha256"] = "bad"
     with pytest.raises(CleaningError, match="differs"):
         replay(HTML, result.audit)
+
+
+def test_replay_rejects_different_source():
+    result = Cleaner("site-chrome-removal").clean(HTML)
+    with pytest.raises(CleaningError, match="does not match"):
+        replay(HTML + " ", result.audit)
 
 
 def test_nonempty_page_cannot_be_erased():
@@ -103,6 +71,8 @@ def test_nonempty_page_cannot_be_erased():
 def test_removed_cleaner_strategies_are_not_aliases():
     for strategy in (
         "deterministic",
+        "openai",
+        "claude",
         "asset-removal",
         "landmark-removal",
         "control-removal",

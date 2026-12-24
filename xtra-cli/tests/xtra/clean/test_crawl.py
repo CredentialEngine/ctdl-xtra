@@ -1,3 +1,4 @@
+import pytest
 from click.testing import CliRunner
 
 from xtra.cli import cli
@@ -16,10 +17,12 @@ def test_clean_command_help():
 def test_clean_help_lists_only_effective_filters():
     result = CliRunner().invoke(cli, ["clean", "crawl", "--help"])
     assert result.exit_code == 0
-    for name in ("site-chrome-removal", "markdown", "openai"):
+    for name in ("site-chrome-removal", "markdown"):
         assert f"--with-{name}" in result.output
     for name in (
         "deterministic",
+        "openai",
+        "claude",
         "asset-removal",
         "landmark-removal",
         "control-removal",
@@ -28,7 +31,21 @@ def test_clean_help_lists_only_effective_filters():
         assert f"--with-{name}" not in result.output
 
 
-def test_clean_rejects_removed_deterministic_flag():
-    result = CliRunner().invoke(cli, ["clean", "crawl", "--with-deterministic"])
-    assert result.exit_code != 0
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "--with-deterministic",
+        "--with-openai",
+        "--with-claude",
+        "--openai-api-key",
+        "--openai-model",
+        "--openai-timeout",
+        "--claude-api-key",
+        "--claude-model",
+        "--claude-timeout",
+    ],
+)
+def test_clean_rejects_unsupported_options(flag):
+    result = CliRunner().invoke(cli, ["clean", "crawl", flag])
+    assert result.exit_code == 2
     assert "No such option" in result.output

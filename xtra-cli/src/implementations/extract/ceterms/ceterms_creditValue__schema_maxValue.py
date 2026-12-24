@@ -9,6 +9,7 @@ Read with the other credit parts by `extract_credit.course_credits`, or
 
 from __future__ import annotations
 
+from implementations.extract_claude import claude_reader
 from implementations.extract_credit import read_part
 from implementations.extract_openai import openai_reader
 from implementations.extract_run import Occurrence, Page, Reading, naive_reader
@@ -43,10 +44,41 @@ READERS = {
             "null if absent.",
             value_type="string",
         ),
+        "claude": claude_reader(
+            "max credit (if the page shows a range). ONLY INCLUDE COURSE "
+            "CREDITS INFORMATION IF IT'S EXPLICITLY STATED IN THE PAGE. CEUs "
+            "(Continuing Education Units) are a separate kind of credit; do "
+            "not use CEUs as ordinary course credits. Return the upper end of "
+            "an explicitly stated ordinary course credit range. Return null "
+            "for a single amount or if no range is printed; a single amount "
+            "belongs in schema:value. Copy the printed endpoint as text, "
+            "preserving written-out numbers and decimal places. Copy the "
+            "requested value verbatim from the supplied source. Preserve "
+            "wording, spelling, capitalization, punctuation, whitespace and "
+            "printed numeric representations, including written-out numbers "
+            "and decimal places. Return the value as a string, not a number, "
+            "object or standardized code. Do not summarize, paraphrase, "
+            "translate, normalize, infer, convert or map the value. Return "
+            "null if absent.",
+            value_type="string",
+        ),
     },
     "ceterms:LearningProgram": {
         "naive": naive_reader(read),
         "openai": openai_reader(
+            "Copy the upper endpoint of the explicitly printed whole-program "
+            "credit range. Return null for a single total or when no range is "
+            "printed. Do not calculate totals. Copy the requested value "
+            "verbatim from the supplied source. Preserve wording, spelling, "
+            "capitalization, punctuation, whitespace and printed numeric "
+            "representations, including written-out numbers and decimal "
+            "places. Return the value as a string, not a number, object or "
+            "standardized code. Do not summarize, paraphrase, translate, "
+            "normalize, infer, convert or map the value. Return null if "
+            "absent.",
+            value_type="string",
+        ),
+        "claude": claude_reader(
             "Copy the upper endpoint of the explicitly printed whole-program "
             "credit range. Return null for a single total or when no range is "
             "printed. Do not calculate totals. Copy the requested value "

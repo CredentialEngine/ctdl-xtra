@@ -16,6 +16,8 @@ from implementations.page_stage import (
     representation_context,
     reserve_run,
     run_page_stage,
+    select_cleaning,
+    select_extraction_pages,
     stage_document,
 )
 
@@ -42,7 +44,14 @@ def run(store, tmp_path, command, input_id=RUN, **kw):
         source_uri=str(tmp_path),
         target_uri=str(tmp_path),
         command=command,
-        strategy=kw.pop("strategy", "deterministic"),
+        strategy=kw.pop(
+            "strategy",
+            {
+                "clean": "site-chrome-removal",
+                "markdown": "markdown",
+                "image": "playwright",
+            }[command],
+        ),
         **kw,
     )
 
@@ -57,43 +66,23 @@ def test_markdown_preserves_heading_table_and_text():
     )
 
 
-def test_image_to_markdown_reads_image_not_html(tmp_path):
+def test_markdown_requires_html_input(tmp_path):
     store = setup(tmp_path)
     image = run(store, tmp_path, "image", renderer=lambda html: PNG)
-    with pytest.raises(StageError, match="requires --with-openai"):
+    before = store.list_keys()
+    with pytest.raises(StageError, match="requires an HTML run"):
         run(store, tmp_path, "markdown", image["run_id"])
+    assert store.list_keys() == before
 
-    class Reader:
-        model = "vision"
 
-        def complete(self, task, data, schema, *, image=None):
-            assert image == PNG and "html" not in data
-            return {"markdown": "# ENG 101\nWriting"}
-
-    md = run(
-        store,
-        tmp_path,
-        "markdown",
-        image["run_id"],
-        strategy="openai",
-        reader=Reader(),
-    )
-    assert md["input_representation"] == "image"
-    assert md["input_run_id"] == image["run_id"]
-    assert (
-        store.get_text(f"{md['output_prefix']}/pages/course.md")
-        == "# ENG 101\nWriting\n"
-    )
-    assert not store.exists(f"{md['output_prefix']}/pages/course.html")
-    assert not store.exists(f"{image['output_prefix']}/pages/course.html")
-    meta = store.get_json(f"{md['output_prefix']}/pages/course.meta.json")
-    assert meta["html_source_run_id"] == RUN.replace(":", "-")
-    assert (
-        read_representation(
-            store, CAT, md["run_id"], "course", meta, "html"
-        ).decode()
-        == HTML
-    )
+@pytest.mark.parametrize("command", ["clean", "markdown", "image"])
+@pytest.mark.parametrize("strategy", ["openai", "claude"])
+def test_model_preprocessing_strategy_is_rejected(tmp_path, command, strategy):
+    store = setup(tmp_path)
+    before = store.list_keys()
+    with pytest.raises(StageError, match="not a page cleaning strategy"):
+        run(store, tmp_path, command, strategy=strategy)
+    assert store.list_keys() == before
 
 
 def test_tampered_representation_is_refused(tmp_path):
@@ -250,4 +239,83 @@ def test_discovery_and_extraction_manifests_live_beneath_crawl(tmp_path):
     assert (
         extraction_stage_document(store, CAT, root, stamp)["run_id"]
         == (extraction["run_id"])
+    )
+
+
+def test_latest_cleaned_run_ignores_incomplete_steps(tmp_path):
+    store = setup(tmp_path)
+    root = RUN.replace(":", "-")
+    assert select_cleaning(store, CAT, RUN, "latest") == root
+    first = reserve_run(
+        store,
+        store,
+        CAT,
+        RUN,
+        "clean",
+        "html",
+        "site-chrome-removal",
+        replacement_id=root + "__00_chrome",
+    )
+    finish_run(store, first)
+    reserve_run(
+        store,
+        store,
+        CAT,
+        first["run_id"],
+        "markdown",
+        "markdown",
+        "markdown",
+        replacement_id=root + "__01_md",
+    )
+    assert select_cleaning(store, CAT, RUN) == first["run_id"]
+    assert select_cleaning(store, CAT, RUN, "latest") == first["run_id"]
+    assert select_cleaning(store, CAT, RUN, "raw") == root
+    assert select_cleaning(store, CAT, RUN, "00_chrome") == first["run_id"]
+    with pytest.raises(StageError, match="incomplete"):
+        select_cleaning(store, CAT, RUN, "01_md")
+
+
+def test_extraction_can_choose_pages_independently_of_discovery(tmp_path):
+    store = setup(tmp_path)
+    root = RUN.replace(":", "-")
+    chrome = reserve_run(
+        store,
+        store,
+        CAT,
+        RUN,
+        "clean",
+        "html",
+        "site-chrome-removal",
+        replacement_id=root + "__00_chrome",
+    )
+    finish_run(store, chrome)
+    discovered = reserve_run(
+        store, store, CAT, chrome["run_id"], "discover", "html", "naive"
+    )
+    discovery_id = discovered["stage_run_id"]
+    finish_run(
+        store,
+        discovered,
+        discovery_run_id=discovery_id,
+        page_source_run_id=chrome["run_id"],
+    )
+    md = reserve_run(
+        store,
+        store,
+        CAT,
+        chrome["run_id"],
+        "markdown",
+        "markdown",
+        "markdown",
+        replacement_id=root + "__01_md",
+    )
+    finish_run(store, md)
+    assert (
+        select_extraction_pages(store, CAT, RUN, "latest", discovery_id)
+        == md["run_id"]
+    )
+    assert select_extraction_pages(store, CAT, RUN, "raw", discovery_id) == root
+    assert (
+        select_extraction_pages(store, CAT, RUN, "00_chrome", discovery_id)
+        == discovered["run_id"]
     )

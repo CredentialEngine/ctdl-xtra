@@ -273,7 +273,7 @@ def test_single_property_without_class_selects_all_supported_classes():
     ]
 
 
-@pytest.mark.parametrize("strategy", ["naive", "openai"])
+@pytest.mark.parametrize("strategy", ["naive", "openai", "claude"])
 def test_no_filters_select_every_registered_pair(strategy):
     registry = property_registry()
     pairs = choose_classes(registry, (), strategy)
@@ -341,13 +341,16 @@ def test_help_lists_the_extractors_with_their_class() -> None:
     assert result.exit_code == 0
     assert "[OPTIONS] [PROPERTY]" in result.output
     assert "--with-naive" in result.output
+    assert "--with-claude" in result.output
     assert "--properties" in result.output
     assert "--with-deterministic" not in result.output
     assert "Additional OpenAI-only extractors" not in result.output
     assert "ceterms:requires" in result.output
     assert "ceterms:LearningProgram" in result.output
     assert "ceasn:competencyText" in result.output
-    assert "strategies: naive, openai" in " ".join(result.output.split())
+    assert "strategies: naive, openai, claude" in " ".join(
+        result.output.split()
+    )
 
 
 def test_registry_selects_properties_by_class_and_strategy():
@@ -378,10 +381,15 @@ def test_registry_selects_properties_by_class_and_strategy():
         "ceterms:inLanguage",
         "ceterms:lifeCycleStatusType",
     }
+    program_llm = (set(program_naive) - {"ceterms:lifeCycleStatusType"}) | {
+        CODED_NOTATION
+    }
     assert set(supported_properties(registry, LEARNING_PROGRAM, "openai")) == (
-        set(program_naive)
-        - {"ceterms:inLanguage", "ceterms:lifeCycleStatusType"}
-    ) | {CODED_NOTATION}
+        program_llm
+    )
+    assert set(supported_properties(registry, LEARNING_PROGRAM, "claude")) == (
+        program_llm
+    )
 
 
 def test_removed_deterministic_strategy_is_not_an_alias():

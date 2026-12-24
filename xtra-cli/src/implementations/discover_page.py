@@ -930,10 +930,10 @@ class PageProfile:
     pattern_id: str = ""
     platform: str = ""
     platform_evidence: list[str] = dataclasses.field(default_factory=list)
-    openai_page_shape: str | None = None
+    page_shape: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "url": self.url,
             "final_url": self.final_url,
             "stem": self.stem,
@@ -958,12 +958,10 @@ class PageProfile:
             "pattern_id": self.pattern_id,
             "platform": self.platform,
             "platform_evidence": self.platform_evidence,
-            **(
-                {"openai_page_shape": self.openai_page_shape}
-                if self.openai_page_shape is not None
-                else {}
-            ),
         }
+        if self.page_shape is not None:
+            result["page_shape"] = self.page_shape
+        return result
 
 
 def furniture_codes(printed: set[str], structure: Markup) -> set[str]:

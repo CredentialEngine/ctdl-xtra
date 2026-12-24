@@ -22,12 +22,16 @@ def test_the_module_declares_its_ctdl_property() -> None:
     assert PROPERTY == "ceterms:inLanguage"
 
 
-def test_course_supports_naive_and_openai() -> None:
-    assert set(READERS["ceterms:Course"]) == {"naive", "openai"}
+def test_course_supports_all_three_strategies() -> None:
+    assert set(READERS["ceterms:Course"]) == {"naive", "openai", "claude"}
 
 
-def test_learning_program_supports_naive() -> None:
-    assert set(READERS["ceterms:LearningProgram"]) == {"naive"}
+def test_learning_program_supports_all_three_strategies() -> None:
+    assert set(READERS["ceterms:LearningProgram"]) == {
+        "naive",
+        "openai",
+        "claude",
+    }
 
 
 def readings(page: Page) -> list[Reading]:

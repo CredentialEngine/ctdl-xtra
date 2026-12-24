@@ -288,6 +288,45 @@ def test_program_credit_openai_uses_string_schema_and_program_prompt():
     assert extractor.read(occurrence, saved).value == "120"
 
 
+def test_program_language_is_verbatim_and_not_inferred():
+    from dataclasses import replace
+
+    class ProgramReader(Reader):
+        def complete(self, task, data, schema):
+            assert "specified learning program" in task
+            assert "languages of individual courses" in task
+            assert schema["properties"]["value"]["type"] == ["string", "null"]
+            assert data["property"] == "ceterms:inLanguage"
+            assert "ASL" in data["content"] and "French" in data["content"]
+            return super().complete(task, data, schema)
+
+    saved = replace(
+        page(
+            "<html lang='en'><body><main><h1>Interpreting</h1>"
+            "<p>This program is taught in ASL.</p>"
+            "<p>One course is taught in French.</p></main></body></html>"
+        ),
+        url="https://example.edu/program",
+    )
+    reader = ProgramReader(
+        [
+            {"value": "ASL", "evidence": "This program is taught in ASL."},
+            {"value": None, "evidence": None},
+        ]
+    )
+    extractor = openai_extractor(
+        "ceterms:inLanguage", reader, "ceterms:LearningProgram"
+    )
+    assert extractor.classes[0] is LEARNING_PROGRAM
+    (occurrence,) = extractor.classes[0].occurrences(saved)
+    reading = extractor.read(occurrence, saved)
+    assert reading.value == "ASL"
+    assert reading.raw_text == "This program is taught in ASL."
+    assert reading.strategy == "openai:test-model"
+    assert extractor.read(occurrence, saved).value is None
+    assert reader.calls == 2
+
+
 def test_program_identifier_never_falls_back_to_naive(monkeypatch):
     from extract_doubles import program_page
 

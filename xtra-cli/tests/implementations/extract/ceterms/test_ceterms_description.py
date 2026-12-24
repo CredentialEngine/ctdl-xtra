@@ -33,11 +33,15 @@ def test_the_module_declares_its_ctdl_property() -> None:
 
 
 def test_course_supports_naive_and_openai() -> None:
-    assert set(READERS["ceterms:Course"]) == {"naive", "openai"}
+    assert set(READERS["ceterms:Course"]) == {"naive", "openai", "claude"}
 
 
 def test_it_is_read_from_courses_and_programs() -> None:
-    assert set(READERS["ceterms:LearningProgram"]) == {"naive", "openai"}
+    assert set(READERS["ceterms:LearningProgram"]) == {
+        "naive",
+        "openai",
+        "claude",
+    }
 
 
 # --- shown_text --------------------------------------------------------------
