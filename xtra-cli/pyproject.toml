@@ -35,8 +35,6 @@ dev = [
   "coverage[toml]>=7.18.0",
   "pytest>=8.0",
   "pytest-cov>=7.1.0",
-  # One minor release only: ruff restyles its formatter between minors, and
-  # CI fails on any file `ruff format --check` would change.
   "ruff>=0.16.10,<0.17",
 ]
 
