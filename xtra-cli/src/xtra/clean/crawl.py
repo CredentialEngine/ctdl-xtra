@@ -8,18 +8,16 @@ import click
 
 from common.object_store import open_store
 from implementations.clean_html import FILTERS, Cleaner, CleaningError
-from implementations.openai_llm import OpenAIError
 from implementations.page_stage import StageError, cleaning_plan, run_page_stage
 from xtra.click import (
     env_option,
     non_empty_string,
     non_empty_strings,
-    openai_options,
-    openai_reader,
     resolve_connection,
     resolve_uri,
     source_uri_option,
     storage_connection_options,
+    strategy_options,
     target_uri_option,
 )
 
@@ -46,7 +44,7 @@ from xtra.click import (
     callback=non_empty_string,
     help="Keep one nonempty body element matching this selector.",
 )
-@openai_options(strategies=FILTERS)
+@strategy_options(*FILTERS)
 @storage_connection_options()
 def main(
     env_name,
@@ -59,24 +57,18 @@ def main(
     content_selector,
     azure_storage_connection_string,
     strategy=None,
-    openai_api_key=None,
-    openai_model=None,
-    openai_timeout=120,
 ):
     """Remove site chrome or convert saved HTML to Markdown."""
     if "/" in catalog_id or "\\" in catalog_id or catalog_id in {".", ".."}:
         raise click.UsageError("--catalog-id must name one catalog folder")
     strategy = strategy or "site-chrome-removal"
-    reader = openai_reader(
-        strategy, openai_api_key, openai_model, openai_timeout
-    )
     command = "markdown" if strategy == "markdown" else "clean"
     if strategy == "markdown" and content_selector:
         raise click.UsageError(
             "--content-selector is for HTML chrome removal, not Markdown conversion"
         )
     cleaner = (
-        Cleaner(strategy, reader, content_selector)
+        Cleaner(strategy, selector=content_selector)
         if command == "clean"
         else None
     )
@@ -106,7 +98,6 @@ def main(
             command=command,
             strategy=strategy,
             cleaner=cleaner,
-            reader=reader,
             stems=stems,
             settings=cleaner.metadata() if cleaner else {},
             replacement_id=replacement_id,
@@ -114,7 +105,6 @@ def main(
     except (
         StageError,
         CleaningError,
-        OpenAIError,
         FileNotFoundError,
         ValueError,
     ) as exc:

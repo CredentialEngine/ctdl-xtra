@@ -81,7 +81,7 @@ def classify(
         profile.labels = []
         profile.rules_fired = {}
         profile.page_type = page_type_of([])
-        profile.openai_page_shape = "other"
+        profile.page_shape = "other"
         return
     from implementations.page_stage import complete_with_representation
 
@@ -101,7 +101,7 @@ def classify(
         SCHEMA,
         representation,
     )
-    profile.openai_page_shape = result["page_shape"]
+    profile.page_shape = result["page_shape"]
     evidence = {}
     for item in result["labels"]:
         quote = collapse(item["evidence"])

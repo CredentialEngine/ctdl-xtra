@@ -321,3 +321,41 @@ def openai_reader(strategy, openai_api_key, openai_model, openai_timeout):
     if not model.strip():
         raise click.UsageError("--openai-model cannot be empty.")
     return OpenAIReader(openai_api_key.strip(), model.strip(), openai_timeout)
+
+
+def claude_options():
+    """Provider-specific options; only discover and extract expose these."""
+
+    def decorator(func):
+        func = click.option(
+            "--claude-timeout",
+            type=POSITIVE_INT,
+            default=120,
+            show_default=True,
+            help="Claude request timeout in seconds.",
+        )(func)
+        func = click.option(
+            "--claude-model",
+            default=None,
+            help="Claude model supporting structured outputs (default: claude-haiku-4-5-20251001).",
+        )(func)
+        return click.option(
+            "--claude-api-key",
+            help="Anthropic API key. Required with --with-claude.",
+        )(func)
+
+    return decorator
+
+
+def claude_reader(strategy, claude_api_key, claude_model, claude_timeout):
+    """Resolve the explicitly supplied credentials for Claude."""
+    if strategy != "claude":
+        return None
+    if not claude_api_key or not claude_api_key.strip():
+        raise click.UsageError("--with-claude requires --claude-api-key.")
+    from implementations.claude_llm import DEFAULT_MODEL, ClaudeReader
+
+    model = claude_model or DEFAULT_MODEL
+    if not model.strip():
+        raise click.UsageError("--claude-model cannot be empty.")
+    return ClaudeReader(claude_api_key.strip(), model.strip(), claude_timeout)

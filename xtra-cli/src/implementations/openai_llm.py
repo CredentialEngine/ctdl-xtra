@@ -12,7 +12,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, ClassVar
 from uuid import uuid4
 
 import httpx2
@@ -42,6 +42,7 @@ def object_schema(properties: dict[str, Any]) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class OpenAIReader:
+    strategy: ClassVar[str] = "openai"
     api_key: str = field(repr=False)
     model: str = DEFAULT_MODEL
     timeout: int = 120

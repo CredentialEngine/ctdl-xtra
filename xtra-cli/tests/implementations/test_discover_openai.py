@@ -33,7 +33,7 @@ def test_openai_replaces_labels_but_not_structural_profile():
     assert profile.labels == ["Competency"]
     assert profile.page_type == "Competency"
     assert profile.course_block_count == 2
-    assert profile.as_dict()["openai_page_shape"] == "detail"
+    assert profile.as_dict()["page_shape"] == "detail"
 
 
 def test_no_hallucinated_label_evidence():
@@ -59,4 +59,4 @@ def test_links_only_have_no_labels():
     )
     assert profile.labels == []
     assert profile.page_type == "Unknown"
-    assert profile.openai_page_shape == "detail_links"
+    assert profile.page_shape == "detail_links"

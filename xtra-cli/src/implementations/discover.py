@@ -30,6 +30,12 @@ from common.keys import (
     run_prefix,
 )
 from common.storage_uri import join_storage_uri
+from implementations.claude_llm import (
+    PROMPT_VERSION as CLAUDE_PROMPT_VERSION,
+)
+from implementations.claude_llm import (
+    ClaudeReader,
+)
 from implementations.crawl_challenge import challenge_kind
 from implementations.discover_ner import entities_by_kind
 from implementations.discover_page import PageProfile, profile_page
@@ -56,7 +62,12 @@ from implementations.discover_sample import (
     choose_sample,
     population_for,
 )
-from implementations.openai_llm import PROMPT_VERSION, OpenAIReader
+from implementations.openai_llm import (
+    PROMPT_VERSION as OPENAI_PROMPT_VERSION,
+)
+from implementations.openai_llm import (
+    OpenAIReader,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -782,7 +793,7 @@ def run_discovery(
     source: Any,
     target: Any,
     version: str = "",
-    reader: OpenAIReader | None = None,
+    reader: OpenAIReader | ClaudeReader | None = None,
     representation_kind: str = "html",
     output_run_id: str | None = None,
     reports_run_id: str | None = None,
@@ -833,6 +844,16 @@ def run_discovery(
     )
     provenance = provenance_from_crawl(crawl_doc)
 
+    strategy = reader.strategy if reader is not None else "naive"
+    if strategy == "claude":
+        from implementations.discover_claude import classify
+    elif strategy == "openai":
+        from implementations.discover_openai import classify
+    elif reader is not None:
+        raise ValueError(f"Unknown discovery strategy: {strategy}")
+    else:
+        classify = None
+
     progress = _Progress("PROFILE", len(pages))
     profiles: list[PageProfile] = []
     page_artifact_keys = []
@@ -871,8 +892,7 @@ def run_discovery(
                     settings.catalog_folder, page_id, stem, representation_kind
                 )
             )
-        if reader is not None:
-            from implementations.discover_openai import classify
+        if classify is not None:
             from implementations.page_stage import representation_context
 
             context = representation_context(
@@ -933,9 +953,16 @@ def run_discovery(
         provenance,
         challenge_pages=challenge_pages,
     )
-    summary["strategy"] = "openai" if reader is not None else "naive"
+    summary["strategy"] = strategy
     if reader is not None:
-        summary.update(model=reader.model, prompt_version=PROMPT_VERSION)
+        summary.update(
+            model=reader.model,
+            prompt_version=(
+                CLAUDE_PROMPT_VERSION
+                if summary["strategy"] == "claude"
+                else OPENAI_PROMPT_VERSION
+            ),
+        )
     if output_run_id is not None:
         summary["output_run_id"] = output_run_id
     if representation_kind != "html":

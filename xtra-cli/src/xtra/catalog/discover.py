@@ -3,7 +3,7 @@
   xtra catalog discover --catalog-id catalog-example-edu --crawl-run-id 2026-09-17T14-20-01Z
 
 Reads every page a crawl saved and says what is in it. Nothing is fetched
-or refetched from the catalog; opt-in OpenAI strategies call the model.
+or refetched from the catalog; opt-in model strategies call their provider.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from common.clock import is_iso8601_utc, new_run_id, run_id_for_path
 from common.keys import discovery_key, discovery_prefix, run_prefix
 from common.object_store import open_store
 from common.storage_uri import object_uri
+from implementations.claude_llm import ClaudeError
 from implementations.clean_html import CleaningError
 from implementations.discover import (
     READ_CONCURRENCY,
@@ -44,6 +45,8 @@ from implementations.page_stage import (
 )
 from xtra.click import (
     POSITIVE_INT,
+    claude_options,
+    claude_reader,
     env_option,
     non_empty_string,
     non_empty_strings,
@@ -53,6 +56,7 @@ from xtra.click import (
     resolve_uri,
     source_uri_option,
     storage_connection_options,
+    strategy_options,
     target_uri_option,
 )
 from xtra.version import get_version
@@ -106,7 +110,9 @@ logger = logging.getLogger(__name__)
         "special case comes first and may need more than this."
     ),
 )
-@openai_options(strategies=("naive", "openai"))
+@strategy_options("naive", "openai", "claude")
+@openai_options(strategies=())
+@claude_options()
 @storage_connection_options()
 def main(
     env_name: str | None,
@@ -122,6 +128,9 @@ def main(
     openai_api_key: str | None = None,
     openai_model: str | None = None,
     openai_timeout: int = 120,
+    claude_api_key: str | None = None,
+    claude_model: str | None = None,
+    claude_timeout: int = 120,
     cleaned_run_id: str | None = None,
     current_run_id: str | None = None,
 ) -> None:
@@ -137,9 +146,14 @@ def main(
     """
     if current_run_id and not is_iso8601_utc(current_run_id):
         raise click.UsageError("--run-id must be a UTC timestamp.")
-    reader = openai_reader(
-        strategy, openai_api_key, openai_model, openai_timeout
+    reader = (
+        claude_reader(strategy, claude_api_key, claude_model, claude_timeout)
+        if strategy == "claude"
+        else openai_reader(
+            strategy, openai_api_key, openai_model, openai_timeout
+        )
     )
+    usage_key = f"{strategy}_usage"
     source_uri = resolve_uri(source_uri, env_name=env_name, flag="--source-uri")
     target_uri = resolve_uri(target_uri, env_name=env_name, flag="--target-uri")
     azure_storage_connection_string = resolve_connection(
@@ -206,7 +220,7 @@ def main(
         if reader:
             reader.audit.bind(
                 target,
-                run_prefix(catalog_id, stage["run_id"]) + "/openai",
+                run_prefix(catalog_id, stage["run_id"]) + f"/{strategy}",
                 command="discover",
                 catalog_id=catalog_id,
                 input_run_id=run_id,
@@ -226,7 +240,7 @@ def main(
         finally:
             audit_summary = reader.audit.finish() if reader else None
         if audit_summary is not None:
-            outcome.summary["openai_usage"] = audit_summary
+            outcome.summary[usage_key] = audit_summary
         # Reports have one home under the original crawl. An Azure cache
         # mirror is also a readable source; do not duplicate its pages.
         if mirror:
@@ -253,11 +267,7 @@ def main(
             page_stems=list(selected),
             output_prefix=run_prefix(catalog_id, stage["run_id"]),
             discovery_exit_code=outcome.exit_code,
-            **(
-                {"openai_usage": audit_summary}
-                if audit_summary is not None
-                else {}
-            ),
+            **({usage_key: audit_summary} if audit_summary is not None else {}),
         )
         outcome.summary["input_run_id"] = run_id
         outcome.summary["crawl_cleaned_run_id"] = resolved_cleaned_run_id
@@ -269,7 +279,13 @@ def main(
         outcome.summary["page_source_uri"] = page_source_uri
         outcome.summary["page_source_run_id"] = page_id
         logger.info("COMPLETE discovery stage %s", stage["stage_run_id"])
-    except (OpenAIError, CleaningError, StageError, FileNotFoundError) as exc:
+    except (
+        OpenAIError,
+        ClaudeError,
+        CleaningError,
+        StageError,
+        FileNotFoundError,
+    ) as exc:
         raise click.ClickException(str(exc)) from exc
     except NoPagesError as exc:
         raise click.ClickException(

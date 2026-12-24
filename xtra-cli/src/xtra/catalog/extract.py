@@ -46,6 +46,7 @@ from common.keys import (
     stage_run_ref,
 )
 from common.object_store import open_store
+from implementations.claude_llm import ClaudeError
 from implementations.clean_html import CleaningError
 from implementations.discover import latest_discovery_run_id
 from implementations.extract_entities import ENTITY_CLASSES
@@ -70,6 +71,8 @@ from implementations.page_stage import (
 )
 from xtra.click import (
     POSITIVE_INT,
+    claude_options,
+    claude_reader,
     env_option,
     new_run_folder_name,
     non_empty_string,
@@ -80,6 +83,7 @@ from xtra.click import (
     run_folder_name,
     source_uri_option,
     storage_connection_options,
+    strategy_options,
     target_uri_option,
 )
 from xtra.version import get_version
@@ -337,7 +341,9 @@ class _ExtractionCommand(click.Command):
     default=None,
     help="Read at most this many pages. Use 5 while testing.",
 )
-@openai_options(strategies=("naive", "openai"))
+@strategy_options("naive", "openai", "claude")
+@openai_options(strategies=())
+@claude_options()
 @storage_connection_options()
 def main(
     prop: str | None,
@@ -357,6 +363,9 @@ def main(
     openai_api_key: str | None = None,
     openai_model: str | None = None,
     openai_timeout: int = 120,
+    claude_api_key: str | None = None,
+    claude_model: str | None = None,
+    claude_timeout: int = 120,
     cleaned_run_id: str | None = None,
 ) -> None:
     """Extract registered class/property pairs for the selected strategy.
@@ -393,14 +402,20 @@ def main(
     selected_classes = list(dict.fromkeys(term for term, _, _ in selections))
 
     # Provider configuration and accounting are shared runtime services.
-    reader = openai_reader(
-        strategy, openai_api_key, openai_model, openai_timeout
+    reader = (
+        claude_reader(strategy, claude_api_key, claude_model, claude_timeout)
+        if strategy == "claude"
+        else openai_reader(
+            strategy, openai_api_key, openai_model, openai_timeout
+        )
     )
-    from implementations.openai_audit import OpenAIAudit
+    usage_key = f"{strategy}_usage"
 
     selected = []
     for term, property_name, bind in selections:
-        context = replace(reader, audit=OpenAIAudit()) if reader else None
+        context = (
+            replace(reader, audit=type(reader.audit)()) if reader else None
+        )
         extractor = bind(property_name, CLASSES[term], context)
         selected.append((extractor, context))
 
@@ -580,7 +595,7 @@ def main(
                     extraction_run_prefix(
                         catalog_id, output_run_id or run_id, extraction_run_id
                     )
-                    + "/openai"
+                    + f"/{strategy}"
                 )
                 property_reader.audit.bind(
                     target,
@@ -619,7 +634,7 @@ def main(
                     property_reader.audit.finish() if property_reader else None
                 )
             if audit_summary is not None:
-                report["openai_usage"] = audit_summary
+                report[usage_key] = audit_summary
             reports.append(report)
         if all_properties or len(selected) > 1:
             # Keep separate property reports; aggregate only API usage.
@@ -644,7 +659,7 @@ def main(
             if discovery_source_run_id:
                 report["discovery_source_run_id"] = discovery_source_run_id
             if reader:
-                usage_rows = [r["openai_usage"] for r in reports]
+                usage_rows = [r[usage_key] for r in reports]
                 count_keys = (
                     "calls",
                     "responses_received",
@@ -678,7 +693,7 @@ def main(
                 audit_summary["property_summary_keys"] = [
                     r["summary_key"] for r in usage_rows
                 ]
-                report["openai_usage"] = audit_summary
+                report[usage_key] = audit_summary
         report["crawl_cleaned_run_id"] = resolved_cleaned_run_id
         if stage:
             finish_run(
@@ -697,7 +712,7 @@ def main(
                 evidence_run_id=page_run_id,
                 evidence_uri=page_source_uri,
                 **(
-                    {"openai_usage": audit_summary}
+                    {usage_key: audit_summary}
                     if audit_summary is not None
                     else {}
                 ),
@@ -708,6 +723,7 @@ def main(
     except (
         ExtractionError,
         OpenAIError,
+        ClaudeError,
         CleaningError,
         StageError,
         FileNotFoundError,
@@ -747,6 +763,7 @@ def main(
                     "output_run_id",
                     "output_prefix",
                     "openai_usage",
+                    "claude_usage",
                 )
                 if key in report
             },

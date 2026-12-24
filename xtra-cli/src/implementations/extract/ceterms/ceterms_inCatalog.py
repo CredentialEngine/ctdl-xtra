@@ -21,6 +21,7 @@ its own page, as every golden learning program value is.
 
 from __future__ import annotations
 
+from implementations.extract_claude import claude_reader
 from implementations.extract_openai import openai_reader
 from implementations.extract_run import (
     REASON_NO_CANDIDATE,
@@ -72,6 +73,20 @@ READERS = {
             "map the value. Return null if absent.",
             url_only=True,
         ),
+        "claude": claude_reader(
+            "Copy the exact string from the top-level url field of the input "
+            "JSON into both value and evidence. Preserve the complete URL, "
+            "including its query parameters and their order. Do not return a "
+            "catalog name, title, year, domain, base URL or any other value. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+            url_only=True,
+        ),
     },
     "ceterms:LearningProgram": {
         "naive": naive_reader(read),
@@ -89,9 +104,36 @@ READERS = {
             "map the value. Return null if absent.",
             url_only=True,
         ),
+        "claude": claude_reader(
+            "Copy the exact string from the top-level url field of the input "
+            "JSON into both value and evidence. Preserve the complete URL, "
+            "including its query parameters and their order. Do not return a "
+            "catalog name, title, year, domain, base URL or any other value. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+            url_only=True,
+        ),
     },
     "ceterms:Credential": {
         "openai": openai_reader(
+            "Copy the exact string from the top-level url field of the input "
+            "JSON into both value and evidence. Preserve the complete URL, "
+            "including its query parameters and their order. Do not return a "
+            "catalog name, title, year, domain, base URL or any other value. "
+            "Copy the requested value verbatim from the supplied source. "
+            "Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+        "claude": claude_reader(
             "Copy the exact string from the top-level url field of the input "
             "JSON into both value and evidence. Preserve the complete URL, "
             "including its query parameters and their order. Do not return a "

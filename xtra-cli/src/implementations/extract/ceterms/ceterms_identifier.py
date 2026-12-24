@@ -22,6 +22,7 @@ resource id is made from.
 
 from __future__ import annotations
 
+from implementations.extract_claude import claude_reader
 from implementations.extract_course import (
     address_identifier,
     code_identifier,
@@ -121,10 +122,35 @@ READERS = {
             "normalize, infer, convert or map the value. Return null if "
             "absent.",
         ),
+        "claude": claude_reader(
+            'code/identifier for the course (example: "AGRI 101").Copy the '
+            "explicitly printed course identifier exactly, including "
+            "whitespace, case and punctuation. Do not construct or normalize "
+            "an identifier. Return null if absent. Copy the requested value "
+            "verbatim from the supplied source. Preserve wording, spelling, "
+            "capitalization, punctuation, whitespace and printed numeric "
+            "representations, including written-out numbers and decimal "
+            "places. Return the value as a string, not a number, object or "
+            "standardized code. Do not summarize, paraphrase, translate, "
+            "normalize, infer, convert or map the value. Return null if "
+            "absent.",
+        ),
     },
     "ceterms:LearningProgram": {
         "naive": naive_reader(read),
         "openai": openai_reader(
+            "code/identifier for the learning program.Copy the explicitly "
+            "printed program identifier exactly. Do not substitute the "
+            "program name for an identifier that is not printed. Return null "
+            "if absent. Copy the requested value verbatim from the supplied "
+            "source. Preserve wording, spelling, capitalization, punctuation, "
+            "whitespace and printed numeric representations, including "
+            "written-out numbers and decimal places. Return the value as a "
+            "string, not a number, object or standardized code. Do not "
+            "summarize, paraphrase, translate, normalize, infer, convert or "
+            "map the value. Return null if absent.",
+        ),
+        "claude": claude_reader(
             "code/identifier for the learning program.Copy the explicitly "
             "printed program identifier exactly. Do not substitute the "
             "program name for an identifier that is not printed. Return null "

@@ -50,6 +50,7 @@ import re
 
 from implementations.discover_rules import collapse
 from implementations.extract.ceterms.ceterms_description import shown_text
+from implementations.extract_claude import claude_reader
 from implementations.extract_course import CODE_NEAR_START
 from implementations.extract_learning_program import (
     LEARNING_PROGRAM_TERM,
@@ -313,6 +314,18 @@ READERS = {
     "ceterms:Course": {
         "naive": naive_reader(read),
         "openai": openai_reader(
+            "Copy the explicitly printed lifecycle or availability status "
+            "exactly. Do not infer Active from being listed in a catalog or "
+            "map to a controlled vocabulary. Copy the requested value "
+            "verbatim from the supplied source. Preserve wording, spelling, "
+            "capitalization, punctuation, whitespace and printed numeric "
+            "representations, including written-out numbers and decimal "
+            "places. Return the value as a string, not a number, object or "
+            "standardized code. Do not summarize, paraphrase, translate, "
+            "normalize, infer, convert or map the value. Return null if "
+            "absent.",
+        ),
+        "claude": claude_reader(
             "Copy the explicitly printed lifecycle or availability status "
             "exactly. Do not infer Active from being listed in a catalog or "
             "map to a controlled vocabulary. Copy the requested value "

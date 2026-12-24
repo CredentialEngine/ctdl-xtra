@@ -38,6 +38,7 @@ import re
 from bs4 import Comment, NavigableString, Tag
 
 from implementations.discover_rules import collapse
+from implementations.extract_claude import claude_reader
 from implementations.extract_learning_program import (
     LEARNING_PROGRAM_TERM,
     opening_prose,
@@ -247,12 +248,56 @@ READERS = {
             "not summarize, paraphrase, translate, normalize, infer, convert "
             "or map the value. Return null if absent.",
         ),
+        "claude": claude_reader(
+            "Copy the explicitly printed language name or code exactly. Do "
+            "not infer it from surrounding text, translate it or convert it "
+            "to an ISO code. Copy the requested value verbatim from the "
+            "supplied source. Preserve wording, spelling, capitalization, "
+            "punctuation, whitespace and printed numeric representations, "
+            "including written-out numbers and decimal places. Return the "
+            "value as a string, not a number, object or standardized code. Do "
+            "not summarize, paraphrase, translate, normalize, infer, convert "
+            "or map the value. Return null if absent.",
+        ),
     },
     "ceterms:LearningProgram": {
         "naive": naive_reader(read),
+        "openai": openai_reader(
+            "Copy the explicitly printed primary language name or code of "
+            "the learning program itself, exactly as written. Ignore the "
+            "languages of individual courses, course requirements and "
+            "languages studied as subjects. Do not infer the program's "
+            "language from surrounding text or the website's language. "
+            "Preserve wording, spelling, capitalization, punctuation and "
+            "whitespace. Return the value as a string, not a standardized "
+            "code. Do not summarize, translate, normalize or convert it. "
+            "Return null if the program's language is not explicitly stated.",
+        ),
+        "claude": claude_reader(
+            "Copy the explicitly printed primary language name or code of "
+            "the learning program itself, exactly as written. Ignore the "
+            "languages of individual courses, course requirements and "
+            "languages studied as subjects. Do not infer the program's "
+            "language from surrounding text or the website's language. "
+            "Preserve wording, spelling, capitalization, punctuation and "
+            "whitespace. Return the value as a string, not a standardized "
+            "code. Do not summarize, translate, normalize or convert it. "
+            "Return null if the program's language is not explicitly stated.",
+        ),
     },
     "ceterms:Credential": {
         "openai": openai_reader(
+            "Copy the explicitly printed language name or code exactly. Do "
+            "not infer it from surrounding text, translate it or convert it "
+            "to an ISO code. Copy the requested value verbatim from the "
+            "supplied source. Preserve wording, spelling, capitalization, "
+            "punctuation, whitespace and printed numeric representations, "
+            "including written-out numbers and decimal places. Return the "
+            "value as a string, not a number, object or standardized code. Do "
+            "not summarize, paraphrase, translate, normalize, infer, convert "
+            "or map the value. Return null if absent.",
+        ),
+        "claude": claude_reader(
             "Copy the explicitly printed language name or code exactly. Do "
             "not infer it from surrounding text, translate it or convert it "
             "to an ISO code. Copy the requested value verbatim from the "

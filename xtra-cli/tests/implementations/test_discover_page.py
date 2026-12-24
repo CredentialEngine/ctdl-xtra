@@ -515,6 +515,7 @@ def test_nothing_normalized_is_written_into_the_profile(
     assert len(payload["text_sha256"]) == 64
     assert "text" not in payload
     assert "normalized" not in payload
+    assert "page_shape" not in payload
 
 
 def test_a_repeated_code_and_a_navigation_menu_do_not_change_what_a_page_is(

@@ -114,7 +114,7 @@ def _class_folders(
     return [
         f"{run}/{name}"
         for name in store.list_folders(run)
-        if name not in {EXTRACTION_SCORING_DIR, "openai"}
+        if name not in {EXTRACTION_SCORING_DIR, "openai", "claude"}
     ]
 
 
