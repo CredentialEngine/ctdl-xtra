@@ -200,6 +200,7 @@ class FakeContext:
     def __init__(self) -> None:
         self.options: dict | None = None
         self.init_scripts: list[str | None] = []
+        self.routes: list[tuple] = []
         self.outcomes: list = []
         # content() answers, consumed in order across pages; once empty a
         # page answers with the HTML of the document it loaded.
@@ -218,6 +219,9 @@ class FakeContext:
 
     def add_init_script(self, script: str | None = None) -> None:
         self.init_scripts.append(script)
+
+    def route(self, pattern: str, handler) -> None:
+        self.routes.append((pattern, handler))
 
     def new_page(self) -> FakePage:
         self.pages.append(FakePage(self))
@@ -1179,3 +1183,96 @@ def test_each_worker_gets_its_own_pacing_clock() -> None:
     assert len({id(pacer) for pacer, _ in results}) == 3
     # Each worker's first GET waits for nothing.
     assert [wait for _, wait in results] == [0, 0, 0]
+
+
+class FakeRoute:
+    def __init__(self, resource_type: str, error: bool = False) -> None:
+        self.request = types.SimpleNamespace(resource_type=resource_type)
+        self.error = error
+        self.answer = ""
+
+    def _take(self, answer: str) -> None:
+        if self.error:
+            raise FakePlaywrightError("Target closed")
+        self.answer = answer
+
+    def abort(self) -> None:
+        self._take("abort")
+
+    def continue_(self) -> None:
+        self._take("continue")
+
+
+@pytest.mark.parametrize(
+    ("resource_type", "answer"),
+    [
+        ("image", "abort"),
+        ("media", "abort"),
+        ("font", "abort"),
+        ("stylesheet", "abort"),
+        ("document", "continue"),
+        ("script", "continue"),
+        ("xhr", "continue"),
+        ("fetch", "continue"),
+    ],
+)
+def test_only_what_a_page_displays_is_not_downloaded(
+    browser, resource_type, answer
+) -> None:
+    PlaywrightFetcher(user_agent="xtra-test")
+    [(pattern, handler)] = browser.context.routes
+    route = FakeRoute(resource_type)
+    handler(route)
+    assert pattern == "**/*"
+    assert route.answer == answer
+
+
+def test_a_request_routed_while_the_page_closes_is_harmless(browser) -> None:
+    PlaywrightFetcher(user_agent="xtra-test")
+    [(_, handler)] = browser.context.routes
+    handler(FakeRoute("image", error=True))
+    handler(FakeRoute("script", error=True))
+
+
+def test_memory_is_read_before_the_browser_opens_and_before_it_closes(
+    browser, monkeypatch, caplog
+) -> None:
+    """The line before is all a run killed for memory leaves behind."""
+    monkeypatch.setattr(
+        crawl_browser,
+        "memory_text",
+        lambda: (
+            f"starts={browser.playwright.starts} "
+            f"stopped={browser.playwright.stopped}"
+        ),
+    )
+    browser.context.outcomes.extend([_real_page(), _real_page()])
+    fetcher = PlaywrightFetcher(user_agent="xtra-test")
+    fetcher.fetch(URL)
+    with caplog.at_level(logging.INFO, logger=crawl_browser.logger.name):
+        fetcher.fetch(URL)
+    lines = [m for m in caplog.messages if m.startswith("MEMORY")]
+    assert lines == [
+        f"MEMORY before loading {URL} - starts=1 stopped=True",
+        f"MEMORY after loading {URL} - starts=2 stopped=False",
+    ]
+
+
+def test_memory_after_is_logged_when_the_page_fails(browser, caplog) -> None:
+    browser.context.outcomes.append(FakePlaywrightError("net::ERR_FAILED"))
+    fetcher = PlaywrightFetcher(user_agent="xtra-test")
+    with (
+        caplog.at_level(logging.INFO, logger=crawl_browser.logger.name),
+        pytest.raises(FetchError),
+    ):
+        fetcher.fetch(URL)
+    assert f"MEMORY before loading {URL}" in caplog.text
+    assert f"MEMORY after loading {URL}" in caplog.text
+
+
+def test_memory_is_logged_before_the_first_browser_starts(
+    browser, caplog
+) -> None:
+    with caplog.at_level(logging.INFO, logger=crawl_browser.logger.name):
+        PlaywrightFetcher(user_agent="xtra-test")
+    assert "MEMORY before starting the browser" in caplog.text
