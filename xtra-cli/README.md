@@ -388,6 +388,8 @@ the start page and ends `complete`.
 One INFO line per event:
 
 ```text
+MEMORY before loading https://catalog.example.edu/english/engl101 - 96Mi (peak 255Mi)
+MEMORY after loading https://catalog.example.edu/english/engl101 - 242Mi (peak 255Mi)
 GET https://catalog.example.edu/english/engl101 -> 200 48213 bytes 1840 ms -> azure://https://ACCOUNT.blob.core.windows.net/xtra-golden-sets/catalog-example-edu/2026-09-17T14-20-01Z/pages/catalog-example-edu-english-engl101-300f5d79ef.html
 RETRY https://catalog.example.edu/english/engl102 attempt 2 of 6 after HTTP 429, waiting 360 s
 FAIL https://catalog.example.edu/english/engl103 after 6 attempts: HTTP 503
@@ -399,6 +401,17 @@ REFETCH https://catalog.example.edu/english/engl105 the page run 2026-09-17T14:2
 PROGRESS saved=120 copied=80 failed=2 skipped=340 frontier=880 elapsed=06:01:10 eta=44:00:00
 STOP 20 blocking failures in a row (401, 403, 429, 5xx, challenge pages, network errors; --max-consecutive-failures 20). The site is probably blocking this crawl, so the run is left incomplete.
 ```
+
+With `--with-playwright`, a `MEMORY` line is logged before each page is
+loaded and another after, while its browser is still open. A run killed for
+memory logs nothing more, so a `MEMORY before loading` with no `MEMORY after
+loading` names the page that was loading. The peak is the most used since the
+container started, not since the page. A machine that does not report memory
+logs `unknown`.
+
+With `--with-playwright`, images, media, fonts and stylesheets are not
+downloaded, because only the HTML is saved. Scripts are, because some
+catalogs build their pages with them.
 
 A firewall's bot challenge, the script page AWS WAF serves with HTTP 202 or
 Cloudflare's "Just a moment...", is never saved, whatever the strategy. With

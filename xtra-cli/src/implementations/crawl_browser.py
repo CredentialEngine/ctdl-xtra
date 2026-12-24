@@ -32,6 +32,7 @@ from implementations.crawl_challenge import (
     challenge_kind,
     challenge_tokens,
 )
+from implementations.crawl_memory import memory_text
 from implementations.crawl_robots import browser_user_agent
 from implementations.crawl_scope import REASON_NON_HTML
 
@@ -68,6 +69,11 @@ CHALLENGE_WAIT_MS = 30000
 CHALLENGE_POLL_MS = 250
 # A challenge that keeps coming back after it was solved will not let us in.
 MAX_CHALLENGE_ROUNDS = 3
+
+# Only the HTML is saved, so what a page merely displays is not downloaded.
+# Scripts are not on the list: CurriQunet pages get their text from them, and
+# a bot challenge is solved by one.
+BLOCKED_RESOURCE_TYPES = frozenset({"image", "media", "font", "stylesheet"})
 
 # Counts DOM content mutations from the moment each document is created.
 # Installed once per context, so a page that has already been quiet for
@@ -209,6 +215,17 @@ def _document_logger(page: Any, documents: list[Any]) -> Callable[[Any], None]:
     return on_response
 
 
+def _skip_display_resources(route: Any) -> None:
+    """Drop a request for a resource the saved HTML does not need."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    with suppress(PlaywrightError):
+        if route.request.resource_type in BLOCKED_RESOURCE_TYPES:
+            route.abort()
+        else:
+            route.continue_()
+
+
 def _result(
     url: str, capture: _Capture, started: float, render: dict[str, Any]
 ) -> FetchResult:
@@ -249,6 +266,7 @@ class PlaywrightFetcher:
         self._browser: Any = None
         self._context: Any = None
         self._storage_state: dict[str, Any] | None = None
+        logger.info("MEMORY before starting the browser - %s", memory_text())
         self._open()
 
     def _open(self) -> None:
@@ -275,6 +293,7 @@ class PlaywrightFetcher:
                 options["storage_state"] = self._storage_state
             self._context = browser.new_context(**options)
             self._context.add_init_script(script=MUTATION_CLOCK_JS)
+            self._context.route("**/*", _skip_display_resources)
         except Exception as exc:
             self._shut()
             raise FetcherStartError(
@@ -293,10 +312,12 @@ class PlaywrightFetcher:
         self._shut()
 
     def fetch(self, url: str) -> FetchResult:
+        logger.info("MEMORY before loading %s - %s", url, memory_text())
         self._open()
         try:
             return self._fetch(url)
         finally:
+            logger.info("MEMORY after loading %s - %s", url, memory_text())
             if not self._keep_open:
                 self._release()
 
