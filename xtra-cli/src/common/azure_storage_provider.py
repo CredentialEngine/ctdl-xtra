@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
@@ -84,6 +85,8 @@ class AzureBlobStorageProvider:
         keys: list[str],
         errors: list[str],
     ) -> list[DownloadedResource]:
+        from azure.core.exceptions import AzureError
+
         def download(key: str) -> tuple[DownloadedResource | None, bool]:
             try:
                 content = self.cache.get(key)
@@ -93,7 +96,13 @@ class AzureBlobStorageProvider:
                     content = blob.download_blob().readall()
                     self.cache.put(key, content)
                 return DownloadedResource(key=key, content=content), hit
-            except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+            except (
+                AzureError,
+                OSError,
+                RuntimeError,
+                ValueError,
+                sqlite3.Error,
+            ) as exc:
                 errors.append(f"{key}: {exc}")
                 return None, False
 
@@ -123,7 +132,7 @@ class AzureBlobStorageProvider:
         keys: list[str],
         errors: list[str],
     ) -> list[str]:
-        from azure.core.exceptions import ResourceNotFoundError
+        from azure.core.exceptions import AzureError, ResourceNotFoundError
 
         deleted_keys: list[str] = []
 
@@ -140,7 +149,13 @@ class AzureBlobStorageProvider:
                 key = futures[future]
                 try:
                     deleted_keys.append(future.result())
-                except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+                except (
+                    AzureError,
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                    sqlite3.Error,
+                ) as exc:
                     errors.append(f"{key}: {exc}")
         return deleted_keys
 

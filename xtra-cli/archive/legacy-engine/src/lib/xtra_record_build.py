@@ -212,7 +212,7 @@ def build_pack() -> list[str]:
                 encoding="utf-8",
             )
             print(f"wrote {dest.name}")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             errors.append(f"{slot.record_id}: {exc}")
     for path in RECORD_DIR.glob("*.json"):
         if path.stem not in keep:
@@ -255,7 +255,7 @@ def hydrate_pack() -> list[str]:
                 json.dumps(rec, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             errors.append(f"{path.name}: {exc}")
     return errors
 

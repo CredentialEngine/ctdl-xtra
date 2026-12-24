@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
@@ -44,7 +45,7 @@ class LocalStorageWriter:
                 key = futures[future]
                 try:
                     uploaded_keys.append(future.result())
-                except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+                except (OSError, ValueError, sqlite3.Error) as exc:
                     errors.append(f"{key}: {exc}")
         return uploaded_keys
 
@@ -99,7 +100,7 @@ class LocalStorageWriter:
                 key = futures[future]
                 try:
                     deleted_keys.append(future.result())
-                except Exception as exc:
+                except (OSError, ValueError, sqlite3.Error) as exc:
                     errors.append(f"{key}: {exc}")
         return deleted_keys
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -104,7 +105,7 @@ class LocalStorageProvider:
                     if content is None:
                         raise
                 resources.append(DownloadedResource(key=key, content=content))
-            except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+            except (OSError, ValueError, sqlite3.Error) as exc:
                 errors.append(f"{key}: {exc}")
         return resources
 
@@ -127,7 +128,7 @@ class LocalStorageProvider:
             try:
                 self.overflow.delete_local(self.root_path / key, key)
                 deleted_keys.append(key)
-            except Exception as exc:
+            except (OSError, ValueError, sqlite3.Error) as exc:
                 errors.append(f"{key}: {exc}")
         return deleted_keys
 

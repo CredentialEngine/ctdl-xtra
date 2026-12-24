@@ -341,7 +341,6 @@ class _Reader:
             url,
             why,
         )
-        return None
 
     def endpoint(self, command: str) -> str:
         return urljoin(self.seed_url, command)

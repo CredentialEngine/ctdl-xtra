@@ -281,8 +281,10 @@ def test_the_pages_go_to_enqueue_and_only_the_new_ones_are_counted(
     assert queue.asked == [f"{COURSES}?page={n}" for n in (3, 4, 5)]
     assert queued == 2
     assert list_messages(caplog) == [
-        f"LIST {COURSES}?page=2 opened as page 2 of 5; queued 2 more "
-        "page(s) of the list"
+        (
+            f"LIST {COURSES}?page=2 opened as page 2 of 5; queued 2 more "
+            "page(s) of the list"
+        )
     ]
 
 
@@ -313,8 +315,10 @@ def test_a_list_that_cannot_be_paged_is_warned_about(caplog) -> None:
     assert queued == 0
     assert queue.asked == []
     assert list_messages(caplog) == [
-        f"LIST {COURSES} was saved before its list loaded (Loading "
-        "results...), so the pages after it are not known"
+        (
+            f"LIST {COURSES} was saved before its list loaded (Loading "
+            "results...), so the pages after it are not known"
+        )
     ]
 
 

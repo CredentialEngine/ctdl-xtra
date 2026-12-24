@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager, suppress
@@ -123,6 +124,7 @@ class AzureBlobStorageWriter:
         content_type: str,
         errors: list[str],
     ) -> list[str]:
+        from azure.core.exceptions import AzureError
         from azure.storage.blob import ContentSettings
 
         uploaded_keys: list[str] = []
@@ -156,7 +158,13 @@ class AzureBlobStorageWriter:
                 key = futures[future]
                 try:
                     uploaded_keys.append(future.result())
-                except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+                except (
+                    AzureError,
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                    sqlite3.Error,
+                ) as exc:
                     errors.append(f"{key}: {exc}")
         return uploaded_keys
 
@@ -214,7 +222,7 @@ class AzureBlobStorageWriter:
         keys: list[str],
         errors: list[str],
     ) -> list[str]:
-        from azure.core.exceptions import ResourceNotFoundError
+        from azure.core.exceptions import AzureError, ResourceNotFoundError
 
         deleted_keys: list[str] = []
 
@@ -232,7 +240,13 @@ class AzureBlobStorageWriter:
                 key = futures[future]
                 try:
                     deleted_keys.append(future.result())
-                except Exception as exc:  # noqa: BLE001 - one key's failure is recorded, not raised
+                except (
+                    AzureError,
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                    sqlite3.Error,
+                ) as exc:
                     errors.append(f"{key}: {exc}")
         return deleted_keys
 

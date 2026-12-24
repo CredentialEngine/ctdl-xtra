@@ -41,7 +41,7 @@ PROTECTED = (
 CONTENT_CLASS = re.compile(
     r"course|program|credential|competenc|outcome|prereq|credit|curricul|"
     r"pagination|tabs?\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 

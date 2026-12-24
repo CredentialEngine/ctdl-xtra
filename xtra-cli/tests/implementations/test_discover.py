@@ -875,8 +875,10 @@ def test_a_run_of_named_stems_lists_how_many_of_the_saved_pages_it_reads(
     assert [
         line for line in _info_lines(caplog) if line.startswith("LIST ")
     ] == [
-        f"LIST 1 of {len(ALL_FIXTURES)} saved pages, the stems asked for, "
-        f"under {FOLDER}/{RUN_PATH}/pages"
+        (
+            f"LIST 1 of {len(ALL_FIXTURES)} saved pages, the stems asked for, "
+            f"under {FOLDER}/{RUN_PATH}/pages"
+        )
     ]
 
 

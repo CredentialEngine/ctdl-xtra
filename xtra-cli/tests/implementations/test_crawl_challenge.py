@@ -69,8 +69,10 @@ def test_a_cloudflare_interstitial_is_recognised_from_its_markers() -> None:
         # One marker is a mention, not an interstitial.
         "<p>Our site uses AwsWafIntegration to protect forms.</p>",
         # Cloudflare injects this into ordinary pages.
-        '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>'
-        "<h1>ENGL 101</h1>",
+        (
+            '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>'
+            "<h1>ENGL 101</h1>"
+        ),
     ],
 )
 def test_a_real_page_is_not_a_challenge(html: str) -> None:

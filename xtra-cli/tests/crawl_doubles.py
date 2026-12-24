@@ -320,8 +320,10 @@ def button_row(current: int, last: int) -> str:
     )
     parts = [
         '<div class="flex ml-2 px-0 text-xs ui-font base-pagination mt-4">',
-        '<button class="btn btn-secondary mx-1" type="button" '
-        f'aria-label="Previous page">{_ARROW}</button>',
+        (
+            '<button class="btn btn-secondary mx-1" type="button" '
+            f'aria-label="Previous page">{_ARROW}</button>'
+        ),
     ]
     previous = 0
     for number in numbers:

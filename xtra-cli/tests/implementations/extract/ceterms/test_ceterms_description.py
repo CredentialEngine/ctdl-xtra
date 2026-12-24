@@ -107,13 +107,17 @@ def test_hidden_text_is_left_out() -> None:
         ),
         # eLumen: each statement a line of its own, however many sentences.
         (
-            "LIMITATION ON ENROLLMENT: Must have a job. Must attend an "
-            "orientation.\n\nWork Experience Education is supervised employment.",
+            (
+                "LIMITATION ON ENROLLMENT: Must have a job. Must attend an "
+                "orientation.\n\nWork Experience Education is supervised employment."
+            ),
             "Work Experience Education is supervised employment.",
         ),
         (
-            "Limitation on Enrollment: Formal admission. \nPrerequisite: "
-            "Completion of RADT 202 \nThis course provides clinical practice.",
+            (
+                "Limitation on Enrollment: Formal admission. \nPrerequisite: "
+                "Completion of RADT 202 \nThis course provides clinical practice."
+            ),
             "This course provides clinical practice.",
         ),
         (
@@ -127,33 +131,49 @@ def test_hidden_text_is_left_out() -> None:
         # No sentence mark ends the statement: the description starts at
         # its own first sentence.
         (
-            "PR: Consent Study of place as a psychological and social "
-            "phenomenon. (equivalent to RPTR 570).",
-            "Study of place as a psychological and social phenomenon. "
-            "(equivalent to RPTR 570).",
+            (
+                "PR: Consent Study of place as a psychological and social "
+                "phenomenon. (equivalent to RPTR 570)."
+            ),
+            (
+                "Study of place as a psychological and social phenomenon. "
+                "(equivalent to RPTR 570)."
+            ),
         ),
         (
-            "PR:ELET 420 Microcomputer operating systems, assembly languages, "
-            "application of software.",
-            "Microcomputer operating systems, assembly languages, "
-            "application of software.",
+            (
+                "PR:ELET 420 Microcomputer operating systems, assembly languages, "
+                "application of software."
+            ),
+            (
+                "Microcomputer operating systems, assembly languages, "
+                "application of software."
+            ),
         ),
         (
-            "Advisory: Placement by Multiple Measures This honors course, "
-            "intended for students in the Honors Program, is an introduction."
-            "\n\nNote: Duplicate credit will not be awarded.",
-            "This honors course, intended for students in the Honors Program, "
-            "is an introduction.\n\nNote: Duplicate credit will not be awarded.",
+            (
+                "Advisory: Placement by Multiple Measures This honors course, "
+                "intended for students in the Honors Program, is an introduction."
+                "\n\nNote: Duplicate credit will not be awarded."
+            ),
+            (
+                "This honors course, intended for students in the Honors Program, "
+                "is an introduction.\n\nNote: Duplicate credit will not be awarded."
+            ),
         ),
         # A course name in the statement isn't where the description starts.
         (
-            "Advisory: Completion of Intermediate Algebra or higher or "
-            "placement by multiple measures.\nThis course is a survey.",
+            (
+                "Advisory: Completion of Intermediate Algebra or higher or "
+                "placement by multiple measures.\nThis course is a survey."
+            ),
             "This course is a survey.",
         ),
         (
-            "PR: Admission to the Honors College in good academic standing "
-            "and have completed HONR 201. This course is a forum.",
+            (
+                "PR: Admission to the Honors College in good academic standing "
+                "and have completed HONR 201. This course is a forum."
+            ),
             "This course is a forum.",
         ),
         # A requisite statement and nothing else: no description.
@@ -199,13 +219,17 @@ def test_courseleaf_reads_each_block_description_without_its_pr() -> None:
 def test_the_courseleaf_detail_theme_reads_its_first_courseblockextra() -> None:
     assert descriptions(fixture_page("courseleaf-detail-code")) == [
         (
-            "Introduction to the study of human society. This class "
-            "emphasizes critical thinking skills.",
+            (
+                "Introduction to the study of human society. This class "
+                "emphasizes critical thinking skills."
+            ),
             "profile_description",
         ),
         (
-            "Introduction to the study of human society for the honors "
-            "student. This course emphasizes critical thinking skills.",
+            (
+                "Introduction to the study of human society for the honors "
+                "student. This course emphasizes critical thinking skills."
+            ),
             "profile_description",
         ),
         (
@@ -248,9 +272,11 @@ def test_elumen_reads_its_intro_text() -> None:
 def test_acalog_reads_the_prose_after_the_credit_line() -> None:
     assert descriptions(fixture_page("acalog-course")) == [
         (
-            "Was ACOM 7390. Applied communication theories, terminology, "
-            "program writing, presentation responsibilities; emphasis on "
-            "research skills necessary for the field.",
+            (
+                "Was ACOM 7390. Applied communication theories, terminology, "
+                "program writing, presentation responsibilities; emphasis on "
+                "research skills necessary for the field."
+            ),
             "first_prose",
         )
     ]

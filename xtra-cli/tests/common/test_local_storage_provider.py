@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 
 from common.local_storage_provider import LocalStorageProvider
 
@@ -115,3 +116,36 @@ def test_exists_is_true_only_for_a_stored_file(tmp_path) -> None:
     assert not provider.exists("a/run/missing.json")
     # A folder is not a stored object.
     assert not provider.exists("a/run")
+
+
+def test_delete_batch_records_expected_failures_and_continues(
+    tmp_path, monkeypatch
+) -> None:
+    storage = LocalStorageProvider(
+        root_path=str(tmp_path), batch_size=10, read_concurrency=1
+    )
+    path = tmp_path / "good.json"
+    path.write_text("{}", encoding="utf-8")
+    original = storage.overflow.delete_local
+
+    def delete(path, key):
+        if key == "locked.json":
+            raise PermissionError("access denied")
+        if key == "overflow.json":
+            raise sqlite3.OperationalError("database is locked")
+        if key == "invalid.json":
+            raise ValueError("invalid path")
+        original(path, key)
+
+    monkeypatch.setattr(storage.overflow, "delete_local", delete)
+    errors: list[str] = []
+    assert storage.delete_batch(
+        keys=["locked.json", "overflow.json", "invalid.json", "good.json"],
+        errors=errors,
+    ) == ["good.json"]
+    assert not path.exists()
+    assert set(errors) == {
+        "locked.json: access denied",
+        "overflow.json: database is locked",
+        "invalid.json: invalid path",
+    }

@@ -81,25 +81,33 @@ _NEW_STUDENTS = r"(?:new\s+)?(?:applicants|applications|students|admissions?)"
 # inactive" are not taken for a course that is gone.
 STATUS_WORDS: tuple[tuple[str, str], ...] = (
     (
-        r"phas(?:ed|ing)\s+out|teach[- ]?out|sunsett?ing"
-        rf"|no\s+longer\s+accepting\s+{_NEW_STUDENTS}",
+        (
+            r"phas(?:ed|ing)\s+out|teach[- ]?out|sunsett?ing"
+            rf"|no\s+longer\s+accepting\s+{_NEW_STUDENTS}"
+        ),
         CEASING,
     ),
     (
-        r"suspended|on\s+hold|paused|not\s+currently\s+offered"
-        r"|temporarily\s+(?:inactive|unavailable|not\s+offered)"
-        rf"|not\s+(?:currently\s+)?accepting\s+{_NEW_STUDENTS}",
+        (
+            r"suspended|on\s+hold|paused|not\s+currently\s+offered"
+            r"|temporarily\s+(?:inactive|unavailable|not\s+offered)"
+            rf"|not\s+(?:currently\s+)?accepting\s+{_NEW_STUDENTS}"
+        ),
         SUSPENDED,
     ),
     (
-        r"inactiv(?:e|ated)|deactivated|discontinued|deleted|retired"
-        r"|withdrawn|cancell?ed|archived|obsolete"
-        r"|no\s+longer\s+(?:be\s+)?(?:offered|active|available)",
+        (
+            r"inactiv(?:e|ated)|deactivated|discontinued|deleted|retired"
+            r"|withdrawn|cancell?ed|archived|obsolete"
+            r"|no\s+longer\s+(?:be\s+)?(?:offered|active|available)"
+        ),
         CEASED,
     ),
     (
-        r"pending(?:\s+approval)?|proposed|(?:under|in)\s+development"
-        r"|under\s+review",
+        (
+            r"pending(?:\s+approval)?|proposed|(?:under|in)\s+development"
+            r"|under\s+review"
+        ),
         DEVELOPING,
     ),
     # A label's "Active"; never a section's "Open", which is enrollment.

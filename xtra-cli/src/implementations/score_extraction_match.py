@@ -395,7 +395,7 @@ def baseline_entity_classes(payload: object) -> list[str]:
     """
     entities = [payload] if isinstance(payload, dict) else payload
     if not isinstance(entities, list):
-        raise ValueError("a baseline file is a list of entities")
+        raise TypeError("a baseline file is a list of entities")
     classes = []
     for entity in entities:
         term = entity.get("ctdl_class", entity.get("type", "ceterms:Course"))
@@ -696,7 +696,7 @@ def match_extraction_run(
                     continue
                 entities = [fields for fields, _ in selected]
                 entity_ids = [entity_id for _, entity_id in selected]
-        except (FileNotFoundError, ValueError) as exc:
+        except (FileNotFoundError, TypeError, ValueError) as exc:
             malformed.append({"stem": stem, "detail": str(exc)})
             continue
         if wanted:

@@ -138,24 +138,30 @@ def test_a_course_that_prints_no_credits_has_none_atu() -> None:
     [
         (
             "Marshall THE 486",
-            '<div class="courseblock"><p class="courseblocktitle">THE 486 Independent Study'
-            '<span class="credits"><strong>1-4 Credit hours </strong></span></p></div>',
+            (
+                '<div class="courseblock"><p class="courseblocktitle">THE 486 Independent Study'
+                '<span class="credits"><strong>1-4 Credit hours </strong></span></p></div>'
+            ),
             "courseleaf",
             (None, "1", "4", "Credit hours"),
             STRATEGY_PLATFORM_SPOT,
         ),
         (
             "WVU CE 361",
-            '<div class="courseblock"><p class="courseblocktitle"><strong>'
-            "CE 361.&nbsp; Structural Analysis 1.&nbsp; 3,4 Hours.</strong></p></div>",
+            (
+                '<div class="courseblock"><p class="courseblocktitle"><strong>'
+                "CE 361.&nbsp; Structural Analysis 1.&nbsp; 3,4 Hours.</strong></p></div>"
+            ),
             "courseleaf",
             (None, "3", "4", "Hours"),
             STRATEGY_TITLE_TAIL,
         ),
         (
             "AVC AERO 199",
-            "<main><h1>AERO 199: Work Experience Education</h1>"
-            '<p class="header-x-meta">1.0 - 8.0 Units</p></main>',
+            (
+                "<main><h1>AERO 199: Work Experience Education</h1>"
+                '<p class="header-x-meta">1.0 - 8.0 Units</p></main>'
+            ),
             "elumen",
             (None, "1.0", "8.0", "Units"),
             STRATEGY_PLATFORM_SPOT,
@@ -169,49 +175,61 @@ def test_a_course_that_prints_no_credits_has_none_atu() -> None:
         ),
         (
             "CCSF ADMJ 71",
-            '<div class="course-summary-wrapper"><span class="course-subject">ADMJ</span> - '
-            '<span class="course-number">71</span> Student Campus Patrol Work Experience '
-            '<span class="course-unit-range">(1.0-3.0)</span></div>',
+            (
+                '<div class="course-summary-wrapper"><span class="course-subject">ADMJ</span> - '
+                '<span class="course-number">71</span> Student Campus Patrol Work Experience '
+                '<span class="course-unit-range">(1.0-3.0)</span></div>'
+            ),
             "curriqunet",
             (None, "1.0", "3.0", "credit"),
             STRATEGY_PLATFORM_SPOT,
         ),
         (
             "UALR GEOL 49901",
-            "<main><h1>GEOL 49901 - Special Topics</h1>"
-            "<p>One, two, three, or four credit hours.</p></main>",
+            (
+                "<main><h1>GEOL 49901 - Special Topics</h1>"
+                "<p>One, two, three, or four credit hours.</p></main>"
+            ),
             "acalog",
             (None, "One", "four", "credit hours"),
             STRATEGY_AMOUNT_UNIT,
         ),
         (
             "Pueblo ART 1112",
-            "<main><h1>ART 1112 - Art History Renaissance to 1900: GT-AH1</h1>"
-            "<strong>Credit(s):</strong> 3<strong>Lecture Hour(s):</strong> 3</main>",
+            (
+                "<main><h1>ART 1112 - Art History Renaissance to 1900: GT-AH1</h1>"
+                "<strong>Credit(s):</strong> 3<strong>Lecture Hour(s):</strong> 3</main>"
+            ),
             "acalog",
             ("3", None, None, "Credit(s)"),
             STRATEGY_LABEL,
         ),
         (
             "BCC LRNRE 286",
-            '<div class="courseblock"><b>LRNRE 286 Study Strategies and Learning Differences</b>'
-            ".5 - 2 Units, 1.5 - 6 hours lab, (P/NP)</div>",
+            (
+                '<div class="courseblock"><b>LRNRE 286 Study Strategies and Learning Differences</b>'
+                ".5 - 2 Units, 1.5 - 6 hours lab, (P/NP)</div>"
+            ),
             "",
             (None, ".5", "2", "Units"),
             STRATEGY_AMOUNT_UNIT,
         ),
         (
             "Atlantic Cape AVIT 101",
-            "<main><h1>AVIT101: Experiential Flight</h1>"
-            "<p>Credits 1</p><p>Lab/Clinical/Field Study Hours 1</p><p>Lecture Hours 1</p></main>",
+            (
+                "<main><h1>AVIT101: Experiential Flight</h1>"
+                "<p>Credits 1</p><p>Lab/Clinical/Field Study Hours 1</p><p>Lecture Hours 1</p></main>"
+            ),
             "",
             ("1", None, None, "Credits"),
             STRATEGY_LABEL,
         ),
         (
             "ATU AGPS 3044: contact hours, a known miss",
-            "<main><h1>AGPS 3044 Plant Propagation</h1>"
-            "<p>Lecture three hours, laboratory two hours.</p></main>",
+            (
+                "<main><h1>AGPS 3044 Plant Propagation</h1>"
+                "<p>Lecture three hours, laboratory two hours.</p></main>"
+            ),
             "",
             ("three", None, None, "hours"),
             STRATEGY_AMOUNT_HOURS,

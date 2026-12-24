@@ -172,7 +172,7 @@ class ClaudeReader:
                 except Exception:
                     # Observability must never suppress a model response.
                     self.audit.write_errors += 1
-                    logger.warning(
+                    logger.exception(
                         "Could not record Claude call audit %s", request_id
                     )
             time.sleep(2**attempt)

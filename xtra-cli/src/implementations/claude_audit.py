@@ -169,7 +169,7 @@ class ClaudeAudit:
                 )
             except Exception:
                 self.write_errors += 1
-                logger.warning("Could not save Claude call audit %s", key)
+                logger.exception("Could not save Claude call audit %s", key)
         logger.info(
             "CLAUDE %s attempt=%s input=%s cached=%s output=%s cost_usd=%s latency_ms=%s",
             status,
@@ -225,7 +225,7 @@ class ClaudeAudit:
         try:
             self.target.put_json(key, summary)
         except Exception:
-            logger.warning("Could not save Claude summary %s", key)
+            logger.exception("Could not save Claude summary %s", key)
             return {
                 **summary,
                 "summary_key": None,

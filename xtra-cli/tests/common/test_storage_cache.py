@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -35,7 +35,11 @@ class FakeContainer:
 
     def get_blob_client(self, key):
         def download():
+            from azure.core.exceptions import ResourceNotFoundError
+
             self.downloads.append(key)
+            if key not in self.blobs:
+                raise ResourceNotFoundError(key)
             return SimpleNamespace(readall=lambda: self.blobs[key])
 
         def upload(content, *, overwrite, content_settings):
@@ -70,6 +74,7 @@ class FakeContainer:
 
 @pytest.fixture
 def remote(monkeypatch):
+    pytest.importorskip("azure.storage.blob")
     monkeypatch.delenv("XTRA_STORAGE_CACHE", raising=False)
     container = FakeContainer()
     client = Mock(
@@ -81,19 +86,6 @@ def remote(monkeypatch):
     monkeypatch.setattr(
         "common.azure_storage_writer.blob_service_client", client
     )
-    # The SDK is optional. Use a narrowly scoped fake for the writer's
-    # exception types and ContentSettings; no cloud account is needed.
-    exceptions = ModuleType("azure.core.exceptions")
-    for name in (
-        "HttpResponseError",
-        "ResourceExistsError",
-        "ResourceNotFoundError",
-    ):
-        setattr(exceptions, name, type(name, (Exception,), {}))
-    blob = ModuleType("azure.storage.blob")
-    blob.ContentSettings = SimpleNamespace
-    monkeypatch.setitem(sys.modules, "azure.core.exceptions", exceptions)
-    monkeypatch.setitem(sys.modules, "azure.storage.blob", blob)
     return container
 
 
