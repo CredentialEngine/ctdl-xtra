@@ -31,7 +31,8 @@ from its page:
    opening narrative is read.
 2. `description_label`: the text after a heading or label that names one
    ("Program Summary", "Overview", "Nature of the Program", "Goals of …"),
-   up to the next heading of the same or higher rank.
+   up to the next heading or table of data. When the label heads a
+   sub-section of the program's opening paragraphs, they come first.
 3. `first_prose`: after the program's name, the first paragraphs that
    read as prose, up to a heading, a table or a list.
 
@@ -65,6 +66,7 @@ from implementations.extract_course import code_at_start
 from implementations.extract_learning_program import (
     LEARNING_PROGRAM_TERM,
     program_name,
+    program_name_element,
 )
 from implementations.extract_openai import openai_reader
 from implementations.extract_platform import DESCRIPTION_SELECTORS
@@ -690,6 +692,9 @@ def _is_credit_sentence(sentence: str) -> bool:
 
 
 def _is_prose(line: str) -> bool:
+    # A prose expects a sentence to end with a period, question mark, etc.
+    # so we are removing line break from the end of the line.
+    line = line.strip()
     if not any(char.islower() for char in line):
         return False
     words = len(line.split())
@@ -725,13 +730,13 @@ PROGRAM_LABEL_TAGS = tuple(dict.fromkeys((*HEADINGS, *LABEL_TAGS)))
 # Where a program's description ends: what follows it belongs to another
 # property or to the program's requirements. Matched at the start of a
 # line: "Learning Outcomes:", "Information Regarding Admission.",
-# "Eligibility for Admission", "Requirements: A minimum …", "Courses
-# Applicable to …".
+# "Eligibility for Admission", "Applicants must …", "Requirements: A
+# minimum …", "Courses Applicable to …".
 PROGRAM_STOP_RE = re.compile(
     r"^(?:(?:student\s+|program\s+)?learning\s+outcomes|program\s+outcomes"
     r"|admissions?\s+(?:requirements|criteria|information)"
     r"|information\s+regarding\s+admissions?|eligibility\s+for\s+admissions?"
-    r"|enrollment\s+procedures?"
+    r"|enrollment\s+procedures?|applicants\s+must"
     r"|(?:program|degree|major|minor)\s+requirements|requirements\s*:"
     r"|courses\s+applicable\s+to|required\s+courses)(?![a-z])",
     re.IGNORECASE,
@@ -748,14 +753,19 @@ WEBSITE_LINE_RE = re.compile(
 )
 
 # Text that only states requirements: "Requires …", "Required of …", "A
-# minor in … requires …", "The program consists of …", "A candidate for
-# the degree must meet …". A pointer to where the rules are, "(See … for
+# minor in … requires …", "Successful completion of the minor requires
+# …", "The program consists of …", "A candidate for the degree must meet
+# …", "Students must achieve an overall GPA …", "Students seeking … must
+# have completed …". A pointer to where the rules are, "(See … for
 # details)", states nothing of its own.
 REQUIREMENT_SENTENCE_RE = re.compile(
     r"^requir(?:es|ed\s+(?:of|for))\b"
-    r"|^(?:an?|the)\s+(?:[\w.,&'’-]+\s+){0,10}?"
+    r"|^(?:(?:successful\s+)?completion\s+of\s+)?(?:an?|the)\s+"
+    r"(?:[\w.,&'’-]+\s+){0,10}?"
     r"(?:minor|major|program|degree|certificate|concentration)\b"
-    r".*?\b(?:requires|consists\s+of|must\s+(?:meet|complete|satisfy))\b",
+    r".*?\b(?:requires|consists\s+of|must\s+(?:meet|complete|satisfy))\b"
+    r"|^students\b[^.]{0,80}?\bmust\s+(?:have\s+)?"
+    r"(?:complet|earn|achiev|maintain)\w*\b",
     re.IGNORECASE,
 )
 # A table with this many rows of two or more cells holds data.
@@ -766,6 +776,12 @@ PROGRAM_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
 # in the fall". Text below one is the list's notes.
 LEGEND_LINE_RE = re.compile(r"^[-*†‡§]\s")
 POINTER_SENTENCE_RE = re.compile(r"^\(see\b[^)]*\)\.?$", re.IGNORECASE)
+# A paragraph printed as a heading: a few capitalized words, "Program
+# Format", "Areas of Emphasis".
+TITLE_WORDS = 5
+MINOR_WORDS = frozenset(
+    {"a", "an", "and", "for", "in", "of", "on", "or", "the", "to"}
+)
 
 
 def read_program(occurrence: Occurrence, page: Page) -> Reading:
@@ -856,10 +872,13 @@ def _program_narrative(tag: Tag) -> list[PageElement]:
 
 def _program_label(occurrence: Occurrence, page: Page) -> _Candidate | None:
     """What follows a heading or label naming the description, up to the
-    next heading of the same or higher rank, or the next label.
+    next heading, the next label or a table of data.
 
     The text is the label's following siblings. A label alone in its own
-    wrapper (a header above the text) is followed by its parent's."""
+    wrapper (a header above the text) is followed by its parent's. A
+    heading that labels a sub-section of an introduction ("Overview" under
+    the program's opening paragraph) keeps that introduction and itself:
+    the text starts at the prose between it and the heading before it."""
     for label in occurrence.element.find_all(PROGRAM_LABEL_TAGS):
         if not PROGRAM_LABEL_RE.match(shown_text(label)) or not shown(label):
             continue
@@ -869,6 +888,8 @@ def _program_label(occurrence: Occurrence, page: Page) -> _Candidate | None:
             holder = label.parent.parent
         else:
             holder = label.parent
+            if label.name in HEADINGS and nodes:
+                nodes = [*_prose_before(label), *nodes]
         if holder is None or not nodes:
             continue
         text = shown_text(holder, nodes, keep_nbsp=True)
@@ -882,6 +903,31 @@ def _program_label(occurrence: Occurrence, page: Page) -> _Candidate | None:
     return None
 
 
+def _prose_before(label: Tag) -> list[PageElement]:
+    """The label and the siblings before it, back to the heading before
+    it, when each of them reads as prose; nothing otherwise."""
+    before: list[PageElement] = []
+    for sibling in label.previous_siblings:
+        if isinstance(sibling, Tag) and (
+            sibling.name in HEADINGS or sibling.find(HEADINGS) is not None
+        ):
+            break
+        before.insert(0, sibling)
+    text = shown_text(label.parent or label, before)
+    paragraphs = text.split("\n\n") if text else []
+    if (
+        not paragraphs
+        or not all(_is_prose(paragraph) for paragraph in paragraphs)
+        or any(
+            isinstance(node, Tag)
+            and (node.name in LIST_TAGS or node.find(LIST_TAGS) is not None)
+            for node in before
+        )
+    ):
+        return []
+    return [*before, label]
+
+
 def _rank(tag: Tag) -> int:
     """A heading's rank, 1 for h1; a label ranks below every heading."""
     if tag.name in HEADINGS:
@@ -891,22 +937,45 @@ def _rank(tag: Tag) -> int:
 
 def _until_next_label(start: Tag, rank: int | None = None) -> list[PageElement]:
     """The siblings after `start`, up to a heading of the same or higher
-    rank, or a label."""
+    rank, a label, or a table of data. Once the text has begun, a heading
+    of any rank ends it, and so does a paragraph printed as one ("Program
+    Format"): a sub-heading under the label starts a section of its own."""
     rank = _rank(start) if rank is None else rank
+    holder = start.parent or start
     nodes: list[PageElement] = []
     for sibling in start.next_siblings:
         if isinstance(sibling, Tag):
             if sibling.name == "hr":
                 break
-            if sibling.name in HEADINGS and _rank(sibling) <= rank:
-                break
             if sibling.name in LABEL_TAGS and sibling.name not in HEADINGS:
                 break
-            heading = sibling.find(HEADINGS)
-            if heading is not None and _rank(heading) <= rank:
+            table = (
+                sibling if sibling.name == "table" else sibling.find("table")
+            )
+            if table is not None and _is_data_table(table):
+                break
+            heading = (
+                sibling if sibling.name in HEADINGS else sibling.find(HEADINGS)
+            )
+            begun = bool(shown_text(holder, nodes))
+            if heading is not None and (_rank(heading) <= rank or begun):
+                break
+            if begun and sibling.name == "p" and _is_title(shown_text(sibling)):
                 break
         nodes.append(sibling)
     return nodes
+
+
+def _is_title(text: str) -> bool:
+    """A paragraph printed as a heading."""
+    words = text.split()
+    return (
+        0 < len(words) <= TITLE_WORDS
+        and words[0][0].isupper()
+        and all(w[0].isupper() or w in MINOR_WORDS for w in words)
+        and not SENTENCE_END_RE.search(text)
+        and not text.endswith(":")
+    )
 
 
 def _program_prose(occurrence: Occurrence, page: Page) -> _Candidate | None:
@@ -915,11 +984,14 @@ def _program_prose(occurrence: Occurrence, page: Page) -> _Candidate | None:
 
     A table of data before them ends the search, and so does the key to a
     course list's marks: what goes with a course list is its notes, not
-    the program's description. The last sentence, when it leads into a
+    the program's description. A paragraph inside a list is one of its
+    items, never read. The last sentence, when it leads into a
     list ("…students will be able to:"), goes with the list.
     """
     root = occurrence.element
-    start = _name_heading(root, program_name(page))
+    start = program_name_element(page)
+    if start is not None and not _contains(root, start):
+        start = None
     elements = start.next_elements if start is not None else root.descendants
     paragraphs: list[str] = []
     for node in elements:
@@ -931,7 +1003,7 @@ def _program_prose(occurrence: Occurrence, page: Page) -> _Candidate | None:
             if _is_data_table(node):
                 return None
             continue
-        if not _is_leaf_block(node) or not shown(node):
+        if not _is_leaf_block(node) or not shown(node) or _in_list(node, root):
             continue
         text = shown_text(node, keep_nbsp=True)
         if not paragraphs and LEGEND_LINE_RE.match(collapse(text)):
@@ -966,13 +1038,13 @@ def _is_data_table(tag: Tag) -> bool:
     return len(rows) >= DATA_TABLE_ROWS
 
 
-def _name_heading(root: Tag, name: str | None) -> Tag | None:
-    if not name:
-        return None
-    for heading in root.find_all(HEADINGS):
-        if collapse(heading.get_text(" ", strip=True)) == name:
-            return heading
-    return None
+def _in_list(tag: Tag, root: Tag) -> bool:
+    for parent in tag.parents:
+        if parent is root:
+            return False
+        if parent.name in ("ul", "ol", "dl"):
+            return True
+    return False
 
 
 def _is_leaf_block(tag: Tag) -> bool:
@@ -1018,11 +1090,17 @@ def _after_prerequisites(paragraphs: list[str]) -> list[str]:
 
 def _stop_program_text(text: str) -> str:
     """The text up to the first line that starts what comes after a
-    description."""
+    description, or the first paragraph after its opening one that only
+    states requirements."""
     lines = text.split("\n")
     for index, line in enumerate(lines):
         if PROGRAM_STOP_RE.match(line.strip()):
-            return "\n".join(lines[:index]).strip()
+            text = "\n".join(lines[:index])
+            break
+    paragraphs = text.split("\n\n")
+    for index in range(1, len(paragraphs)):
+        if _requirements_only(paragraphs[index]):
+            return "\n\n".join(paragraphs[:index]).strip()
     return text.strip()
 
 

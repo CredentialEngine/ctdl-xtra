@@ -629,6 +629,7 @@ DESCRIPTION = "Students study the history of the region over four terms."
         "Degree Requirements",
         "Courses Applicable to the Major",
         "Required Courses",
+        "Applicants must meet the admission standards of the department.",
     ],
 )
 def test_the_description_stops_at_what_follows_it(stop: str) -> None:
@@ -741,3 +742,98 @@ def test_a_degree_abbreviation_does_not_end_a_requirement_sentence() -> None:
     reading = _program(page)
     assert reading.value is None
     assert reading.reason == REASON_REQUIREMENTS_ONLY
+
+
+def test_a_paragraph_that_only_states_requirements_ends_the_description() -> (
+    None
+):
+    page = _prose_page(
+        f"<p>{DESCRIPTION}</p>"
+        "<p>Successful completion of the minor requires a GPA of 2.0. "
+        "Students seeking this minor must have completed HIST 101.</p>"
+    )
+    assert _program(page).value == DESCRIPTION
+
+
+def test_a_grade_point_rule_alone_is_no_description() -> None:
+    page = _prose_page(
+        "<p>Students must achieve an overall GPA of at least 2.00 in the "
+        "coursework applied toward the minor.</p>"
+    )
+    reading = _program(page)
+    assert reading.value is None
+    assert reading.reason == REASON_REQUIREMENTS_ONLY
+
+
+def test_a_sentence_ending_in_a_non_breaking_space_is_prose() -> None:
+    reading = _program(
+        _prose_page("<p>A minor in history requires 15 hours.\xa0</p>")
+    )
+    assert reading.reason == REASON_REQUIREMENTS_ONLY
+
+
+def test_a_paragraph_inside_a_list_is_never_the_first_prose() -> None:
+    page = _prose_page(
+        "<h2>Degree Requirements</h2>"
+        "<ul><li><p>Complete and defend a thesis.</p></li></ul>"
+    )
+    assert _program(page).value is None
+
+
+def test_a_heading_repeating_the_name_further_down_does_not_start_it() -> None:
+    """The page's name heading is above the content; a section further
+    down repeats the name as its own heading."""
+    page = Page(
+        stem="page",
+        url="https://catalog.example.edu/programs/history",
+        soup=parse(
+            "<html><head><title>History, B.A.</title></head><body>"
+            "<h1>History, B.A.</h1><main><h2>Bachelor of Arts in History</h2>"
+            f"<p>{DESCRIPTION}</p>{COURSE_TABLE}"
+            "<h2>Learning Outcomes</h2><h3>History, B.A.</h3>"
+            "<p>Students completing the degree will demonstrate:</p>"
+            "<ul><li>Reading of sources</li></ul></main></body></html>"
+        ),
+        platform="",
+        profile={},
+    )
+    assert _program(page).value == DESCRIPTION
+
+
+def _labelled(blocks: str) -> Page:
+    return _prose_page(f"<h2>Nature of the Program</h2>{blocks}")
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "<h3>Portfolio Review</h3><p>Anything after it.</p>",
+        "<p>Program Format</p><p>Anything after it.</p>",
+        COURSE_TABLE + "<p>Anything after it.</p>",
+    ],
+)
+def test_the_text_under_a_label_ends_at_a_sub_heading_or_a_table(
+    after: str,
+) -> None:
+    reading = _program(_labelled(f"<p>{DESCRIPTION}</p>{after}"))
+    assert reading.strategy == STRATEGY_DESCRIPTION_LABEL
+    assert reading.value == DESCRIPTION
+
+
+def test_the_opening_prose_before_an_overview_sub_heading_comes_first() -> None:
+    opening = "Earn a credential that affirms your commitment to teaching."
+    page = _prose_page(
+        "<h2>Certificate Code - CG17</h2>"
+        f"<p>{opening}</p><h3>Overview</h3><p>{DESCRIPTION}</p>{COURSE_TABLE}"
+    )
+    reading = _program(page)
+    assert reading.strategy == STRATEGY_DESCRIPTION_LABEL
+    assert reading.value == f"{opening}\n\nOverview\n\n{DESCRIPTION}"
+
+
+def test_a_list_before_a_label_is_not_its_opening() -> None:
+    page = _prose_page(
+        "<h2>Degree Offered</h2><ul><li>Bachelor of Arts</li></ul>"
+        f"<h2>Overview</h2><p>{DESCRIPTION}</p>"
+    )
+    assert _program(page).value == DESCRIPTION
