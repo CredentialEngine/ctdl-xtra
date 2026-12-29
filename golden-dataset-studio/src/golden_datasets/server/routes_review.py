@@ -19,7 +19,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
-from .. import classes, facets, golden, layout, manifest, model, profiles_rule, properties, telemetry
+from .. import classes, facets, golden, inbox, layout, manifest, model, profiles_rule, properties, telemetry
 from ..catalogs import CATALOGS, KNOWN, info
 from ..errors import UserError
 from ..log import FULL_NAMES, new_id, validate
@@ -952,6 +952,9 @@ def add_annotation(request: Request, catalog: str, event: Annotated[dict, Body()
     _check_event(rv, full)
     _report_annotation(full)
     _append(rv.snap.ctx, full)
+    if full.get("sent_to"):
+        prop = rv.snap.rules.get(full["target"].get("rule_id") or "", {}).get("property_label")
+        inbox.add(rv.snap.ctx.root, [inbox.index_line(full, rv.snap.ctx.cls, prop=prop)])
     after = _review(request, catalog, rv.snap.ext)
     published, score = _publish_after(request, rv.snap.ctx, after, full)
     _report_published(full, published, score)
@@ -1062,10 +1065,7 @@ def _taken_back_text(rv: Review, event: dict) -> str | None:
 
 def _full_event(rv: Review, event: dict, t: dict) -> dict:
     full = _event_core(rv.snap.ctx, event, t)
-    if event.get("topic"):
-        full["topic"] = event["topic"]
-    if event.get("anchor") is not None:  # a comment on a piece of text on the page (sme-fixes §1)
-        full["anchor"] = event["anchor"]
+    _copy_comment_fields(full, event)
     role = event.get("author_role") or role_of(full, roles(rv.snap.ctx.root))
     if role:
         full["author_role"] = role
@@ -1076,6 +1076,16 @@ def _full_event(rv: Review, event: dict, t: dict) -> dict:
     if full["type"] == "reset":  # what the confirm dialog showed, for the record (nothing reads it back)
         full["counts"] = _reset_counts(rv, t["rule_id"])["counts"]
     return full
+
+
+def _copy_comment_fields(full: dict, event: dict) -> None:
+    """A comment's topic, anchor (a piece of text on the page, sme-fixes §1) and sent_to (a role's review inbox)."""
+    if event.get("topic"):
+        full["topic"] = event["topic"]
+    if event.get("anchor") is not None:
+        full["anchor"] = event["anchor"]
+    if event.get("sent_to"):
+        full["sent_to"] = event["sent_to"]
 
 
 def _event_core(ctx, event: dict, t: dict) -> dict:
@@ -1351,6 +1361,7 @@ def _event_brief(e: dict | None) -> dict | None:
             "author_role": e.get("author_role"), "at": e["at"], "note": e.get("note"), "expected": e.get("expected"),
             "compared_with": e.get("compared_with"), "anchor": e.get("anchor"),
             **({"reasons": e["reasons"]} if e.get("reasons") else {}),
+            **({"sent_to": e["sent_to"]} if e.get("sent_to") else {}),
             "rule_version_seen": e["target"].get("rule_version_seen"), "value_seen": e["target"].get("value_seen"),
             **run_fields(e)}
 

@@ -75,6 +75,7 @@ def add_setup_commands(sub) -> None:
     add_crawls_commands(sub)
     add_properties_commands(sub)
     add_findings_commands(sub)
+    add_inbox_commands(sub)
 
 
 def add_run_commands(sub) -> None:
@@ -196,6 +197,47 @@ def add_findings_commands(sub) -> None:
     p.add_argument("--file", default=None, help="{class, column, findings: [...]} (default: the running notes' codes)")
     _class_args(p)
     _cmd(p, "golden_datasets.findings:cmd_seed")
+
+
+def add_inbox_commands(sub) -> None:
+    ri = sub.add_parser("review-inbox", help="send Rules-tab rows to a role's inbox, and read the answers back")
+    rsub = ri.add_subparsers(dest="inbox_cmd", required=True)
+    _add_inbox_send(rsub)
+    _add_inbox_read(rsub)
+
+
+def _add_inbox_send(rsub) -> None:
+    p = rsub.add_parser("send", help="send the rows of an items file as one batch; prints the batch id")
+    _root_args(p)
+    p.add_argument("--from", dest="file", required=True, help="items CSV: catalog,class,rule_id,row,message[,ai_verdict]")
+    p.add_argument("--to", required=True, choices=["sme", "engineer"], help="the role whose inbox gets them")
+    p.add_argument("--by", required=True, help="the sender's name, as the comments' author")
+    p.add_argument("--role", required=True, choices=["ai", "engineer", "sme"], help="the sender's role")
+    p.add_argument("--title", default=None, help="the batch's title")
+    p.add_argument("--sample", type=int, default=None, help="draw this many rows, by property (proportional, floor 3)")
+    p.add_argument("--order", choices=["blocks", "given"], default="blocks",
+                   help="blocks: catalogs and rows in a seeded random order (default); given: the file's order")
+    p.add_argument("--seed", default=None, help="the draw's and the order's seed (default: a new one, saved)")
+    p.add_argument("--skip-golden", action="store_true", help="leave out rows of catalogs that have a golden dataset")
+    p.add_argument("--dry-run", action="store_true", help="resolve, sample and order; write nothing")
+    _cmd(p, "golden_datasets.inbox_cli:cmd_send")
+
+
+def _add_inbox_read(rsub) -> None:
+    p = rsub.add_parser("show", help="a role's inbox (--to), or one batch (--batch): each item's state")
+    _root_args(p)
+    p.add_argument("--to", choices=["sme", "engineer"], default=None)
+    p.add_argument("--batch", default=None)
+    p.add_argument("--person", default=None, help="whose unread, open and read states to show")
+    _cmd(p, "golden_datasets.inbox_cli:cmd_show")
+    p = rsub.add_parser("results", help="a batch's answers by property, with Wilson 95%% ranges")
+    _root_args(p)
+    p.add_argument("batch")
+    p.add_argument("--format", choices=["table", "json", "csv"], default="table")
+    _cmd(p, "golden_datasets.inbox_cli:cmd_results")
+    p = rsub.add_parser("list", help="batches, newest first")
+    _root_args(p)
+    _cmd(p, "golden_datasets.inbox_cli:cmd_list")
 
 
 # --- Run -------------------------------------------------------------------------------------------

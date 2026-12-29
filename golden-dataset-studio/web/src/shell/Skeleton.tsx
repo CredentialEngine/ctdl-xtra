@@ -1,5 +1,5 @@
 // Loading previews: quiet gray shapes where data is on its way, so a page that is waiting says so without drawing the
-// eye (a slow, low-contrast shimmer; still for people who ask for reduced motion). Shaped like what will replace them,
+// eye (a slow, low-contrast pulse; still for people who ask for reduced motion). Shaped like what will replace them,
 // so nothing jumps when the data lands. Used where a class or catalog switch reloads a list, a record or a table.
 import type { CSSProperties } from "react";
 

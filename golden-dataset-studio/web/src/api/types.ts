@@ -122,6 +122,8 @@ export interface EventBrief {
   rule_version_seen: number | null; value_seen: string | null; page_stem?: string | null; author_role?: string | null;
   compared_with?: ComparedWith | null; anchor?: Anchor | null;
   reasons?: string[];                 // "Why wrong?" flags on a ✕ (sme-fixes §6)
+  /** a comment that sent its row to a role's review inbox (inbox.py) */
+  sent_to?: "sme" | "engineer" | null;
   /** a comment Claude wrote in an AI run (author_role "ai", one-rule-runs §1.6): the run and the ruleset it is about */
   run_id?: string | null; ruleset_version?: number | null;
 }
@@ -222,6 +224,7 @@ export interface NewEvent {
   anchor?: Anchor;                    // a comment on a piece of text on the page
   extraction?: string;                // the extraction the target is in (default: the latest)
   reasons?: string[];                 // "Why wrong?" flags on a ✕ (sme-fixes §6): "not_on_page"
+  sent_to?: "sme" | "engineer";       // a comment that sends its row to that role's review inbox
 }
 
 /** What a comment on a whole rule or on the ruleset is about (log.py TOPICS). */
@@ -380,6 +383,11 @@ export interface ColumnSummary {
   /** the column's values in the latest golden dataset (`human` an expert reviewed, `rule` its approved rule labels) of
    * the values its rule `found` in the latest extraction */
   human: number; rule: number; found: number;
+  /** the values whose current verdict is an engineer's, and an AI's (correct or wrong): the Engineer and AI sub-tabs */
+  engineer?: number; ai?: number;
+  /** the records the rule ran on, found or empty: the Engineer and AI sub-tabs' denominator (verdicts on empty values
+   * count too) */
+  records?: number;
   /** the property has no rule in this catalog yet: its cell shows "—" */
   no_rule?: boolean;
 }
@@ -406,6 +414,10 @@ export interface CatalogsSummary {
   tiers?: Record<string, "required" | "phase1" | "phase2">;
   properties: number;
   catalogs: Record<string, CatalogSummary>;
+}
+/** `/catalogs-summary/head`: the table's columns without stats, and the catalogs that have a row of stats */
+export interface CatalogsSummaryHead extends Omit<CatalogsSummary, "catalogs"> {
+  names: string[];
 }
 export interface ExtractOutput {
   id: string; path: string; report_etag: string; last_modified: string; run_id: string | null;

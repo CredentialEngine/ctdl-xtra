@@ -31,6 +31,13 @@
 .hist .h-good + .h-note, .hist .h-bad + .h-note { color: var(--muted); }
 /* an AI run's report (one-rule-runs §1.4): one history item per line */
 .hist.stacked > span { display: block; }
+/* a row's history (review inbox spec): each item in its own cell, like a one-column table */
+.hist.cells { display: block; border: 1px solid var(--line-2); border-radius: 6px; max-width: 560px; margin-top: 6px; }
+.hist.cells > span { display: block; padding: 4px 9px; }
+.hist.cells > span + span { border-top: 1px solid var(--line); }
+.hist .h-sent { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; font-size: 10.5px; color: var(--ri-red-ink, #b8433a); white-space: nowrap; }
+.hist .h-sent svg { width: 11px; height: 11px; display: block; }
+.chk-send .ri-send-ico svg { width: 13px; height: 13px; display: block; color: var(--muted); }
 .row:focus { outline: none; }
 .row.more-rows { text-align: center; cursor: pointer; color: var(--muted); font-size: 12px; }
 

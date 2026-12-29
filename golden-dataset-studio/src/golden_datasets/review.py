@@ -423,9 +423,21 @@ class Review:
         approved = status == "approved"
         return {"status": status, "reviewed": counts["reviewed"], "total": len(states),
                 "open_wrong": counts["open_wrong"], "human_values": counts["human"],
+                **self._labelled_by(states),
                 "open_missing": open_missing, "questions": counts["questions"],
                 "approved_by": last["author"] if approved else None,
                 "approved_at": last["at"] if approved else None}
+
+    def _labelled_by(self, states: dict[str, RowState]) -> dict[str, int]:
+        """The values whose current verdict (correct or wrong) is an engineer's, and an AI's: the home table's Engineer
+        and AI views. Each item of a list counts, like `human_values`."""
+        n = {"engineer_values": 0, "ai_values": 0}
+        for s in states.values():
+            for v in [s.verdict if s.state is not None else None, *(i.verdict for i in s.items.values())]:
+                role = self.role(v) if v else None
+                if role in ("engineer", "ai"):
+                    n[f"{role}_values"] += 1
+        return n
 
     def _last_rule_decision(self, rule_id: str) -> dict | None:
         """The rule's latest approve or reopen of its current version, or reset of any version (a reset ends the
@@ -1409,8 +1421,10 @@ def _h(signal: str, detail: str) -> dict:
     return {"signal": signal, "severity": CATALOG[signal][1], "detail": detail, "history": True}
 
 
-def norm(v: str | None) -> str:
-    return re.sub(r"\s+", " ", v or "").strip()
+def norm(v: object) -> str:
+    if v is None or (isinstance(v, float) and v != v):  # missing values can arrive as NaN from Parquet
+        return ""
+    return re.sub(r"\s+", " ", v if isinstance(v, str) else str(v)).strip()
 
 
 def release_memory() -> None:

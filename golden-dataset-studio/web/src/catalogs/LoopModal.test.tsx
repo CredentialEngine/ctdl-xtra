@@ -3,10 +3,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../api/client", () => ({ api: { catalogs: () => Promise.resolve([]),
-  catalogsSummary: () => Promise.resolve({ basis: "human", columns: [], not_in_studio: [], catalogs: {} }) } }));
+  catalogsSummary: () => Promise.resolve({ basis: "human", columns: [], not_in_studio: [], catalogs: {} }),
+  catalogsSummaryHead: () => Promise.resolve({ basis: "human", columns: [], labels: {}, required: [], properties: 0, names: [] }),
+  catalogsSummaryPage: () => Promise.resolve({ basis: "human", catalogs: {} }) } }));
 import CatalogPicker from "./CatalogPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+window.scrollTo = () => {};  // jsdom has none; the virtual list scrolls to keep rows in place as they are measured
+// jsdom lays nothing out: give elements a screen-sized box, so the virtual list shows its rows
+Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 800 });
+Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 1200 });
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });

@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- Proposal mockups for the review-queue questions. Invented example data only (no real catalog values, names or
+     reviewer comments). Render: uv run --with playwright python shoot.py -->
+<html><head><meta charset="utf-8"><title>Review inbox mockups</title>
+<style>
+:root{--bg:#f5f6f8;--surface:#fff;--surface-2:#f9fafb;--line:#e4e7ec;--line-2:#d0d5dd;--ink:#101828;--ink-2:#344054;
+--muted:#667085;--faint:#98a2b3;--accent:#2f54eb;--accent-soft:#eef2ff;--green:#12805c;--green-soft:#e7f6ef;--red:#c4320a;
+--amber:#b54708;--violet:#6941c6;--sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--r:8px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px/1.45 var(--sans);color:var(--ink)}
+.top{display:flex;align-items:center;gap:10px;height:46px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{font-weight:650}.crumb{border:1px solid var(--line);border-radius:6px;padding:3px 10px;color:var(--ink-2)}
+.tabs{margin-left:auto;display:flex;gap:22px;color:var(--muted)}.tabs b{color:var(--ink);border-bottom:2px solid var(--accent);padding-bottom:12px;margin-bottom:-13px}
+.band{display:flex;align-items:center;gap:12px;padding:7px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.band .name{font-weight:600}.band .muted{color:var(--muted)}
+.pill{border:1px solid var(--line-2);border-radius:6px;padding:3px 10px;background:var(--surface);color:var(--ink-2);font-size:13px}
+.pill.pri{border-color:var(--accent);color:var(--accent)}
+.prog{width:120px;height:6px;border:1px solid var(--line-2);border-radius:4px;overflow:hidden}.prog i{display:block;height:100%;width:30%;background:var(--green)}
+.right{margin-left:auto;display:flex;gap:8px}
+.main{display:grid;grid-template-columns:250px 1fr 1fr;height:calc(100vh - 46px - 41px)}
+.side{background:var(--surface);border-right:1px solid var(--line);padding:12px}
+.side .r{padding:8px;border-radius:6px;margin-bottom:4px;color:var(--ink-2)}.side .r.on{border:1px solid var(--accent);background:transparent}
+.side .r small{display:block;color:var(--faint);font-family:var(--mono);font-size:11px}
+.rows{border-right:1px solid var(--line);background:var(--surface)}
+.rh{padding:14px 18px;border-bottom:1px solid var(--line)}.rh h2{margin:0;font-size:19px}.rh p{margin:2px 0 0;color:var(--muted)}
+.why{margin:12px 18px;border:1px solid var(--violet);border-radius:var(--r);padding:10px 12px}
+.why .lbl{font-size:12px;color:var(--violet);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.vals{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:6px}.vals span{color:var(--muted)}
+.vals code{font-family:var(--mono);font-size:13px}
+.row{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:10px}.row.sel{border-left:3px solid var(--accent)}
+.row .t{flex:1}.row .t small{display:block;color:var(--muted)}
+.btns{display:flex;gap:6px}.btns i{width:30px;height:30px;border:1px solid var(--line-2);border-radius:6px;display:grid;place-items:center;font-style:normal;color:var(--muted)}
+.page{padding:16px;background:var(--bg)}.paper{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px;height:100%}
+.paper .hl{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+.paper h3{margin:0 0 8px}.paper p{color:#333;font-family:Georgia,serif;font-size:13px}
+.tip{position:absolute;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;max-width:300px}
+/* panel */
+.panel{position:absolute;top:87px;right:0;width:860px;bottom:0;background:var(--surface);border-left:1px solid var(--line-2);box-shadow:-8px 0 24px rgba(16,24,40,.08);padding:16px 20px}
+.panel h2{margin:0;font-size:18px}.panel p{margin:4px 0 12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--muted);font-weight:500;border-bottom:1px solid var(--line);padding:6px}
+td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}td code{font-family:var(--mono);font-size:12px}
+.st{border:1px solid var(--line-2);border-radius:10px;padding:1px 8px;font-size:12px;white-space:nowrap}
+.st.ok{border-color:var(--green);color:var(--green)}.st.no{border-color:var(--red);color:var(--red)}.st.un{border-color:var(--amber);color:var(--amber)}
+.filters{display:flex;gap:6px;margin-bottom:8px}
+body.s2 .panel{display:block}body.s1 .panel{display:none}
+</style></head>
+<body class="s1">
+<div class="top"><span class="brand">Golden Dataset Studio</span><span class="crumb">Example CC</span><span class="crumb">Course</span>
+  <div class="tabs"><b>Rules</b><span>Records</span><span>Compare</span><span>Datasets</span><span>Evals</span></div></div>
+<div class="band">
+  <span class="name">Review inbox: Judge and rules disagree</span>
+  <span class="muted">12 of 40 answered</span><span class="prog"><i></i></span>
+  <span class="muted">Item 13: Example CC, Course Code</span>
+  <div class="right"><span class="pill">Previous</span><span class="pill pri">Next item</span><span class="pill">All 40 items</span><span class="pill">Leave inbox</span></div>
+</div>
+<div class="main">
+  <div class="side">
+    <div class="r">Course pages<small>page rule</small></div>
+    <div class="r">Name<small>ceterms:name</small></div>
+    <div class="r on">Course Code<small>ceterms:codedNotation</small></div>
+    <div class="r">Description<small>ceterms:description</small></div>
+    <div class="r">Credit Unit Value<small>qdata:value</small></div>
+  </div>
+  <div class="rows">
+    <div class="rh"><h2>Course Code</h2><p>The code the course prints, e.g. "HIST 101" &middot; property rule</p></div>
+    <div class="why"><div class="lbl">Why this row is listed</div>
+      <div>The AI judge and the rule give different values. Which one is right?</div>
+      <div class="vals"><span>Judge (AI)</span><code>HIST 101 <span class="pill" style="font-family:var(--sans,inherit);font-size:11px">Use this value</span></code><span>Rule</span><code>101</code><span>AI reviewer</span><span style="color:var(--ink)">Judge is right: the block prints the full code.</span></div></div>
+    <div class="row sel"><div class="t"><b>101</b><small>example.edu/catalog/courses/hist-101</small></div>
+      <div class="btns"><i>&#10003;</i><i>&#10005;</i><i>?</i><i>&#9998;</i></div></div>
+    <div class="row" style="opacity:.45"><div class="t">HIST 102<small>example.edu/catalog/courses/hist-102</small></div>
+      <div class="btns"><i>&#10003;</i><i>&#10005;</i><i>?</i><i>&#9998;</i></div></div>
+  </div>
+  <div class="page"><div class="paper"><h3>History</h3>
+    <p class="hl"><b>101 World History to 1500.</b> A survey of world civilizations from antiquity to 1500. Three credit hours.</p>
+    <p><b>102 World History since 1500.</b> A survey of world civilizations since 1500. Three credit hours.</p></div></div>
+</div>
+<div class="panel">
+  <h2>Judge and rules disagree</h2>
+  <p>40 rows where the AI judge and the rule give different values, 24 catalogs, Course. Made by an agent on 18 Dec from a
+     spot-check sample. Your answers are ordinary row answers (correct, or wrong with the right value); not sure? leave a comment.</p>
+  <div class="filters"><span class="pill pri">All 40</span><span class="pill">To answer 28</span><span class="pill">Answered 12</span><span class="pill">Catalog</span><span class="pill">Property</span></div>
+  <table><tr><th>#</th><th>Catalog</th><th>Property</th><th>Judge (AI)</th><th>Rule</th><th>AI reviewer</th><th>Answer</th></tr>
+  <tr><td>1</td><td>Example CC</td><td>Credit Min</td><td><code>3</code></td><td><code>(none)</code></td><td>Unsure</td><td><span class="st un">Commented</span></td></tr>
+  <tr><td>2</td><td>Sample College</td><td>Name</td><td><code>Intro to Art</code></td><td><code>ART 100 Intro to Art</code></td><td>Judge</td><td><span class="st ok">Rule correct</span></td></tr>
+  <tr><td>3</td><td>Demo University</td><td>Language</td><td><code>French</code></td><td><code>English</code></td><td>Judge</td><td><span class="st no">Rule wrong</span></td></tr>
+  <tr><td>13</td><td>Example CC</td><td>Course Code</td><td><code>HIST 101</code></td><td><code>101</code></td><td>Judge</td><td style="color:var(--muted)">To answer</td></tr>
+  <tr><td>14</td><td>Test State College</td><td>Description</td><td><code>A lab course in…</code></td><td><code>(none)</code></td><td>Judge</td><td style="color:var(--muted)">To answer</td></tr>
+  </table>
+</div>
+</body></html>

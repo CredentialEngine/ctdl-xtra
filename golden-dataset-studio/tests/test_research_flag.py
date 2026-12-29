@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,8 +13,9 @@ from test_crawls import FIRST, _crawl
 
 from golden_datasets import crawls, manifest
 from golden_datasets.cli import main
+from golden_datasets.server import routes_evals
 from golden_datasets.server.app import create_app
-from golden_datasets.server.state import RESEARCH_COOKIE
+from golden_datasets.server.state import REQUEST_RESEARCH, RESEARCH_COOKIE
 from golden_datasets.storage import LocalRoot
 
 PLAIN, RESEARCH = "cuesta-curriqunet-com-catalog-iq-27137", "bakersfield-curriqunet-com-catalog-iq-27137"
@@ -154,3 +157,71 @@ def test_catalogs_flag_sets_and_clears_with_a_dry_run(world, capsys):
 def test_flagging_a_catalog_that_is_not_in_the_manifest_is_an_error(world):
     assert main(["catalogs", "flag", "--root", world, "no-such-catalog", "--engineer-only"]) != 0
     assert "no-such-catalog" not in str(manifest.load(LocalRoot(world))[0])
+
+
+# The home table a page at a time (home-lazy-load): `/catalogs-summary/head` (columns, no stats) and
+# `/catalogs-summary?catalogs=a,b` (those catalogs' stats), next to the whole-class call they split up.
+
+def test_the_head_has_the_columns_and_names_but_no_stats(world):
+    c = _client(world, research=True)
+    whole, head = c.get("/api/catalogs-summary").json(), c.get("/api/catalogs-summary/head").json()
+    assert "catalogs" not in head
+    assert {k: v for k, v in whole.items() if k != "catalogs"} == {k: v for k, v in head.items() if k != "names"}
+    assert set(head["names"]) == set(whole["catalogs"]) == {PLAIN, RESEARCH}
+
+
+def test_a_page_has_the_same_stats_as_the_whole_class_call(world):
+    c = _client(world, research=True)
+    whole = c.get("/api/catalogs-summary").json()["catalogs"]
+    page = c.get(f"/api/catalogs-summary?catalogs={RESEARCH}").json()
+    assert page["catalogs"] == {RESEARCH: whole[RESEARCH]} and "columns" not in page
+    assert c.get(f"/api/catalogs-summary?catalogs={PLAIN},{RESEARCH}").json()["catalogs"] == whole
+
+
+def test_a_page_leaves_out_what_the_viewer_cannot_see_and_never_reads_it(world, reads):
+    c = _client(world)
+    page = c.get(f"/api/catalogs-summary?catalogs={PLAIN},{RESEARCH},no-such-catalog").json()
+    assert list(page["catalogs"]) == [PLAIN]
+    assert not _touched(reads, RESEARCH)
+    assert c.get("/api/catalogs-summary/head").json()["names"] == [PLAIN]
+
+
+def test_a_page_class_without_extraction_is_empty(world):
+    c = _client(world, research=True)
+    assert c.get(f"/api/catalogs-summary?class=learningprogram&catalogs={PLAIN}").json()["catalogs"] == {}
+    assert c.get("/api/catalogs-summary/head?class=learningprogram").json()["names"] == []
+
+
+def test_bad_pages_are_refused(world):
+    c = _client(world)
+    many = ",".join(f"c{i}" for i in range(routes_evals.PAGE_MAX + 1))
+    assert c.get(f"/api/catalogs-summary?catalogs={many}").status_code == 422
+    assert c.get(f"/api/catalogs-summary?catalogs={PLAIN}&basis=nope").status_code == 422
+    assert c.get("/api/catalogs-summary/head?basis=nope").status_code == 422
+
+
+def test_pages_asked_for_at_once_share_one_bound(world, monkeypatch):
+    """However many pages run side by side, at most CATALOG_SLOTS catalogs are worked out at once (memory)."""
+    st = _client(world, research=True).app.state.studio
+    monkeypatch.setattr(routes_evals, "CATALOG_SLOTS", threading.BoundedSemaphore(1))
+    now, most, lock = [0], [0], threading.Lock()
+
+    def stats(*_):
+        with lock:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+        time.sleep(0.05)
+        with lock:
+            now[0] -= 1
+        return {"columns": {}, "coverage": 0, "score": None}
+    monkeypatch.setattr(routes_evals, "_catalog_stats", stats)
+
+    def page():
+        REQUEST_RESEARCH.set(True)
+        routes_evals.summary_page(st, "course", "human", [PLAIN, RESEARCH])
+    threads = [threading.Thread(target=page) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert most[0] == 1

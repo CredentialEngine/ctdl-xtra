@@ -4,6 +4,9 @@ import type { EventBrief, RowStateName } from "../api/types";
 import { Ico } from "../shell/icons";
 import { ago, clip, controlOn, fullTime, historyItems, monthDay, type Draft, type HistItem } from "./logic";
 import { WhyWrong } from "./WhyWrong";
+import { useRole } from "../shell/reviewer";
+import { INBOX_ICON } from "./Inbox";
+import { otherRole, ROLE_WORD } from "./inboxStore";
 
 export function Controls(p: ControlsProps) {
   const by = bylineAuthor(p);
@@ -35,8 +38,8 @@ export function HistoryLine({ linked, stacked, lead, items: given, ...props }: H
   useScrollToLinked(ref, linked);
   if (!items.length) return null;
   return (
-    <div className={`hist${stacked ? " stacked" : ""}`} ref={ref}>
-      {items.map((h, i) => <HistoryItem key={i} h={h} first={i === 0} linked={linked} stacked={stacked} />)}
+    <div className={`hist${stacked ? " stacked" : " cells"}`} ref={ref}>
+      {items.map((h, i) => <HistoryItem key={i} h={h} linked={linked} />)}
     </div>
   );
 }
@@ -138,6 +141,7 @@ function CommentExpansion({ draft, note, onChange, onSave, onCancel, noQuestion 
       {draft.anchor && <blockquote className="sel-quote sel-anchor" data-testid="anchor">{clip(draft.anchor.text, 160)}</blockquote>}
       <NoteInput note={note} draft={draft} onChange={onChange} placeholder="Comment for whoever fixes the rule" />
       {!noQuestion && <QuestionBox draft={draft} onChange={onChange} />}
+      {!noQuestion && <SendBox draft={draft} onChange={onChange} />}
       <SaveButtons label="Save comment" onSave={onSave} onCancel={onCancel} />
     </div>
   );
@@ -148,6 +152,20 @@ function QuestionBox({ draft, onChange }: { draft: Draft; onChange: (d: Draft) =
     <label className="chk-expert">
       <input type="checkbox" checked={draft.question} onChange={(e) => onChange({ ...draft, question: e.target.checked })} />
       <Ico name="inst" /><span><b>Question for the institution</b> · only the college can answer this (send it to them)</span>
+    </label>
+  );
+}
+
+/** "Send to SMEs" for an engineer, "Send to engineers" for an SME: the comment sends the row to that role's inbox. */
+function SendBox({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
+  const role = useRole();
+  if (role !== "sme" && role !== "engineer") return null;
+  const to = ROLE_WORD[otherRole(role)];
+  return (
+    <label className="chk-expert chk-send" title={`Puts this row in the ${to}' inbox, with your comment`}>
+      <input type="checkbox" checked={!!draft.sendTo} disabled={draft.question}
+        onChange={(e) => onChange({ ...draft, sendTo: e.target.checked })} />
+      <span className="ri-send-ico">{INBOX_ICON}</span><span><b>Send to {to}</b>, for their inbox</span>
     </label>
   );
 }
@@ -216,17 +234,20 @@ function useScrollToLinked(ref: RefObject<HTMLDivElement>, linked: string | null
   }, [ref, linked]);
 }
 
-function HistoryItem({ h, first, linked, stacked }: { h: HistItem; first: boolean; linked?: string | null; stacked?: boolean }) {
+/** One history item: its own cell (a one-column table under the row), or its own line in an AI run's report. */
+function HistoryItem({ h, linked }: { h: HistItem; linked?: string | null }) {
   const isLinked = !!h.id && h.id === linked;
   return (
     <span data-annotation={h.id} title={isLinked ? "The annotation the link points at" : undefined} className={historyClass(h, isLinked)}>
-      {!first && !stacked && <span className="h-sep"> · </span>}
+
       {h.cls === "expert" && <Ico name="inst" />}
       {h.cls === "comment" && (h.n ? <span className="h-n" title="Pinned to text on the page: the bubble with this number">{h.n}</span>
         : <Ico name="bubble" className="ib" />)}
       <HistoryAuthor h={h} />{h.text}
       {h.when && <>{" "}<When at={h.when} />{h.after}</>}
-      {h.compared && (stacked ? <span className="h-compared"> ({h.compared})</span> : <span className="h-compared"> · {h.compared}</span>)}
+      {h.sentTo && <span className="h-sent" title={`This comment sent the row to the ${ROLE_WORD[h.sentTo]}' inbox`}>
+        {INBOX_ICON}Sent to {ROLE_WORD[h.sentTo]}</span>}
+      {h.compared && <span className="h-compared"> ({h.compared})</span>}
     </span>
   );
 }

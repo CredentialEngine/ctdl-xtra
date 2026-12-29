@@ -1496,7 +1496,9 @@ def _statuses(ctx: Ctx, rv, doc: dict, vs: dict) -> dict[str, dict]:
 
 
 def _status_of(rv, r: dict, c: dict, published: set[str], vs: dict) -> dict:
-    n = {"human": c.get("human", 0), "rule": c.get("rule", 0), "found": c.get("found", 0)}
+    st = rv.rule_status(r["rule_id"])  # cached: property_rules just worked it out
+    n = {"human": c.get("human", 0), "rule": c.get("rule", 0), "found": c.get("found", 0),
+         "engineer": st.get("engineer_values", 0), "ai": st.get("ai_values", 0), "records": st.get("total", 0)}
     no_rule = rv.snap.rules[r["rule_id"]]["definition"].get("rule_type") == "none"
     if r["property"] in published:
         return {"status": "published", "ruleset": max(vs), **n, "no_rule": no_rule}

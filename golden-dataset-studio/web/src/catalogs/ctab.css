@@ -72,3 +72,17 @@
 .rs-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
 .rs-tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line-2); border-radius: 4px;
           font-size: 10.5px; font-weight: 500; line-height: 15px; color: var(--muted); vertical-align: 1px; }
+
+/* stats on the way (home-lazy-load): a faint outlined mark per cell, no fill; a page that failed says so on its rows */
+.ctab td.ld i, .ctab .cl.ld i { display: inline-block; width: 18px; height: 6px; border: 1px solid var(--line); border-radius: 3px; vertical-align: middle;
+  animation: ph-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ctab td.ld i, .ctab .cl.ld i { animation: none; } }
+.ctab td.st-err { color: var(--muted); }
+.ctab .st-retry { border: 0; background: none; padding: 0; margin-left: 6px; color: var(--accent); font: inherit; cursor: pointer; }
+.ctab .st-retry:hover { text-decoration: underline; }
+.ctab tr.spacer td { padding: 0; border: 0; }
+
+/* the golden view's sub-tab (Expert / Engineer / AI): lighter than the view switch, a border marks the one shown */
+.seg.seg-sub { background: none; border-color: var(--line); }
+.seg.seg-sub button { padding: 3px 8px; font-size: 11.5px; }
+.seg.seg-sub button.on { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }

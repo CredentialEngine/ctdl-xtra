@@ -1,0 +1,4 @@
+catalog,class,rule_id,row,message,ai_verdict
+cuesta-curriqunet-com-catalog-iq-27137,course,course-code,GEOG 222,"The judge's value is GEOG 222; the rule's value is 222. The block prints the full code, so the judge looks right.",judge-right
+cuesta-curriqunet-com-catalog-iq-27137,course,course-credit-value,ACCT199,"Unsure: the page prints a range (1.0 - 8.0 Units). The judge took 1.0; is that one Value, or a Min and a Max?",unsure
+cuesta-curriqunet-com-catalog-iq-27137,course,course-description,BIOL110,"The judge's value starts after the prerequisite line; the rule's value keeps it.",judge-right

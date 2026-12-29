@@ -4,7 +4,8 @@ People only ever append to it; nothing in it is edited. An edit is a new event w
 Two optional fields pass through untouched (Evals spec §4.2, §4.3): `author_role` (`sme` | `engineer`: the author's
 role when they wrote it; `ai` for Claude's comments from a run, which also carry `run_id` and `ruleset_version`,
 one-rule-runs spec §2.1) and `compared_with` (what a note on a diff was compared with). A comment may carry `anchor`
-{css_path, char_start, char_end, text}: the text on the page it is about (sme-fixes §1).
+{css_path, char_start, char_end, text}: the text on the page it is about (sme-fixes §1), and `sent_to`
+(`sme` | `engineer`): the comment sends its row to that role's review inbox (inbox.py).
 Readers keep the byte offset they have read up to and fetch only what was appended since (spec §10).
 """
 
@@ -27,6 +28,8 @@ TARGET_KINDS = {"match", "occurrence", "page", "rule", "ruleset"}
 #: What a comment on a whole rule or on the ruleset is about (Rules tab sidebar).
 TOPICS = {"new-rule", "approach", "question-rule", "other"}
 AUTHOR_ROLES = {"sme", "engineer", "ai"}
+#: A comment that sends its row to a role's review inbox (inbox.py): `sme` or `engineer`.
+SENT_TO = {"sme", "engineer"}
 #: Why a value is wrong, flagged after ✕ (sme-fixes §6): `not_on_page` = the page doesn't state this property anywhere.
 REASONS = {"not_on_page"}
 #: A piece of a reviewer's expected answer (`expected.segments[].polarity`, sme-fixes §1): `in` the answer, or `out` of
@@ -159,6 +162,9 @@ def check_comment_extras(event: dict) -> None:
     anchor = event.get("anchor")
     if anchor is not None and (event["type"] != "comment" or not isinstance(anchor, dict) or not anchor.get("css_path")):
         raise ValueError("anchor is for comments: {css_path, char_start, char_end, text}")
+    if event.get("sent_to") is not None and (event["type"] != "comment" or event["sent_to"] not in SENT_TO
+                                             or not (event.get("note") or "").strip()):
+        raise ValueError(f"sent_to is for a comment with a note, one of {sorted(SENT_TO)}")
     if event.get("compared_with") is not None and not isinstance(event["compared_with"], dict):
         raise ValueError("compared_with must be an object")
 

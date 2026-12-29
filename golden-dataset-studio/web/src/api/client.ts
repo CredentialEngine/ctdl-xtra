@@ -1,6 +1,6 @@
 // Thin fetch wrappers for the Studio API. Every tab uses these; they keep URLs in one place.
 import type {
-  ExtractOutputs, MatchRow, ScoreBasis, ScoreDoc, ScoreValues, CatalogsSummary, WrongGroups, WrongKey,
+  ExtractOutputs, MatchRow, ScoreBasis, ScoreDoc, ScoreValues, CatalogsSummary, CatalogsSummaryHead, WrongGroups, WrongKey,
   CatalogCard, CatalogDetail, CrawledCatalog, FirstRulesPrompt, CompareRecords, CompareResponse, Discussion, CourseDetail, CourseHit, GoldenFileText, GoldenLineage, GoldenResponse,
   AnnotateResponse, ApprovePreview, ResetPreview,
   Finding, KeySource, NewEvent, Overlay, PropertyReview, PropertyStatus, PropertyStatusName, ScoreHistory, ThreadComment, ThreadTarget,
@@ -24,6 +24,13 @@ export const api = {
   catalogs: () => call<CatalogCard[]>("/api/catalogs"),
   catalogsSummary: (basis: ScoreBasis, cls?: ClassSlug) =>
     call<CatalogsSummary>(`/api/catalogs-summary?basis=${basis}${classQuery(cls, "&")}`),
+  /** the home table's columns for a class and the catalogs with stats, no stats (home-lazy-load) */
+  catalogsSummaryHead: (basis: ScoreBasis, cls: ClassSlug) =>
+    call<CatalogsSummaryHead>(`/api/catalogs-summary/head?basis=${basis}${classQuery(cls, "&")}`),
+  /** some catalogs' stats for the home table */
+  catalogsSummaryPage: (basis: ScoreBasis, cls: ClassSlug, catalogs: string[], signal?: AbortSignal) =>
+    call<Pick<CatalogsSummary, "basis" | "cls" | "catalogs">>(
+      `/api/catalogs-summary?basis=${basis}${classQuery(cls, "&")}&catalogs=${catalogs.map(encodeURIComponent).join(",")}`, { signal }),
   // findings, property status and discussion (learning-programs Phase 6), per class and property
   propertyReview: (cls: ClassSlug, col: string) => call<PropertyReview>(`${propertyPath(cls, col)}/review`),
   setPropertyStatus: (cls: ClassSlug, col: string, status: PropertyStatusName, author: string) =>

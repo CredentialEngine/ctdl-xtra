@@ -23,6 +23,8 @@ import type { PostTalk } from "./RuleList";
 import { usePageArea } from "./usePageArea";
 import { useRowActions } from "./useRowActions";
 import { useRuleKeys } from "./ruleKeys";
+import { withInboxHints } from "./Inbox";
+import { useInbox } from "./inboxStore";
 import { ANNOTATORS_SETTLE_MS, classHead, DEFAULT_PREFS, defaultRule, FIRST_PAGE, KEY_HINTS, mergeClasses, MORE,
   PAGE_KEY_HINTS, PREFETCH, replaceSummary } from "./rulesData";
 
@@ -324,7 +326,8 @@ function useRuleShape({ detail, ruleId, rows, sel, level }: Listed) {
   // a record locator that finds several courses per page: one row per page, its courses inside (sme-fixes §3)
   const perPage = kind === "locator" && !!detail?.definition.repeat;
   const groups = useMemo(() => (perPage ? pageGroups(rows) : []), [perPage, rows]);
-  useKeyHints(perPage ? PAGE_KEY_HINTS : KEY_HINTS, [perPage]);
+  const inboxOpen = useInbox().open;
+  useKeyHints(withInboxHints(perPage ? PAGE_KEY_HINTS : KEY_HINTS, inboxOpen), [perPage, inboxOpen]);
   return { kind, row, listRule, noun, profile, perPage, groups, onPage: perPage && level === "page" };
 }
 
