@@ -68,7 +68,7 @@ class AnnotationLog:
             buf = self._partial + data
             lines = buf.split(b"\n")
             self._partial = lines.pop()  # an incomplete last line waits for the next read
-            new = [json.loads(line) for line in lines if line.strip()]
+            new = [_parse(line) for line in lines if line.strip()]
             self._events.extend(new)
             return len(new)
 
@@ -89,6 +89,11 @@ class AnnotationLog:
             data = "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events).encode("utf-8")
             self.root.append(self.path, data)
             self._read_at = float("-inf")
+
+
+def _parse(line: bytes) -> dict:
+    """An event; `NaN` (a blank pandas cell, written by a script) is null: readers expect text or nothing."""
+    return json.loads(line, parse_constant=lambda _: None)
 
 
 def validate(event: dict) -> None:
