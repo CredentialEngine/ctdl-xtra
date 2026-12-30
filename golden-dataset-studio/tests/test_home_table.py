@@ -135,3 +135,15 @@ def test_only_catalogs_experts_label_are_warmed(studio, monkeypatch):
     assert st._folders_to_warm() == [("c", "course"), ("b", "course")]
     home.on = False
     assert len(st._folders_to_warm()) == 3
+
+
+def _counted(root_uri, catalog, slugs):
+    return {slug: {"catalog": catalog} for slug in slugs}
+
+
+def test_more_catalogs_than_the_processes_take_at_once_are_all_counted(monkeypatch):
+    monkeypatch.setattr(home_table, "PER_PROCESS", 2)
+    monkeypatch.setattr(home_table, "count_catalog", _counted)
+    work = {f"c{i}": ["course"] for i in range(9)}  # the pool's own limit per process hung here on Python 3.12
+    got = list(home_table.count_all("unused", work, workers=2))
+    assert sorted(c for c, _, _ in got) == sorted(work) and not any(error for _, _, error in got)
