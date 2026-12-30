@@ -14,6 +14,8 @@ export const PAGE_SIZE = 2;
 /** requests at once: PAGE_SIZE × this = the server's slots for the home table (8), and the browser keeps connections
  * for the page's other requests */
 export const MAX_IN_FLIGHT = 4;
+/** a row the server hasn't counted yet (`pending`) is asked for again after this long */
+export const ASK_AGAIN_MS = 3000;
 /** also ask for the rows off screen, nearest first, once the ones in view are in */
 export const FILL_BEHIND = false;
 
@@ -26,6 +28,7 @@ type Listener = (cls: ClassSlug, got: Record<string, RowStats>) => void;
 interface Page { cls: ClassSlug; names: string[]; first: number; last: number; state: "waiting" | "asked" | "done" }
 
 export const statsKey = (cls: ClassSlug, catalog: string) => `${cls}\t${catalog}`;
+const isPending = (s: RowStats | undefined) => !!s && "pending" in s && !!s.pending;
 export const isFailed = (s: RowStats | undefined): s is { failed: string } => !!s && "failed" in s;
 
 export class StatsQueue {
@@ -106,8 +109,19 @@ export class StatsQueue {
     if (this.stop.signal.aborted) return;
     p.state = "done";
     this.asked -= 1;
-    this.onStats(p.cls, got);
+    const pending = p.names.filter((n) => isPending(got[n]));
+    this.onStats(p.cls, Object.fromEntries(Object.entries(got).filter(([, s]) => !isPending(s))));
+    if (pending.length) this.askAgain(p, pending);
     this.pump();
+  }
+
+  /** The rows not counted yet stay as they are (loading) and go back in line in a while. */
+  private askAgain(p: Page, names: string[]): void {
+    setTimeout(() => {
+      if (this.stop.signal.aborted || !this.classes.has(p.cls)) return;
+      this.pages.push({ ...p, names, state: "waiting" });
+      this.pump();
+    }, ASK_AGAIN_MS);
   }
 }
 

@@ -26,9 +26,8 @@ from typing import Annotated
 from fastapi import APIRouter, Body, HTTPException, Request
 
 from .. import manifest, model, scores, telemetry
-from ..catalogs import CATALOGS
 from ..errors import UserError
-from ..review import HOME_WORKERS, human_reviewed_counts
+from ..review import HOME_WORKERS
 from .jobs import ScoreJobs
 from .state import REQUEST_CLASS, not_found, studio
 
@@ -272,9 +271,7 @@ def _home_summary(st, cls: str, basis: str, entries: list[dict]) -> dict:
 
 
 def _head(st, cls: str, basis: str, entries: list[dict]) -> dict:
-    root = st.ctx(next(iter(CATALOGS))).root
-    counts = human_reviewed_counts(root, [e["catalog"] for e in entries if manifest.has_rules(e, cls)],
-                                   lambda c: st.ctx(c, cls))
+    counts = st.expert_values([e["catalog"] for e in entries if manifest.has_rules(e, cls)], cls)
     columns = scores.columns_in_order(counts, cls)
     return {"basis": basis, "cls": cls, "columns": columns, "labels": scores.column_labels(cls),
             "tiers": scores.column_tiers(cls), "required": scores.required_columns(cls), "properties": len(columns)}
@@ -292,6 +289,8 @@ CATALOG_SLOTS = threading.BoundedSemaphore(HOME_WORKERS)
 
 
 def _catalog_summary(st, catalog: str, cls: str, basis: str) -> dict:
+    if st.home.on:
+        return st.home.summary(catalog, cls, basis)
     with CATALOG_SLOTS:
         return _catalog_stats(st, catalog, cls, basis)
 
@@ -314,11 +313,10 @@ def score_history(request: Request, last: int = 7) -> dict:
     cls = REQUEST_CLASS.get()
     entries = st.catalogs_of_view()
     cats = [e["catalog"] for e in entries if manifest.has_rules(e, cls)]
-    root = st.ctx(next(iter(CATALOGS))).root
     tiers, labels = scores.column_tiers(cls), scores.column_labels(cls)
     terms = {scores.column_key(label, t): t for label, t in model.properties_of(cls)}
     props = [{"column": c, "label": labels[c], "term": terms.get(c), "tier": tiers[c]}
-             for c in scores.columns_in_order(human_reviewed_counts(root, cats, st.ctx), cls)]
+             for c in scores.columns_in_order(st.expert_values(cats, cls), cls)]
     src = scores.xtra(st.ctx(cats[0])) if cats else None
     return {"cls": cls, "target": scores.TARGET, "properties": props, "catalogs": cats,
             "history": scores.history_all(src, cls, cats, last) if src else {}}

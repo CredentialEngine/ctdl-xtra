@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CatalogSummary } from "../api/types";
-import { MAX_IN_FLIGHT, PAGE_SIZE, StatsQueue, type RowStats } from "./homeStats";
+import { ASK_AGAIN_MS, MAX_IN_FLIGHT, PAGE_SIZE, StatsQueue, type RowStats } from "./homeStats";
 
 const S: CatalogSummary = { columns: {}, coverage: 1, score: null };
 const names = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`);
@@ -88,5 +88,22 @@ describe("the home table's stats queue", () => {
     asked[1].resolve();
     await flush();
     expect(got.c2).toBeUndefined();
+  });
+
+  it("keeps a row the server hasn't counted yet loading, and asks for it again", async () => {
+    vi.useFakeTimers();
+    const got: Record<string, RowStats> = {};
+    let calls = 0;
+    const q = new StatsQueue((_c, ns) => { calls += 1; const late = calls === 1;
+      return Promise.resolve(Object.fromEntries(ns.map((n) => [n, n === "c1" && late ? { ...S, pending: true } : S]))); },
+    (_c, g) => Object.assign(got, g));
+    q.focus(0, 1);
+    q.add("course", names(2), row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Object.keys(got)).toEqual(["c0"]);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+    expect(Object.keys(got)).toEqual(["c0", "c1"]);
+    expect(calls).toBe(2);
+    vi.useRealTimers();
   });
 });

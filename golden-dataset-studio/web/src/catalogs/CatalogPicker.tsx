@@ -19,6 +19,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutE
 import { api } from "../api/client";
 import type { CatalogCard, CatalogSummary, CatalogsSummaryHead } from "../api/types";
 import { Tip } from "../evals/EvalsTab";
+import { rememberCards } from "../shell/Opening";
 import { CLASS_NAME, CLASS_SLUGS, href, useRoute, type ClassSlug } from "../shell/router";
 import { setResearch, useResearch } from "../shell/research";
 import { useRole } from "../shell/reviewer";
@@ -237,7 +238,7 @@ function ColumnHeadRow({ groups, showP2 }: { groups: ColumnGroup[]; showP2: (cls
           : g.ph2.length > 0 && <th className="rot p2 tier-start" title="Show the Phase 2 columns"
             onClick={() => showP2(g.cls)}><span>+ {g.ph2.length} Phase 2</span></th>}
       </Fragment>)}
-      <th className="cov plain">Coverage</th>
+      <th className="cov plain" title="The numbers in this table are counted in the background and can be a few minutes old">Coverage</th>
     </tr>
   );
 }
@@ -347,7 +348,7 @@ function useCatalogs(ticked: ClassSlug[]) {
   const [cats, setCats] = useState<CatalogCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const research = useResearch();  // the server's answers differ with it: ask again when it changes
-  const load = useCallback(() => api.catalogs().then(setCats, (e) => setError(String(e))), []);
+  const load = useCallback(() => api.catalogs().then((c) => { rememberCards(c); setCats(c); }, (e) => setError(String(e))), []);
   useEffect(() => { setCats(null); load(); }, [load, research]);
   const added = useFollowAdding(cats, load);
   const heads = useClassHeads(added, research, setError);

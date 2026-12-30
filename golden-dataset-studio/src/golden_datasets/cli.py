@@ -94,6 +94,7 @@ def add_claude_commands(sub) -> None:
 def add_local_commands(sub) -> None:
     add_sync_command(sub)
     add_migrate_command(sub)
+    add_home_table_command(sub)
     add_serve_command(sub)
     p = sub.add_parser("hash-password", help="salt and hash the Studio's shared password, for GOLDEN_DATASETS_PASSWORD_HASH")
     _cmd(p, "golden_datasets.server.auth:cmd_hash_password")
@@ -544,6 +545,14 @@ def add_migrate_command(sub) -> None:
                    help="where to find each crawl's files before removing the root's copy (default: the root the "
                         "manifest names, else --xtra-root)")
     _cmd(p, "golden_datasets.migrate:cmd_migrate")
+
+
+def add_home_table_command(sub) -> None:
+    p = sub.add_parser("home-table", help="recount the home page's numbers that are out of date (the Studio does this "
+                                          "by itself; run it before a first deploy or after a bulk write)")
+    _root_args(p)
+    p.add_argument("--workers", type=int, default=2, help="catalogs counted at once, each in its own process")
+    _cmd(p, "golden_datasets.home_table:cmd_home_table")
 
 
 def add_serve_command(sub) -> None:

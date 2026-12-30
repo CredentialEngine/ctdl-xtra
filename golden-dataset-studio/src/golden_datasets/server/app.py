@@ -43,8 +43,8 @@ def cmd_serve(args) -> int:
     app = create_app(args.root, args.azure_root, args.crawls_root, agent_settings(args))
     tune_gc()  # fewer collections over the big snapshots (review.GC_THRESHOLDS)
     app.state.studio.warm_crawls()
-    app.state.studio.warm_home()  # the home page's table, so the first visit after a restart doesn't work it out
     start_background_loops(app)
+    app.state.studio.warm_home()  # the rule lists (and the home page's numbers when its own loop is off)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 
@@ -72,6 +72,8 @@ def agent_settings(args) -> dict:
 
 def start_background_loops(app: FastAPI) -> None:
     import threading
+
+    app.state.studio.home.start()  # the home page's numbers, recounted behind the page
 
     # AI runs: start waiting runs, watch their K2 sessions, end them (every 5 s, never inside a request)
     threading.Thread(target=app.state.studio.queue.loop, args=(threading.Event(),), name="agent-runs",

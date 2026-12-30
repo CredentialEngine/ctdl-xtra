@@ -395,6 +395,8 @@ export interface CatalogSummary {
   columns: Record<string, ColumnSummary>;
   /** the properties with a rule in this catalog, of `properties` */
   coverage: number;
+  /** not counted yet: the server is on it (home_table.py); ask again */
+  pending?: boolean;
   score: { id: string; golden: string; output: string; output_at: string | null; values: number;
     outcomes: OutcomeTally; by_column: Record<string, OutcomeCounts>; implied: string[] } | null;
   error?: string;

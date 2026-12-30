@@ -30,12 +30,11 @@ from ..review import (
     Snapshot,
     annotated_match,
     generated_companions,
-    human_reviewed_counts,
     list_item,
     norm,
     reset_clears,
 )
-from .state import REQUEST_RESEARCH, not_found, studio
+from .state import REQUEST_CLASS, REQUEST_RESEARCH, not_found, studio
 
 router = APIRouter(prefix="/api")
 
@@ -74,7 +73,8 @@ NO_MATCH = {"value": None, "status": "none", "full_css_path": None, "char_start"
 def catalogs(request: Request) -> list[dict]:
     st = studio(request)
     entries = {c["catalog"]: c for c in st.catalogs_of_view()}  # research catalogs only for a viewer who opted in
-    folders = sorted(set(CATALOGS) | set(entries), key=lambda folder: _shown_name(folder, entries))
+    # the catalogs experts label come first, the most labelled on top; the rest by name
+    folders = sorted(set(CATALOGS) | set(entries), key=lambda f: (-st.home.expert_events(f), _shown_name(f, entries)))
     cards = _with_catalogs_being_added(st, entries, [_catalog_card(st, f, entries.get(f)) for f in folders])
     telemetry.set({"ce.catalogs.count": len(cards), "ce.catalogs.ready": sum(c["status"] == "ready" for c in cards),
                    "ce.catalogs.adding": len(st.adding)})
@@ -87,15 +87,25 @@ def catalog(request: Request, catalog: str, ext: str | None = None) -> dict:
     ctx = st.ctx(catalog)
     if not ctx.ruleset_versions() or not ctx.extractions():
         return _empty_catalog(st, ctx)
-    rv = _review(request, catalog, ext)
-    ctx = rv.snap.ctx
+    run = _run_of(ctx, ext)
     return {**_catalog_header(ctx, _crawl_started(ctx) or ctx.crawl),
-            "extraction": rv.snap.ext, "ruleset_version": rv.snap.ruleset_version,
+            "extraction": run["extraction"], "ruleset_version": run["ruleset_version"],
             "extractions": [{"extraction": e["extraction"], "ruleset_version": e["ruleset_version"],
                              "parent_extraction": e.get("parent_extraction")} for e in ctx.extractions()],
-            "rulesets": [_ruleset_brief(ctx, v) for v in ctx.ruleset_versions()], "authors": _authors(rv.events),
-            "pane_css": rv.snap.settings.get("pane_css", ""),
+            "rulesets": [_ruleset_brief(ctx, v) for v in ctx.ruleset_versions()],
+            "authors": _authors(LOADER.log(ctx).events()),
+            "pane_css": ctx.ruleset(run["ruleset_version"])["settings"].get("pane_css", ""),
             "root": ctx.root.uri, "cls": ctx.cls, "classes": class_summaries(st, ctx.catalog)}
+
+
+def _run_of(ctx, ext: str | None) -> dict:
+    """The rule run's manifest entry (the latest by default). The catalog's header needs no more than this: it paints
+    while the extraction, seconds of loading on the biggest catalogs, is still on its way to the rule list."""
+    ext = ext or ctx.latest_extraction()
+    run = next((e for e in ctx.extractions() if e["extraction"] == ext), None)
+    if run is None:
+        raise not_found(f"{ctx.catalog}: no extraction {ext}")
+    return run
 
 
 def _shown_name(folder: str, entries: dict[str, dict]) -> str:
@@ -131,17 +141,25 @@ def _crawl_progress(st, folder: str, entry: dict) -> dict:
     progress = {"pages": (crawl or {}).get("page_count"), "crawl": entry.get("current_crawl")}
     runs = manifest.crawl_class(crawl, "course", create=False)["extractions"]
     if manifest.has_rules(entry, "course") and crawl and runs:
-        progress.update(_approvals(st.ctx(folder), runs))
+        progress.update(_approvals(st, st.ctx(folder), runs))
     return progress
 
 
-def _approvals(ctx, runs: list[dict]) -> dict:
-    """Only the ruleset and the log are needed to count approvals, not the extraction: the picker stays fast on a
-    cold cache (spec §10)."""
+def _approvals(st, ctx, runs: list[dict]) -> dict:
+    """Never the extraction, and the log only when the home table's thread is off: the picker stays fast on a cold
+    cache (spec §10)."""
     latest = sorted(runs, key=lambda x: (x["ruleset_version"], x["extraction"]))[-1]
     ruleset = ctx.ruleset(latest["ruleset_version"])
     return {"status": "ready", "ruleset_version": ruleset["version"], "rules_total": len(ruleset["rules"]),
-            "rules_approved": approved_count(ruleset, LOADER.log(ctx).events())}
+            "rules_approved": _approved(st, ctx, ruleset)}
+
+
+def _approved(st, ctx, ruleset: dict, exact: bool = False) -> int:
+    """Rules approved, for a card or the class menu: from the home table (0 until it has counted the class). `exact`:
+    from the log, for the class on screen, whose log the page loads anyway: an approval there shows at once."""
+    if st.home.on and not exact:
+        return (st.home.get(ctx.catalog, ctx.cls) or {}).get("approved", 0)
+    return approved_count(ruleset, LOADER.log(ctx).events())
 
 
 def _with_catalogs_being_added(st, entries: dict[str, dict], cards: list[dict]) -> list[dict]:
@@ -178,27 +196,27 @@ def approved_count(ruleset: dict, events: list[dict]) -> int:
 def class_summaries(st, folder: str) -> list[dict]:
     """The class menu (LearningProgram spec, approved item 11): each class's rules, approvals and records in this
     catalog, and its properties. Records come from the latest rule run's `extraction.json` (no tables are read)."""
-    return [_class_summary(st.ctx(folder, c.slug), c) for c in classes.CLASSES.values()]
+    return [_class_summary(st, st.ctx(folder, c.slug), c) for c in classes.CLASSES.values()]
 
 
-def _class_summary(ctx, cls) -> dict:
+def _class_summary(st, ctx, cls) -> dict:
     summary = {"slug": cls.slug, "name": cls.name, "properties": len(properties.active(cls.slug)),
                "noun": RECORD_NOUN.get(cls.slug, ("record", "records")), "ruleset_version": None, "rules_total": 0,
                "rules_approved": 0, "records": None}
     try:
-        _add_class_rules(ctx, summary)
+        _add_class_rules(st, ctx, summary)
     except (UserError, FileNotFoundError):
         pass
     return summary
 
 
-def _add_class_rules(ctx, summary: dict) -> None:
+def _add_class_rules(st, ctx, summary: dict) -> None:
     versions = ctx.ruleset_versions()
     if not versions:
         return
     ruleset = ctx.ruleset(versions[-1])
     summary.update(ruleset_version=versions[-1], rules_total=len(ruleset["rules"]),
-                   rules_approved=approved_count(ruleset, LOADER.log(ctx).events()))
+                   rules_approved=_approved(st, ctx, ruleset, exact=ctx.cls == REQUEST_CLASS.get()))
     ext = ctx.latest_extraction()
     if ext:
         files = ctx.extraction_meta(ext).get("files") or {}
@@ -443,7 +461,7 @@ def _property_ids_in_order(request: Request, snap: Snapshot) -> dict[str, list[s
 def _expert_counts(request: Request, snap: Snapshot) -> Counter:
     seen = manifest.visible(snap.ctx.manifest()["catalogs"], REQUEST_RESEARCH.get())
     with_rules = [c["catalog"] for c in seen if manifest.has_rules(c, snap.ctx.cls)]
-    return human_reviewed_counts(snap.ctx.root, with_rules, studio(request).ctx)
+    return studio(request).expert_values(with_rules, snap.ctx.cls)
 
 
 def _property_ids_by_group(snap: Snapshot) -> dict[str, list[str]]:
@@ -951,7 +969,7 @@ def add_annotation(request: Request, catalog: str, event: Annotated[dict, Body()
     full = _full_event(rv, event, _target(rv, event))
     _check_event(rv, full)
     _report_annotation(full)
-    _append(rv.snap.ctx, full)
+    _append(studio(request), rv.snap.ctx, full)
     if full.get("sent_to"):
         prop = rv.snap.rules.get(full["target"].get("rule_id") or "", {}).get("property_label")
         inbox.add(rv.snap.ctx.root, [inbox.index_line(full, rv.snap.ctx.cls, prop=prop)])
@@ -1108,10 +1126,11 @@ def _check_event(rv: Review, full: dict) -> None:
         raise HTTPException(400, str(exc)) from None
 
 
-def _append(ctx, full: dict) -> None:
+def _append(st, ctx, full: dict) -> None:
     log = LOADER.log(ctx)
     log.append(full)
     log.refresh()
+    st.home.touch(ctx.catalog, ctx.cls)  # the home page's numbers follow, behind the answer
 
 
 def _report_annotation(full: dict) -> None:

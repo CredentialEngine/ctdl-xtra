@@ -3,17 +3,20 @@
 import type { CatalogDetail } from "../api/types";
 import { ROLE_LABEL, useReviewer, useRole } from "./reviewer";
 import { ClassMenu } from "./ClassMenu";
+import { OpeningCrumb } from "./Opening";
 import { href, TAB_LABEL, TABS, type ClassSel, type Tab } from "./router";
 import { fmtDate } from "./ui";
 
-export function TopBar({ catalog, tab, cls = "course", onTour }: {
+export function TopBar({ catalog, opening = null, tab, cls = "course", onTour }: {
+  /** the catalog in the address, shown by name until `catalog` lands */
+  opening?: string | null;
   catalog: CatalogDetail | null; tab: Tab | null; cls?: ClassSel; onTour?: () => void;
 }) {
   return (
     <header className="topbar">
       <Brand />
       <nav className="crumbs" data-tour="crumbs">
-        {catalog && <Crumbs catalog={catalog} cls={cls} tab={tab} />}
+        {catalog ? <Crumbs catalog={catalog} cls={cls} tab={tab} /> : <OpeningCrumb name={opening} />}
       </nav>
       <nav className="tabs" data-tour="tabs">{catalog && <TabLinks catalog={catalog} cls={cls} tab={tab} />}</nav>
       <Who onTour={catalog ? onTour : undefined} />

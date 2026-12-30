@@ -19,6 +19,7 @@ from __future__ import annotations
 
 STUDIO = "golden-dataset-studio"  # the folder the Studio used inside a catalog before class folders (migrate.py)
 MANIFEST = "manifest.json"
+HOME_TABLE = "home-table.json"  # the home page's numbers for every catalog and class (home_table.py)
 LEGACY_MANIFEST = f"{STUDIO}/manifest.json"
 
 
