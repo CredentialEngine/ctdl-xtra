@@ -15,9 +15,10 @@ import pytest
 from fastapi.testclient import TestClient
 from test_agent_runs import FakeK2
 
-from golden_datasets import publishing, report
+from golden_datasets import layout, publishing, report
 from golden_datasets.agent_runs import AgentRuns
 from golden_datasets.errors import UserError
+from golden_datasets.log import AnnotationLog
 from golden_datasets.prompt import build_prompt
 from golden_datasets.review import LOADER
 from golden_datasets.server.app import create_app
@@ -602,3 +603,27 @@ def test_a_rebased_run_compares_from_the_version_it_built_on(cat, tmp_path, caps
     assert rep["ruleset"]["compare"]["a"] == 2 and rep["ruleset"]["compare"]["b"] == 3
     assert rep["links"]["compare"] == f"#/c/{m.CAT}/course/compare?a=2&b=3"
     assert {"label": "Ruleset", "text": "Based on v2; started on v1."} in rep["facts"]
+
+
+# =====================================================================================================
+# Annotations written by other tools
+# =====================================================================================================
+@pytest.mark.parametrize("verdict", ["wrong", "correct"])
+def test_a_nan_value_seen_reads_as_no_value(cat, verdict):
+    """A script that writes a blank pandas cell leaves `NaN` in the log, which Python reads as a float: the prompt
+    behind "Improve rules with AI" (and Copy prompt) answered 500."""
+    m.mark(cat, DESC, "GEOG222", "wrong")
+    marked = m.mark(cat, CV, "ACCT199", verdict)
+    ctx = m.ctx(cat)
+    path = cat / layout.annotations(ctx.catalog, ctx.cls)
+    e = next(e for e in map(json.loads, path.read_text().splitlines()) if e["annotation_id"] == marked)
+    e |= {"annotation_id": "an-nan", "supersedes": marked, "target": e["target"] | {"value_seen": float("nan")}}
+    with path.open("a") as fh:  # as a script outside the Studio appends it
+        fh.write(json.dumps(e) + "\n")
+
+    r = TestClient(create_app(str(cat)), raise_server_exceptions=False).get(
+        f"/api/catalogs/{ctx.catalog}/prompt", params={"rules": f"{CV},{DESC}"})
+    assert r.status_code == 200, r.text
+    assert "ACCT199" in r.json()["text"] and '"nan"' not in r.json()["text"]
+    seen = {x["annotation_id"]: x["target"]["value_seen"] for x in AnnotationLog(ctx.root, str(path.relative_to(cat))).events()}
+    assert seen["an-nan"] is None and seen[marked]
