@@ -53,7 +53,7 @@ def _count_class(ctx: Ctx) -> dict:
     log = LOADER.log(ctx)
     events = log.events()
     entry = {"v": VERSION, "at": time.time(), "ext": ctx.latest_extraction(), "log": log.offset,
-             "expert_events": _expert_events(ctx, events), "approved": _approved(ctx, events),
+             "expert_events": _expert_events(ctx, events), **_rules(ctx, events),
              "expert_values": dict(human_reviewed_counts(ctx.root, [ctx.catalog], lambda _c: ctx))}
     try:
         cols = scores.column_statuses(ctx)
@@ -71,11 +71,13 @@ def _expert_events(ctx: Ctx, events: list[dict]) -> int:
     return sum(role_of(e, who) == "sme" for e in events)
 
 
-def _approved(ctx: Ctx, events: list[dict]) -> int:
+def _rules(ctx: Ctx, events: list[dict]) -> dict:
+    """The latest ruleset's version, how many rules it has and how many are approved (a home page card's counts)."""
     from .server.routes_review import approved_count
 
     versions = ctx.ruleset_versions()
-    return approved_count(ctx.ruleset(versions[-1]), events) if versions else 0
+    ruleset = ctx.ruleset(versions[-1]) if versions else {"version": None, "rules": []}
+    return {"ruleset": ruleset["version"], "rules": len(ruleset["rules"]), "approved": approved_count(ruleset, events)}
 
 
 def _scores(ctx: Ctx) -> dict:

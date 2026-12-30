@@ -7,6 +7,7 @@ independently.
 from __future__ import annotations
 
 import importlib
+import sys
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -35,6 +36,11 @@ ROUTERS = [
 ]
 
 
+#: Seconds a thread may keep Python's lock while another waits (the default is 5 ms). A request that reads many small
+#: files gives the lock up at each one, and used to wait 5 ms every time while a catalog was being worked out.
+SWITCH_INTERVAL = 0.0005
+
+
 def cmd_serve(args) -> int:
     import uvicorn
 
@@ -42,6 +48,7 @@ def cmd_serve(args) -> int:
 
     app = create_app(args.root, args.azure_root, args.crawls_root, agent_settings(args))
     tune_gc()  # fewer collections over the big snapshots (review.GC_THRESHOLDS)
+    sys.setswitchinterval(SWITCH_INTERVAL)
     app.state.studio.warm_crawls()
     start_background_loops(app)
     app.state.studio.warm_home()  # the rule lists (and the home page's numbers when its own loop is off)

@@ -133,3 +133,13 @@ def test_a_catalogs_header_waits_for_no_extraction(cat, studio, monkeypatch):
     head = client.get(f"/api/catalogs/{m.CAT}").json()
     assert head["extraction"] and head["ruleset_version"] == 1 and "Jared Diener" in head["authors"]
     assert client.get(f"/api/catalogs/{m.CAT}?ext=rs-9999").status_code == 404
+
+
+def test_only_catalogs_experts_label_are_warmed(studio, monkeypatch):
+    client, home = studio
+    st = client.app.state.studio
+    monkeypatch.setattr(st, "catalog_folders", lambda: [("a", "course"), ("b", "course"), ("c", "course")])
+    home._table = {("b", "course"): {"expert_events": 2}, ("c", "course"): {"expert_events": 9}}
+    assert st._folders_to_warm() == [("c", "course"), ("b", "course")]
+    home.on = False
+    assert len(st._folders_to_warm()) == 3

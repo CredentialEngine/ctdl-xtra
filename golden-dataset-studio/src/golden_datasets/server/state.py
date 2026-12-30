@@ -110,13 +110,21 @@ class Studio:
     def _warm_rule_lists(self) -> None:
         from .. import telemetry
 
-        for folder, cls in self.catalog_folders():  # the default view: research catalogs warm when a viewer asks
+        for folder, cls in self._folders_to_warm():
             REQUEST_CLASS.set(cls)
             try:
                 with telemetry.span("warm.rules", {"ce.catalog.folder": folder, "ce.class": cls}):
                     self.warm_rule_list(folder, cls)
             except Exception as exc:  # noqa: BLE001
                 print(f"warming the rule list ({folder}, {cls}): {exc}")
+
+    def _folders_to_warm(self) -> list[tuple[str, str]]:
+        """The default view's catalogs (research ones warm when a viewer asks). With the home table: only those
+        experts label, the most labelled first, since a warm-up slows every request while it runs."""
+        folders = list(self.catalog_folders())
+        if not self.home.on:
+            return folders
+        return sorted((f for f in folders if self.home.expert_events(f[0])), key=lambda f: -self.home.expert_events(f[0]))
 
     def warm_rule_list(self, folder: str, cls: str) -> None:
         """Work out a catalog's rule statuses and "Annotated by" counts for a class, as the Rules tab's first visit

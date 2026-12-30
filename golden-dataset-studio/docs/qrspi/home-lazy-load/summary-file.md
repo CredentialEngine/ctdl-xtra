@@ -11,6 +11,9 @@
 
 Measured on 141 catalogs (113 of them research) with 1.3 million annotation lines, on a busy laptop.
 
+While the server warms its rule lists after a restart, `/api/catalogs` took 5.3 s and now takes 0.03 s: a card's counts
+come from the file, only catalogs experts label are warmed, and Python hands its lock over sooner.
+
 What is traded away: the numbers can be old.
 
 - A label in the Studio: about a minute, plus the count itself. The save only marks the catalog as due.

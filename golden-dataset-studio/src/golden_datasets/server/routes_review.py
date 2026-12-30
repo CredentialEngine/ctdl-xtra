@@ -149,6 +149,10 @@ def _approvals(st, ctx, runs: list[dict]) -> dict:
     """Never the extraction, and the log only when the home table's thread is off: the picker stays fast on a cold
     cache (spec §10)."""
     latest = sorted(runs, key=lambda x: (x["ruleset_version"], x["extraction"]))[-1]
+    kept = st.home.get(ctx.catalog, ctx.cls) if st.home.on else None
+    if kept and kept["ruleset"] == latest["ruleset_version"]:  # not one file read per catalog
+        return {"status": "ready", "ruleset_version": kept["ruleset"], "rules_total": kept["rules"],
+                "rules_approved": kept["approved"]}
     ruleset = ctx.ruleset(latest["ruleset_version"])
     return {"status": "ready", "ruleset_version": ruleset["version"], "rules_total": len(ruleset["rules"]),
             "rules_approved": _approved(st, ctx, ruleset)}
