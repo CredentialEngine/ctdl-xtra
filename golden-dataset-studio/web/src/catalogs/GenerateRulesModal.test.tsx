@@ -9,12 +9,18 @@ const CARD: CatalogCard = { catalog: "catalog-citruscollege-edu", short: "catalo
 vi.mock("../api/client", () => ({ api: {
   catalogs: () => Promise.resolve([CARD]),
   catalogsSummary: () => Promise.resolve({ basis: "human", columns: [], not_in_studio: [], catalogs: {} }),
+  catalogsSummaryHead: () => Promise.resolve({ basis: "human", columns: [], labels: {}, required: [], properties: 0, names: [] }),
+  catalogsSummaryPage: () => Promise.resolve({ basis: "human", catalogs: {} }),
   firstRulesPrompt: () => Promise.resolve({ text: "# Write the first rules — Citruscollege catalog\n\nStart from marshall.\n",
     chars: 60, tokens: 15, template: "marshall", template_name: "Marshall", root: "azure://x", studio_root: "azure://x", warning: null }),
 } }));
 import CatalogPicker from "./CatalogPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+window.scrollTo = () => {};  // jsdom has none; the virtual list scrolls to keep rows in place as they are measured
+// jsdom lays nothing out: give elements a screen-sized box, so the virtual list shows its rows
+Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 800 });
+Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 1200 });
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   try { localStorage.setItem("studio.loop.hidden", "1"); } catch { /* no storage */ }

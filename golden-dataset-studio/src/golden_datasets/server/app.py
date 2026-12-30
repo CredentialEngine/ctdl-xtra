@@ -7,6 +7,7 @@ independently.
 from __future__ import annotations
 
 import importlib
+import sys
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -31,7 +32,13 @@ ROUTERS = [
     "golden_datasets.server.routes_crawls",   # Add a catalog: search xtra-cli's crawls, add one
     "golden_datasets.server.routes_evals",    # Evals: extract outputs and scores (docs/qrspi/evals)
     "golden_datasets.server.routes_findings", # findings, property status and discussion (learning-programs Phase 6)
+    "golden_datasets.server.routes_inbox",    # the review inbox: rows sent to a role (docs/qrspi/review-queue)
 ]
+
+
+#: Seconds a thread may keep Python's lock while another waits (the default is 5 ms). A request that reads many small
+#: files gives the lock up at each one, and used to wait 5 ms every time while a catalog was being worked out.
+SWITCH_INTERVAL = 0.0005
 
 
 def cmd_serve(args) -> int:
@@ -41,9 +48,10 @@ def cmd_serve(args) -> int:
 
     app = create_app(args.root, args.azure_root, args.crawls_root, agent_settings(args))
     tune_gc()  # fewer collections over the big snapshots (review.GC_THRESHOLDS)
+    sys.setswitchinterval(SWITCH_INTERVAL)
     app.state.studio.warm_crawls()
-    app.state.studio.warm_home()  # the home page's table, so the first visit after a restart doesn't work it out
     start_background_loops(app)
+    app.state.studio.warm_home()  # the rule lists (and the home page's numbers when its own loop is off)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 
@@ -71,6 +79,8 @@ def agent_settings(args) -> dict:
 
 def start_background_loops(app: FastAPI) -> None:
     import threading
+
+    app.state.studio.home.start()  # the home page's numbers, recounted behind the page
 
     # AI runs: start waiting runs, watch their K2 sessions, end them (every 5 s, never inside a request)
     threading.Thread(target=app.state.studio.queue.loop, args=(threading.Event(),), name="agent-runs",

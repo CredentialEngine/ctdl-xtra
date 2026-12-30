@@ -37,20 +37,39 @@ const summary = (basis: ScoreBasis): CatalogsSummary => ({ basis, columns: COLS,
       by_column: { codedNotation: counts(14, 0, 0), identifier: counts(0, 14, 0), name: counts(14, 0, 0), description: counts(3, 7, 4) } } : null,
   } } });
 const calls: string[] = [];
+const pages: string[] = [];  // the stats pages asked for: "class:a,b"
+const failing = new Set<string>();  // catalogs whose page fails
+const noted = new Set<string>();  // catalogs whose stats carry the server's own error (e.g. no xtra output to score)
+const sumOf = (b: ScoreBasis, cls?: string) => (cls === "learningprogram" ? LP_SUM : cls === "credential" ? CRED_SUM : summary(b));
 vi.mock("../api/client", () => ({ api: {
   catalogs: () => Promise.resolve(CARDS),
-  catalogsSummary: (b: ScoreBasis, cls?: string) => { calls.push(`${b}:${cls}`); return Promise.resolve(cls === "learningprogram" ? LP_SUM : cls === "credential" ? CRED_SUM : summary(b)); },
+  catalogsSummaryHead: (b: ScoreBasis, cls: string) => {
+    calls.push(`${b}:${cls}`);
+    const { catalogs, ...head } = sumOf(b, cls);
+    return Promise.resolve({ ...head, names: Object.keys(catalogs) });
+  },
+  catalogsSummaryPage: (b: ScoreBasis, cls: string, names: string[]) => {
+    pages.push(`${cls}:${names.join(",")}`);
+    if (names.some((n) => failing.has(n))) return Promise.reject(new Error("500 Internal Server Error"));
+    const all = sumOf(b, cls).catalogs;
+    return Promise.resolve({ basis: b, cls, catalogs: Object.fromEntries(names.filter((n) => all[n])
+      .map((n) => [n, noted.has(n) ? { ...all[n], error: "no xtra output root" } : all[n]])) });
+  },
   scoreHistory: () => new Promise(() => {}), propertyStatuses: () => Promise.resolve({}),
 } }));
 import { setIdentity } from "../shell/reviewer";
 import CatalogPicker from "./CatalogPicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+window.scrollTo = () => {};  // jsdom has none; the virtual list scrolls to keep rows in place as they are measured
+// jsdom lays nothing out: give elements a screen-sized box, so the virtual list shows its rows
+Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 800 });
+Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 1200 });
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   try { localStorage.setItem("studio.loop.hidden", "1"); } catch { /* no storage */ }
   history.replaceState(null, "", "#/");
-  calls.length = 0;
+  calls.length = 0; pages.length = 0; failing.clear(); noted.clear();
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); document.querySelectorAll("[role=tooltip]").forEach((t) => t.remove()); });
@@ -119,6 +138,34 @@ describe("the catalogs table", () => {
     await act(async () => host.querySelectorAll<HTMLInputElement>(".hm-pop input")[1].click());
     expect(location.hash).toBe("#/?cls=course%2Ccredential%2Ccompetencyframework");
     expect(calls.sort()).toEqual(["human:competencyframework", "human:course", "human:credential", "human:learningprogram"]);
+  });
+
+  it("asks for the rows' stats a page at a time, only for the ticked classes with stats, and never the whole class", async () => {
+    history.replaceState(null, "", "#/?cls=course");
+    await render();
+    expect(pages).toEqual(["course:avc"]);  // ualr has no Course stats; the other classes aren't ticked
+  });
+
+  it("shows a page that failed on its rows only, with a retry", async () => {
+    history.replaceState(null, "", "#/?cls=course");
+    failing.add("avc");
+    await render();
+    const [avc, ualr] = rows();
+    expect(avc.querySelector("td.st-err")!.textContent).toBe("Couldn't load these stats Retry");
+    expect(avc.querySelector("td.st-err")!.getAttribute("title")).toBe("500 Internal Server Error");
+    expect(ualr.textContent).toContain("no rules yet");
+    failing.clear();
+    await act(async () => avc.querySelector<HTMLButtonElement>(".st-retry")!.click());
+    expect(pages).toEqual(["course:avc", "course:avc"]);
+    expect(rows()[0].querySelector("td.cov")!.textContent).toBe("9 of 11 Course");
+  });
+
+  it("shows a catalog whose stats carry the server's own error as stats, not as a failed load", async () => {
+    history.replaceState(null, "", "#/?cls=course");
+    noted.add("avc");
+    await render();
+    expect(host.querySelector("td.st-err")).toBeNull();
+    expect(rows()[0].querySelector("td.cov")!.textContent).toBe("9 of 11 Course");
   });
 
   it("names a catalog that isn't a source of a class", async () => {

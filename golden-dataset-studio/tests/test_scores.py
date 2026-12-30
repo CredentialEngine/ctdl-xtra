@@ -265,9 +265,9 @@ def test_the_catalogs_summary_has_each_columns_status_and_the_latest_score(score
     cat = s["catalogs"][CAT]
     # each column's values in the golden dataset (human-reviewed + rule-labelled) of the values its rule found
     assert cat["columns"]["codedNotation"] == {"status": "published", "ruleset": 1, "human": 0, "rule": 3, "found": 3,
-                                               "no_rule": False}
+                                               "engineer": 0, "ai": 0, "records": 3, "no_rule": False}
     assert cat["columns"]["name"] == {"status": "published", "ruleset": 1, "human": 1, "rule": 2, "found": 3,
-                                      "no_rule": False}  # Jared checked one
+                                      "engineer": 0, "ai": 0, "records": 3, "no_rule": False}  # Jared checked one
     assert cat["coverage"] == 2
     assert cat["score"] is None  # the extract output isn't scored yet
     statuses = {k: v["status"] for k, v in cat["columns"].items()}
@@ -293,8 +293,8 @@ def test_a_column_with_values_marked_wrong_has_known_wrong_values(studio):  # no
     cols = c.get("/api/catalogs-summary").json()["catalogs"][CAT]["columns"]
     # an unpublished column has only its human-reviewed values in the golden dataset
     assert cols == {"codedNotation": {"status": "needs work", "ruleset": None, "human": 1, "rule": 0, "found": 3,
-                                      "no_rule": False},
-                    "name": {"status": "published", "ruleset": 1, "human": 0, "rule": 3, "found": 3, "no_rule": False}}
+                                      "engineer": 0, "ai": 0, "records": 3, "no_rule": False},
+                    "name": {"status": "published", "ruleset": 1, "human": 0, "rule": 3, "found": 3, "engineer": 0, "ai": 0, "records": 3, "no_rule": False}}
 
 
 def test_check_resolves_each_scores_provenance_and_reports_a_score_left_running(scored):
@@ -405,3 +405,20 @@ def test_the_loop_scores_a_new_output_then_a_golden_dataset_published_outside_th
     history = scores.history(Ctx(ctx.root, CAT), "name")
     assert [(h["golden_version"], h["trigger"]) for h in history] == [("ruleset-v1", "new-output"),
                                                              ("ruleset-v2", "golden-published")]
+
+
+def test_the_home_tables_engineer_and_ai_views_count_their_verdicts(studio):  # noqa: F811
+    """The golden view's Engineer and AI sub-tabs: values whose current verdict (correct or wrong) is that role's. An
+    expert's verdict on top takes the value out of both."""
+    c, ctx, gold = studio
+    rows = _rows(c, "course-code")
+    _mark(c, "Eric Riddoch", "course-code", rows["page-1"], "correct")
+    r = c.post(f"{B}/annotations", json={"type": "verdict", "author": "Claude", "author_role": "ai", "verdict": "wrong",
+                                         "target": {"kind": "match", "rule_id": "course-code",
+                                                    "occurrence_key": rows["page-2"]["key"]}})
+    assert r.status_code == 200, r.text
+    col = c.get("/api/catalogs-summary").json()["catalogs"][CAT]["columns"]["codedNotation"]
+    assert (col["engineer"], col["ai"], col["human"]) == (1, 1, 0)
+    _mark(c, JARED, "course-code", rows["page-2"], "correct")
+    col = c.get("/api/catalogs-summary").json()["catalogs"][CAT]["columns"]["codedNotation"]
+    assert (col["engineer"], col["ai"], col["human"]) == (1, 0, 1)

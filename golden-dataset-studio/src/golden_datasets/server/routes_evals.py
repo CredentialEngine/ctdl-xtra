@@ -11,6 +11,9 @@
 - `GET  /catalogs-summary?basis=human|rule`: the home page's catalogs table (§6.1, §6.2): per catalog with rules, each
   column's status, its values in the latest golden dataset (human-reviewed, rule-labelled) and the values its rule
   found, and the exact matches of xtra's latest extract output against the latest golden dataset.
+- `GET  /catalogs-summary/head?basis=`: the same table's columns, labels and tiers and the catalogs it has a row of
+  stats for, without any catalog's stats; `GET /catalogs-summary?catalogs=a,b,c`: those catalogs' stats only. The home
+  page asks for the head, then a page of catalogs at a time, as their rows scroll into view (home-lazy-load).
 """
 
 from __future__ import annotations
@@ -23,9 +26,8 @@ from typing import Annotated
 from fastapi import APIRouter, Body, HTTPException, Request
 
 from .. import manifest, model, scores, telemetry
-from ..catalogs import CATALOGS
 from ..errors import UserError
-from ..review import HOME_WORKERS, human_reviewed_counts
+from ..review import HOME_WORKERS
 from .jobs import ScoreJobs
 from .state import REQUEST_CLASS, not_found, studio
 
@@ -197,14 +199,53 @@ def _worst_first(rows: list[dict]) -> list[dict]:
 
 
 @router.get("/catalogs-summary")
-def catalogs_summary(request: Request, basis: str = "human") -> dict:
+def catalogs_summary(request: Request, basis: str = "human", catalogs: str | None = None) -> dict:
     """For the request's class (`?class=`, Course when none): the columns in the Rules tab's tiers (Required, Phase 1,
     Phase 2, each column's `tiers` entry; within a tier, the Studio's columns by values experts reviewed), and per
     catalog with the class's rules: each column's status and its latest score on `basis` (None: not scored yet).
-    Catalogs without the class's rules are left out: the picker's list (`/catalogs`) says what they are."""
+    Catalogs without the class's rules are left out: the picker's list (`/catalogs`) says what they are.
+    `catalogs` (comma-separated, at most PAGE_MAX): only those catalogs' stats, no columns (`/catalogs-summary/head`
+    has them); a name not in the viewer's view or without the class's extraction is left out."""
+    _check_basis(basis)
+    if catalogs is not None:
+        return summary_page(studio(request), REQUEST_CLASS.get(), basis, _names(catalogs))
+    return home_summary(studio(request), REQUEST_CLASS.get(), basis)
+
+
+@router.get("/catalogs-summary/head")
+def catalogs_summary_head(request: Request, basis: str = "human") -> dict:
+    """`/catalogs-summary` without the catalogs' stats: its columns, labels, tiers and Required columns, and `names`,
+    the catalogs (in the manifest's order) that `?catalogs=` has stats for. Reads the manifest and the annotation
+    logs only (the columns' order), never an extraction: fast, so the table's head and its rows show at once."""
+    _check_basis(basis)
+    st, cls = studio(request), REQUEST_CLASS.get()
+    entries = st.catalogs_of_view()
+    return {**_head(st, cls, basis, entries), "names": [e["catalog"] for e in entries if _has_extraction(e, cls)]}
+
+
+PAGE_MAX = 25  # catalogs per `?catalogs=` request at most: the page asks for a few at a time
+
+
+def _check_basis(basis: str) -> None:
     if basis not in scores.BASES:
         raise HTTPException(422, f"basis must be one of {', '.join(scores.BASES)}")
-    return home_summary(studio(request), REQUEST_CLASS.get(), basis)
+
+
+def _names(catalogs: str) -> list[str]:
+    names = list(dict.fromkeys(n for n in (x.strip() for x in catalogs.split(",")) if n))
+    if len(names) > PAGE_MAX:
+        raise HTTPException(422, f"at most {PAGE_MAX} catalogs per request")
+    return names
+
+
+def summary_page(st, cls: str, basis: str, names: list[str]) -> dict:
+    """Some catalogs' part of `/catalogs-summary`: the ones of `names` in the request's view with the class's
+    extraction, worked out side by side (each through CATALOG_SLOTS, so pages asked for at once share its bound)."""
+    wanted = set(names)
+    ok = [e["catalog"] for e in st.catalogs_of_view() if e["catalog"] in wanted and _has_extraction(e, cls)]
+    with ThreadPoolExecutor(min(HOME_WORKERS, max(1, len(ok)))) as pool:
+        out = dict(zip(ok, pool.map(lambda c: _catalog_summary(st, c, cls, basis), ok), strict=True))
+    return {"basis": basis, "cls": cls, "catalogs": out}
 
 
 def home_summary(st, cls: str, basis: str = "human", research: bool | None = None) -> dict:
@@ -226,13 +267,14 @@ def _home_summary(st, cls: str, basis: str, entries: list[dict]) -> dict:
     names = [e["catalog"] for e in entries if _has_extraction(e, cls)]
     with ThreadPoolExecutor(HOME_WORKERS) as pool:  # each catalog's reads wait on storage, so they overlap
         out = dict(zip(names, pool.map(lambda c: _catalog_summary(st, c, cls, basis), names), strict=True))
-    root = st.ctx(next(iter(CATALOGS))).root
-    counts = human_reviewed_counts(root, [e["catalog"] for e in entries if manifest.has_rules(e, cls)],
-                                   lambda c: st.ctx(c, cls))
+    return {**_head(st, cls, basis, entries), "catalogs": out}
+
+
+def _head(st, cls: str, basis: str, entries: list[dict]) -> dict:
+    counts = st.expert_values([e["catalog"] for e in entries if manifest.has_rules(e, cls)], cls)
     columns = scores.columns_in_order(counts, cls)
     return {"basis": basis, "cls": cls, "columns": columns, "labels": scores.column_labels(cls),
-            "tiers": scores.column_tiers(cls),
-            "required": scores.required_columns(cls), "properties": len(columns), "catalogs": out}
+            "tiers": scores.column_tiers(cls), "required": scores.required_columns(cls), "properties": len(columns)}
 
 
 def _has_extraction(entry: dict, cls: str) -> bool:
@@ -241,7 +283,19 @@ def _has_extraction(entry: dict, cls: str) -> bool:
     return bool(manifest.has_rules(entry, cls) and crawl and manifest.crawl_class(crawl, cls, create=False)["extractions"])
 
 
+# catalogs worked out at once across every home-table request (the whole-class call, the warmer and pages asked for
+# side by side): each cold one loads a snapshot, and many at once have run the server out of memory
+CATALOG_SLOTS = threading.BoundedSemaphore(HOME_WORKERS)
+
+
 def _catalog_summary(st, catalog: str, cls: str, basis: str) -> dict:
+    if st.home.on:
+        return st.home.summary(catalog, cls, basis)
+    with CATALOG_SLOTS:
+        return _catalog_stats(st, catalog, cls, basis)
+
+
+def _catalog_stats(st, catalog: str, cls: str, basis: str) -> dict:
     try:
         ctx = st.ctx(catalog, cls)
         cols = scores.column_statuses(ctx, st.cache)
@@ -259,11 +313,10 @@ def score_history(request: Request, last: int = 7) -> dict:
     cls = REQUEST_CLASS.get()
     entries = st.catalogs_of_view()
     cats = [e["catalog"] for e in entries if manifest.has_rules(e, cls)]
-    root = st.ctx(next(iter(CATALOGS))).root
     tiers, labels = scores.column_tiers(cls), scores.column_labels(cls)
     terms = {scores.column_key(label, t): t for label, t in model.properties_of(cls)}
     props = [{"column": c, "label": labels[c], "term": terms.get(c), "tier": tiers[c]}
-             for c in scores.columns_in_order(human_reviewed_counts(root, cats, st.ctx), cls)]
+             for c in scores.columns_in_order(st.expert_values(cats, cls), cls)]
     src = scores.xtra(st.ctx(cats[0])) if cats else None
     return {"cls": cls, "target": scores.TARGET, "properties": props, "catalogs": cats,
             "history": scores.history_all(src, cls, cats, last) if src else {}}

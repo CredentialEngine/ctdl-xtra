@@ -16,6 +16,7 @@ from .. import classes
 from ..catalogs import CATALOGS, resolve
 from ..context import Ctx, SharedManifest
 from ..errors import UserError
+from ..home_table import HomeTable
 from ..storage import Root, open_root
 
 
@@ -30,6 +31,7 @@ class Studio:
         self.azure_root = self.root.uri if self.root.uri.startswith("azure://") else (azure_root or DEFAULT_AZURE_ROOT)
         self._ctx: dict[tuple[str, str], Ctx] = {}
         self.manifest = SharedManifest()  # one copy of the manifest for every context (context.SharedManifest)
+        self.home = HomeTable(self.root, lambda: self.manifest.current(self.root)["catalogs"])
         self._lock = threading.Lock()
         self.cache: dict = {}  # route modules may memoize derived data here, keyed by tuples
         # where xtra-cli's crawls are (Add a catalog searches it) and the catalogs being added: {folder: progress}
@@ -70,6 +72,15 @@ class Studio:
 
         threading.Thread(target=run, name="warm-crawls", daemon=True).start()
 
+    def expert_values(self, catalogs: list[str], cls: str):
+        """rule_id → values experts reviewed over these catalogs, for ordering columns and rules: from the home table,
+        else (its thread is off) from every catalog's annotation log."""
+        from ..review import human_reviewed_counts
+
+        if self.home.on:
+            return self.home.expert_values(catalogs, cls)
+        return human_reviewed_counts(self.root, catalogs, lambda c: self.ctx(c, cls))
+
     def warm_home(self) -> threading.Thread:
         """Work out the home page's catalogs table for each class once, in the background, when the server starts:
         cold, it loads every catalog's latest extraction and plans its golden dataset (minutes of CPU on the biggest
@@ -80,7 +91,8 @@ class Studio:
         return t
 
     def _warm_home(self) -> None:
-        self._warm_home_tables()
+        if not self.home.on:  # else the home table's thread keeps the numbers
+            self._warm_home_tables()
         self._warm_rule_lists()
 
     def _warm_home_tables(self) -> None:
@@ -98,13 +110,21 @@ class Studio:
     def _warm_rule_lists(self) -> None:
         from .. import telemetry
 
-        for folder, cls in self.catalog_folders():  # the default view: research catalogs warm when a viewer asks
+        for folder, cls in self._folders_to_warm():
             REQUEST_CLASS.set(cls)
             try:
                 with telemetry.span("warm.rules", {"ce.catalog.folder": folder, "ce.class": cls}):
                     self.warm_rule_list(folder, cls)
             except Exception as exc:  # noqa: BLE001
                 print(f"warming the rule list ({folder}, {cls}): {exc}")
+
+    def _folders_to_warm(self) -> list[tuple[str, str]]:
+        """The default view's catalogs (research ones warm when a viewer asks). With the home table: only those
+        experts label, the most labelled first, since a warm-up slows every request while it runs."""
+        folders = list(self.catalog_folders())
+        if not self.home.on:
+            return folders
+        return sorted((f for f in folders if self.home.expert_events(f[0])), key=lambda f: -self.home.expert_events(f[0]))
 
     def warm_rule_list(self, folder: str, cls: str) -> None:
         """Work out a catalog's rule statuses and "Annotated by" counts for a class, as the Rules tab's first visit

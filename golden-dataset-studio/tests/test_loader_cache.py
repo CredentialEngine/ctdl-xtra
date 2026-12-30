@@ -4,6 +4,7 @@ before a big extraction loads."""
 
 from __future__ import annotations
 
+import pyarrow as pa
 import pytest
 
 from golden_datasets import review
@@ -119,9 +120,12 @@ def test_per_rule_caches_keep_only_the_most_recent_rules():
 
 
 def test_a_tables_repeated_strings_are_one_object():
-    rows = review._shared([{"rule_id": "".join(["course-", "name"]), "n": 1},
-                           {"rule_id": "".join(["course-", "name"]), "n": 2}])
-    assert rows[0]["rule_id"] is rows[1]["rule_id"] and rows[1]["n"] == 2
+    table = pa.table({"rule_id": ["course-name", "course-name", None], "n": [1, 2, None], "tags": [["a"], [], None]})
+    for t in (table, pa.concat_tables([table, table])):  # in one piece, and in several
+        rows = review._shared_rows(t)
+        assert rows == t.to_pylist()
+        assert rows[0]["rule_id"] is rows[1]["rule_id"]
+    assert review._shared_rows(table.slice(0, 0)) == []
 
 
 def test_concurrent_requests_load_an_extraction_once_and_one_extraction_at_a_time(monkeypatch):

@@ -20,6 +20,8 @@ import { ResetDialog } from "./ResetDialog";
 import { RowsColumn } from "./RuleRows";
 import { RuleHead } from "./RuleHead";
 import { RuleList } from "./RuleList";
+import { InboxLine, InboxPanel } from "./Inbox";
+import { useInbox } from "./inboxStore";
 import { useRulesTab, type RulesTabState } from "./useRulesTab";
 import "./rules.css";
 
@@ -41,11 +43,13 @@ type Props = { t: RulesTabState };
 
 function RulesSidebar({ t, rules }: Props & { rules: RulesResponse }) {
   const { cat, ext, verdict, byParam, ruleId, all } = t;
+  const inboxOpen = useInbox().open;
+  if (inboxOpen && t.role) return <InboxPanel />;  // concept A: the inbox takes the column while open
   return <RuleList rules={rules} active={ruleId} heads={t.heads}
     onPick={(id) => go(href(cat, "rules", id, { ext: all && classOfRule(id) !== classOfRule(ruleId) ? null : ext, by: byParam, v: verdict }))}
     talk={t.talk} onTalk={t.postTalk} counts={t.people?.rules} countTip={(n) => filterCountTip(n, t.by, verdict)}
     aiStat={t.aiStat} onImprove={ext ? undefined : (r) => openRunDialog([r.rule_id])}
-    top={<RulesetPicker catalog={t.catalog} ext={ext} onPick={(x) => go(href(cat, "rules", ruleId, { ext: x, by: byParam, v: verdict }))} />}
+    top={<><InboxLine /><RulesetPicker catalog={t.catalog} ext={ext} onPick={(x) => go(href(cat, "rules", ruleId, { ext: x, by: byParam, v: verdict }))} /></>}
     bottom={<SidebarFoot t={t} rules={rules} />} />;
 }
 

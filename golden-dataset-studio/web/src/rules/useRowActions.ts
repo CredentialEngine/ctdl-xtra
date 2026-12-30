@@ -14,6 +14,7 @@ import { applyEvent, applyItem, applyMissingItem, applyReview, briefOf, canConfi
 import type { Pick3 } from "./RowCard";
 import { followScore, replaceSummary, rowName, updateRow, versionName } from "./rulesData";
 import type { Paned } from "./usePageArea";
+import { otherRole, refreshInbox } from "./inboxStore";
 
 export function useRowActions(t: Paned) {
   const { send, post } = usePosting(t);
@@ -43,6 +44,7 @@ async function sendEvent(c: Pick<Paned, "cat" | "setBusy" | "setRules" | "setDet
   try {
     const r = await api.annotate(c.cat, ev);
     if (r.rule) applySummary(c, r.rule);
+    refreshInbox();  // an answer or a reply may take an item out of the inbox's To review
     return r;
   } catch (e) {
     toast(`Not saved: ${String(e instanceof Error ? e.message : e)}`);
@@ -91,12 +93,19 @@ async function saveRowVerdict(c: SaveRowContext, i: number, what: RowAnswer) {
   const confirming = "verdict" in what && canConfirm(r, c.role);
   if ("verdict" in what && r.state === "correct" && !confirming) { await takeBackRow(c, i); return; }
   const target = rowTarget(c.detail.kind, c.detail.rule_id, r);
-  const ev = verdictEvent(c.me, target, r.verdict, what, r.value);
+  const ev = withSendTo(verdictEvent(c.me, target, r.verdict, what, r.value), what, c.role);
   if (!(await postWithPin(c, i, ev, "draft" in what ? pinnedComment(c.me, target, what.draft) : null))) return;
   c.setDraft(null);
   c.setSaved((n) => n + 1);
   toast(`${verdictWord(ev, confirming)} · ${rowName(r)}`);
   if (ev.type === "verdict" && ev.verdict !== "question") c.advance(i);
+}
+
+/** A comment with "Send to SMEs" (or engineers) ticked sends its row to that role's review inbox. */
+function withSendTo(ev: NewEvent, what: RowAnswer, role: string | null): NewEvent {
+  if (ev.type !== "comment" || !("draft" in what) || !what.draft.sendTo || !ev.note) return ev;
+  if (role !== "sme" && role !== "engineer") return ev;
+  return { ...ev, sent_to: otherRole(role) };
 }
 
 /** The verdict, then the comment pinned to text that goes with a ✗; false when the verdict wasn't saved. */

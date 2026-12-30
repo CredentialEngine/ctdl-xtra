@@ -83,6 +83,8 @@ export interface HistItem {
   /** when it happened, shown after `text` as a relative time ("12 minutes ago") whose tooltip is the full date and
    * time zone; `after` follows it (", after this run.") */
   when?: string; after?: string;
+  /** a comment that sent its row to a role's review inbox: "Sent to SMEs" */
+  sentTo?: "sme" | "engineer";
 }
 
 /** "Nov 5, 2026, 6:28 PM MST": the full date and time with the time zone (the tooltip of a relative time). */
@@ -179,14 +181,15 @@ function commentItems(comments: EventBrief[]): HistItem[] {
     const n = c.anchor?.css_path ? ++pinned : undefined;
     if (!c.note) continue;
     if (isAi(c)) { out.push(aiItem(c)); continue; }
-    out.push({ cls: "comment", author: c.author, text: `“${c.note}”`, compared: comparedLine(c), n, id: c.annotation_id });
+    out.push({ cls: "comment", author: c.author, text: `“${c.note}”`, compared: comparedLine(c), n, id: c.annotation_id,
+               ...(c.sent_to ? { sentTo: c.sent_to } : {}) });
   }
   return out;
 }
 
 /** Claude's comment from an AI run: "Claude (v10, AI run Nov 6): …", the run linked (one-rule-runs §1.6). */
 function aiItem(c: EventBrief & { run_at?: string | null }): HistItem {
-  return { cls: "note", author: c.author, text: c.note ?? "", id: c.annotation_id,
+  return { cls: "note", author: c.author, text: c.note ?? "", id: c.annotation_id, ...(c.sent_to ? { sentTo: c.sent_to } : {}),
            run: c.run_id ? { id: c.run_id, version: c.ruleset_version ?? null, at: c.run_at ?? c.at } : undefined };
 }
 
@@ -257,6 +260,8 @@ export type Piece = CapturedSelection & { polarity?: Polarity };
  * pieces (a value can be split across the page: two paragraphs with a heading between them), in page order, each in
  * or out of the answer. `anchor`: the text a comment is about (💬 on the highlight bar). */
 export interface Draft { mode: DraftMode; captures: Piece[]; note: string; question: boolean; anchor?: CapturedSelection | null;
+  /** "Send to SMEs" / "Send to engineers" ticked: the comment sends its row to that role's review inbox */
+  sendTo?: boolean;
   /** "Why wrong?" flags ticked after ✕ (sme-fixes §6, claims.ts REASONS) */
   reasons?: string[] }
 
@@ -408,9 +413,11 @@ export function missingEvent(author: string, kind: RuleKind, ruleId: string, pag
 
 /** The brief the rows keep, made from the event the server stored. */
 export function briefOf(e: { annotation_id: string; type: EventBrief["type"]; verdict: Verdict | null; author: string; at: string;
-  note: string | null; expected: Expected | null; target: { rule_version_seen?: number | null; value_seen?: string | null } }): EventBrief {
+  note: string | null; expected: Expected | null; target: { rule_version_seen?: number | null; value_seen?: string | null };
+  author_role?: string | null; sent_to?: EventBrief["sent_to"] }): EventBrief {
   return { annotation_id: e.annotation_id, type: e.type, verdict: e.verdict, author: e.author, at: e.at, note: e.note,
-           expected: e.expected, rule_version_seen: e.target.rule_version_seen ?? null, value_seen: e.target.value_seen ?? null };
+           expected: e.expected, rule_version_seen: e.target.rule_version_seen ?? null, value_seen: e.target.value_seen ?? null,
+           ...(e.author_role ? { author_role: e.author_role } : {}), ...(e.sent_to ? { sent_to: e.sent_to } : {}) };
 }
 
 /** Apply a stored event to a row (no refetch: a verdict must show within the §10 budget). */

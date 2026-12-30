@@ -13,6 +13,7 @@ import { apiClass } from "./shell/klass";
 import { IdentityScreen } from "./shell/Identity";
 import { useHasIdentity } from "./shell/reviewer";
 import { useSession, type Session } from "./shell/session";
+import { OpeningTab } from "./shell/Opening";
 import { TopBar } from "./shell/TopBar";
 import { ThemeButton } from "./shell/theme";
 import { StorageFiles } from "./files/StorageFiles";
@@ -68,7 +69,7 @@ function Studio(props: StudioProps) {
 
 function Header({ route, catalog, tour }: StudioProps) {
   return (<>
-    <TopBar catalog={route.catalog ? catalog : null} tab={route.catalog ? route.tab : null} cls={route.cls} onTour={tour.open} />
+    <TopBar catalog={route.catalog ? catalog : null} opening={route.catalog} tab={route.catalog ? route.tab : null} cls={route.cls} onTour={tour.open} />
     {route.catalog && catalog && <RunBar catalog={catalog.short} name={catalog.name} />}
   </>);
 }
@@ -76,7 +77,7 @@ function Header({ route, catalog, tour }: StudioProps) {
 function TabBody({ route, catalog, error, reload }: StudioProps): ReactNode {
   if (!route.catalog) return <CatalogPicker />;
   if (error) return <div className="placeholder muted" style={{ padding: 24 }}>{error}</div>;
-  if (!catalog || catalog.short !== route.catalog && catalog.catalog !== route.catalog) return null;
+  if (!catalog || catalog.short !== route.catalog && catalog.catalog !== route.catalog) return <OpeningTab />;
   if (!catalog.extraction && route.cls !== "all") return <EmptyClass catalog={catalog} />;
   if (route.cls === "all" && route.tab === "compare") return <CompareOneClass />;
   const props = { catalog, route, reload };

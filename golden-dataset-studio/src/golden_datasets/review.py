@@ -38,7 +38,11 @@ import threading
 import time
 from collections import Counter, OrderedDict, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from operator import itemgetter
+
+import pyarrow as pa
 
 from . import facets, layout, model, profiles_rule, strata, telemetry
 from .context import Ctx
@@ -47,6 +51,8 @@ from .profiles import role_of, roles
 from .signals import SEVERITY_RANK
 
 OPEN = {"wrong", "still-wrong", "missing"}
+#: The order a rule's matches are kept in.
+MATCH_ORDER = ("rule_id", "occurrence_key", "value_index")
 #: Row states where a person confirmed the value itself: marked it correct (and it hasn't changed since), or marked
 #: it wrong and selected the right text, which the value now is. From an expert, that makes the value human-reviewed.
 HUMAN_STATES = ("correct", "fixed")
@@ -111,6 +117,7 @@ class Loader:
         self._loading = threading.RLock()  # held while a snapshot loads (see `snapshot`)
         #: bumped when every Review is rebuilt (a role changed): derived caches key on it
         self.generation = 0
+        self._wanted: tuple[Ctx, str] | None = None  # the extraction being loaded ahead (`preload`)
 
     def review(self, ctx: Ctx, ext: str | None = None, with_parent: bool = True) -> Review:
         """The same Review object while the annotation log hasn't grown, so its per-rule work is reused."""
@@ -173,9 +180,35 @@ class Loader:
         return rows if rows is not None else sum(len(v) for v in snap.matches_by_rule.values()) + len(snap.occurrences)
 
     # -- reviews ------------------------------------------------------------------------------------------
-    def _parent_of(self, ctx: Ctx, snap: Snapshot) -> Snapshot | None:
+    def _parent_of(self, ctx: Ctx, snap: Snapshot):
+        """The extraction before this one, for its row keys alone (rule_counts.PreviousRun): kept with its snapshot."""
+        from .rule_counts import PreviousRun
+
         parent_ext = snap.meta.get("parent_extraction")
-        return self.snapshot(ctx, parent_ext, reported_as="ce.snapshot.parent") if parent_ext else None
+        if parent_ext and getattr(snap, "previous", None) is None:
+            snap.previous = PreviousRun(ctx, parent_ext)
+        return snap.previous if parent_ext else None
+
+    def preload(self, ctx: Ctx, ext: str) -> None:
+        """Start loading an extraction someone is about to need. Only the last one asked for waits its turn, so clicking
+        through catalogs doesn't line up loads nobody is waiting for."""
+        with self._lock:
+            idle, self._wanted = self._wanted is None, (ctx, ext)
+        if idle:
+            threading.Thread(target=self._preload, name="preload", daemon=True).start()
+
+    def _preload(self) -> None:
+        while True:
+            with self._lock:
+                wanted = self._wanted
+            try:
+                self.snapshot(*wanted)
+            except Exception as exc:  # noqa: BLE001 - the request that needs it loads it itself and says why it can't
+                print(f"preloading {wanted[0].catalog}: {type(exc).__name__}: {exc}")
+            with self._lock:
+                if self._wanted == wanted:
+                    self._wanted = None
+                    return
 
     def _cached_review(self, key: tuple, snap: Snapshot) -> Review | None:
         with self._lock:
@@ -348,7 +381,8 @@ def _value_key(catalog: str, target: dict) -> tuple:
 
 def _read_snapshot(ctx: Ctx, ext: str) -> Snapshot:
     before = telemetry.rss_mb()
-    snap = Snapshot(ctx, ext)  # outside `Loader._lock`: a cold load takes seconds; cached reads go on meanwhile
+    with _collector_paused():
+        snap = Snapshot(ctx, ext)  # outside `Loader._lock`: a cold load takes seconds; cached reads go on meanwhile
     telemetry.set(_memory_change(before))
     return snap
 
@@ -377,8 +411,7 @@ class Review:
     def report_sizes(self) -> None:
         """Put the catalog's size on the request's span: records, matched values, pages, rules, annotation events, and
         how full the snapshot cache is. Bubble-up then shows which size a slow request follows."""
-        parent = self.parent.sizes()["ce.snapshot.matches"] if self.parent is not None else None
-        telemetry.set({**self.snap.sizes(), "ce.snapshot.parent.matches": parent,
+        telemetry.set({**self.snap.sizes(),
                        "ce.annotations.events": len(self.events), "ce.annotations.live": len(self.live),
                        **LOADER.occupancy()})
 
@@ -423,9 +456,21 @@ class Review:
         approved = status == "approved"
         return {"status": status, "reviewed": counts["reviewed"], "total": len(states),
                 "open_wrong": counts["open_wrong"], "human_values": counts["human"],
+                **self._labelled_by(states),
                 "open_missing": open_missing, "questions": counts["questions"],
                 "approved_by": last["author"] if approved else None,
                 "approved_at": last["at"] if approved else None}
+
+    def _labelled_by(self, states: dict[str, RowState]) -> dict[str, int]:
+        """The values whose current verdict (correct or wrong) is an engineer's, and an AI's: the home table's Engineer
+        and AI views. Each item of a list counts, like `human_values`."""
+        n = {"engineer_values": 0, "ai_values": 0}
+        for s in states.values():
+            for v in [s.verdict if s.state is not None else None, *(i.verdict for i in s.items.values())]:
+                role = self.role(v) if v else None
+                if role in ("engineer", "ai"):
+                    n[f"{role}_values"] += 1
+        return n
 
     def _last_rule_decision(self, rule_id: str) -> dict | None:
         """The rule's latest approve or reopen of its current version, or reset of any version (a reset ends the
@@ -474,7 +519,7 @@ class Review:
         rule = self.snap.rules[rule_id]
         annotations = _RowAnnotations(self.verdicts_for(rule_id), {r["key"] for r in rows})
         item_events = self.item_events(rule_id) if _is_list_rule(rule) else {}
-        parent_keys, parent_has_rows = self._parent_keys(rule_id, stems)
+        parent_keys, parent_has_rows = self._parent_keys(rule_id)
         states = {}
         for row in rows:
             st = self._row_state(rule, row, annotations)
@@ -517,15 +562,12 @@ class Review:
             history.append(_h(*STATE_HISTORY[st.state]))
         return history
 
-    def _parent_keys(self, rule_id: str, stems: set[str] | None) -> tuple[set[str], bool]:
+    def _parent_keys(self, rule_id: str) -> tuple[set[str], bool]:
         """The parent's row keys for this rule, and whether the parent has any row of it."""
         if self.parent is None or rule_id not in self.parent.rules:
             return set(), False
-        if stems is None:
-            keys = {r["key"] for r in self.parent.rows(rule_id)}
-            return keys, bool(keys)
-        # a row's key names its page, so the parent's rows on the same pages are the ones that can match
-        return {r["key"] for r in self.parent.rows_on(rule_id, stems)}, self.parent.has_rows(rule_id)
+        keys = self.parent.row_keys(rule_id)
+        return keys, bool(keys)
 
     def _carry(self, rule: dict, e: dict, row: dict) -> str:
         verdict = e["verdict"]
@@ -830,6 +872,7 @@ class Snapshot:
         self.ruleset_version = self.meta.get("ruleset_version")
         self.ruleset, self.rules = self._read_rules() if rules is None else (ruleset, rules)
         self.settings = self.ruleset["settings"]
+        self._given = tables is not None  # the caller's own rows (a draft): copied and sorted, never changed
         pages, tables = self._read_tables(tables)
         with telemetry.span("snapshot.index", {"ce.extraction.id": ext}):
             self._index(pages, tables)
@@ -917,9 +960,11 @@ class Snapshot:
         return pages, tables
 
     def _download_tables(self, pool: ThreadPoolExecutor) -> dict[str, list[dict]]:
-        read_rows = telemetry.in_this_request(lambda name: self.ctx.table(self.ext, name).to_pylist())
-        pending = {name: pool.submit(read_rows, name) for name in layout.EXTRACTION_TABLES}
-        return {name: _shared(rows.result()) for name, rows in pending.items()}
+        read = telemetry.in_this_request(lambda name: self.ctx.table(self.ext, name))
+        pending = {name: pool.submit(read, name) for name in layout.EXTRACTION_TABLES}
+        tables = {name: table.result() for name, table in pending.items()}
+        tables["matches"] = tables["matches"].sort_by([(c, "ascending") for c in MATCH_ORDER])
+        return {name: _shared_rows(table) for name, table in tables.items()}
 
     def _index(self, pages: list[dict], tables: dict[str, list[dict]]) -> None:
         """The lookups every request uses (matches by rule and by course, labels, signals, course lines): pure
@@ -940,15 +985,15 @@ class Snapshot:
         self.matches_by_occ: dict[str, dict[str, dict]] = defaultdict(dict)  # a rule's first value on a course
         self.items_by_occ: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))  # all of them
         full_paths: dict[tuple, str] = {}  # one string per (course, value) css path pair, not one per match
-        for m in sorted(matches, key=lambda x: (x["rule_id"], x["occurrence_key"], x["value_index"])):
+        for m in sorted(matches, key=itemgetter(*MATCH_ORDER)) if self._given else matches:  # else sorted by Arrow
             m = self._placed(m, full_paths)
             self.matches_by_rule[m["rule_id"]].append(m)
             self.matches_by_occ[m["occurrence_key"]].setdefault(m["rule_id"], m)
             self.items_by_occ[m["occurrence_key"]][m["rule_id"]].append(m)
 
     def _placed(self, match: dict, full_paths: dict[tuple, str]) -> dict:
-        """A copy of the match with its record's identifier and its css path from the page's root."""
-        m = dict(match)
+        """The match (a copy of a caller's) with its record's identifier and its css path from the page's root."""
+        m = dict(match) if self._given else match
         o = self.occurrences[m["occurrence_key"]]
         m["record_external_identifier"] = o["record_external_identifier"]
         k = (o["css_path"], m["css_path"])
@@ -1387,15 +1432,23 @@ def _count_rebuild(what: str, started: float, rows: int) -> None:
     telemetry.count(f"stats.{what}.duration_ms", elapsed_ms)
 
 
-def _shared(rows: list[dict]) -> list[dict]:
-    """A table's rows with one string object per distinct value. `to_pylist` makes a new str per cell, so WVU's
-    419k matches carried 419k copies of a few dozen rule ids, of each occurrence key and css path, and so on."""
-    seen: dict[str, str] = {}
-    for row in rows:
-        for k, v in row.items():
-            if type(v) is str:
-                row[k] = seen.setdefault(v, v)
-    return rows
+def _shared_rows(table: pa.Table) -> list[dict]:
+    """A table's rows with one string object per distinct value of a column. `to_pylist` makes a new str per cell, so
+    WVU's 419k matches carried 419k copies of a few dozen rule ids, of each occurrence key and css path, and so on.
+    Arrow finds the distinct values: doing it here, cell by cell, was half the time a big extraction took to load."""
+    columns = [_shared_column(table[name]) for name in table.column_names]
+    names = table.column_names
+    return [dict(zip(names, cells, strict=True)) for cells in zip(*columns, strict=True)]
+
+
+def _shared_column(column: pa.ChunkedArray) -> list:
+    if not (pa.types.is_string(column.type) or pa.types.is_large_string(column.type)) or not len(column):
+        return column.to_pylist()
+    coded = column.combine_chunks().dictionary_encode()
+    if isinstance(coded, pa.ChunkedArray):
+        coded = coded.chunk(0)
+    values = [*coded.dictionary.to_pylist(), None]  # a null's code is -1: the last one
+    return [values[i] for i in coded.indices.fill_null(-1).to_pylist()]
 
 
 def _overlaps(a: str, b: str) -> bool:
@@ -1409,8 +1462,10 @@ def _h(signal: str, detail: str) -> dict:
     return {"signal": signal, "severity": CATALOG[signal][1], "detail": detail, "history": True}
 
 
-def norm(v: str | None) -> str:
-    return re.sub(r"\s+", " ", v or "").strip()
+def norm(v: object) -> str:
+    if v is None or (isinstance(v, float) and v != v):  # missing values can arrive as NaN from Parquet
+        return ""
+    return re.sub(r"\s+", " ", v if isinstance(v, str) else str(v)).strip()
 
 
 def release_memory() -> None:
@@ -1433,6 +1488,19 @@ def release_memory() -> None:
 def tune_gc() -> None:
     """Collect less often while serving (`GC_THRESHOLDS`); the server calls it once when it starts."""
     gc.set_threshold(*GC_THRESHOLDS)
+
+
+@contextmanager
+def _collector_paused():
+    """No garbage collection while an extraction loads (one loads at a time, `Loader._loading`): none of the million
+    objects it makes is garbage, and looking through them was a quarter of WVU's load."""
+    was_on = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_on:
+            gc.enable()
 
 
 def freeze_loaded() -> None:

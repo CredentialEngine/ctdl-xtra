@@ -616,10 +616,10 @@ select.vsel { appearance: none; -webkit-appearance: none; padding: 5px 30px 5px 
 .empty-class h2 { font-size: 18px; margin: 0 0 8px; }
 .empty-class code { font-size: 12.5px; }
 
-/* loading previews (shell/Skeleton.tsx): quiet gray shapes with a slow shimmer while data is on its way */
-.skel { display: block; background: linear-gradient(90deg, var(--line) 0%, var(--surface-2) 50%, var(--line) 100%);
-  background-size: 200% 100%; animation: skel 1.8s ease-in-out infinite; }
-@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+/* loading previews (shell/Skeleton.tsx): quiet gray shapes that pulse slowly while data is on its way */
+.skel { display: block; background: var(--line); animation: ph-pulse 1.4s ease-in-out infinite; }
+/* every loading placeholder pulses (the skeletons here, the home table's cells in catalogs/ctab.css) */
+@keyframes ph-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 .skel-list { padding: 10px 14px; }
 .skel-item { padding: 9px 4px 10px; }
