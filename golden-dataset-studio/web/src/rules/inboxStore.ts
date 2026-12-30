@@ -15,7 +15,9 @@ export interface InboxItem {
   from: FromRole; to: InboxRole; at: string; note: string | null; state: ItemState;
   answer: { state: "answered" | "replied"; by: string; at: string; verdict: string | null } | null;
 }
-export interface InboxResponse { to: InboxRole; items: InboxItem[]; to_review: number; unread: number; from: Record<FromRole, number> }
+export interface InboxResponse { to: InboxRole; items: InboxItem[]; to_review: number; unread: number; from: Record<FromRole, number>;
+  /** items there are besides these, the newest of each sender: the counts are of all */
+  left_out?: number }
 
 export type FromFilter = "all" | FromRole;
 export type Seg = "review" | "all";
@@ -100,19 +102,22 @@ export function step(dir: 1 | -1, person: string): void {
 
 /** "Mark all from AI as read": every item from that sender role still to review. */
 export async function markAllRead(from: FromRole, person: string): Promise<number> {
-  const ids = (state.data?.items ?? []).filter((x) => x.from === from && toReview(x)).map((x) => x.id);
-  if (!ids.length) return 0;
-  const items = state.data!.items.map((x) => (ids.includes(x.id) ? { ...x, state: "read" as const } : x));
-  set({ data: { ...state.data!, items, to_review: items.filter(toReview).length } });
-  await postReads(ids, "read", person);
+  const d = state.data;
+  const n = d?.from[from] ?? 0;
+  if (!d || !n) return 0;
+  const items = d.items.map((x) => (x.from === from && toReview(x) ? { ...x, state: "read" as const } : x));
+  set({ data: { ...d, items, to_review: d.to_review - n, from: { ...d.from, [from]: 0 } } });
+  await post({ from, to: d.to, kind: "read", person });  // the server marks them all, those not listed here too
   refreshInbox();
-  return ids.length;
+  return n;
 }
 
-async function postReads(items: string[], kind: "opened" | "read", person: string): Promise<void> {
+const postReads = (items: string[], kind: "opened" | "read", person: string) => post({ items, kind, person });
+
+async function post(body: Record<string, unknown>): Promise<void> {
   try {
     await fetch("/api/inbox/reads", { method: "POST", headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({ items, kind, person }) });
+                                      body: JSON.stringify(body) });
   } catch { /* the next load shows it unread again */ }
 }
 

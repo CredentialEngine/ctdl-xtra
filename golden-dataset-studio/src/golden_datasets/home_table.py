@@ -23,6 +23,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_compl
 from . import classes, layout, manifest, telemetry
 from .context import Ctx
 from .errors import ConflictError, UserError
+from .profiles import role_of, roles
 from .storage import Root, open_root
 
 VERSION = 1          # of the file's shape and of how its numbers are counted: another version's numbers are recounted
@@ -47,28 +48,29 @@ def count_catalog(root_uri: str, catalog: str, slugs: list[str]) -> dict[str, di
 
 
 def _count_class(ctx: Ctx) -> dict:
-    from . import scores
+    from . import rule_counts, scores
     from .review import LOADER, human_reviewed_counts
 
     log = LOADER.log(ctx)
     events = log.events()
-    entry = {"v": VERSION, "at": time.time(), "ext": ctx.latest_extraction(), "log": log.offset,
-             "expert_events": _expert_events(ctx, events), **_rules(ctx, events),
+    entry = {"v": VERSION, "code": rule_counts.CODE, "who": rule_counts.roles_used(events, roles(ctx.root)), "at": time.time(), "ext": ctx.latest_extraction(), "log": log.offset,
+             **_events_by_role(ctx, events), **_rules(ctx, events),
              "expert_values": dict(human_reviewed_counts(ctx.root, [ctx.catalog], lambda _c: ctx))}
     try:
         cols = scores.column_statuses(ctx)
         entry |= {"columns": cols, "coverage": scores.coverage(cols, ctx.cls), "score": _scores(ctx)}
     except (UserError, FileNotFoundError) as exc:
         entry |= {"columns": {}, "coverage": 0, "score": {}, "error": str(exc)}
+    rule_counts.refresh(ctx)
     return entry
 
 
-def _expert_events(ctx: Ctx, events: list[dict]) -> int:
-    """What experts wrote here (verdicts, comments, approvals): the home page lists the catalogs with most first."""
-    from .profiles import role_of, roles
-
+def _events_by_role(ctx: Ctx, events: list[dict]) -> dict:
+    """How much each role wrote here (verdicts, comments, approvals). The home page lists the catalogs experts wrote
+    most in first; the inbox skips the logs its recipients wrote nothing in."""
     who = roles(ctx.root)
-    return sum(role_of(e, who) == "sme" for e in events)
+    n = Counter(role_of(e, who) for e in events)
+    return {"expert_events": n["sme"], "by_role": {r: n[r] for r in ("sme", "engineer")}}
 
 
 def _rules(ctx: Ctx, events: list[dict]) -> dict:
@@ -146,6 +148,12 @@ class HomeTable:
     def expert_events(self, catalog: str) -> int:
         return sum((self.get(catalog, cls) or {}).get("expert_events", 0) for cls in classes.SLUGS)
 
+    def none_by(self, role: str, catalog: str, cls: str) -> bool:
+        """Nobody of this role wrote anything in the catalog's class, as of its count, and nothing was labelled here
+        since. False when the table can't tell."""
+        e = self.get(catalog, cls) if self.on else None
+        return bool(e) and (catalog, cls) not in self._due and e.get("by_role", {}).get(role) == 0
+
     def touch(self, catalog: str, cls: str, after: float = SETTLE) -> None:
         """Recount this catalog's class soon. Labels that follow before then join the same count."""
         at = time.monotonic() + after
@@ -193,8 +201,12 @@ class HomeTable:
         return stale
 
     def _stale(self, key: Key, ext: str) -> bool:
+        from . import rule_counts
+
         e = self._table.get(key)
-        if e is None or e["ext"] != ext or (e["expert_events"] and time.time() - e["at"] > MAX_AGE):
+        if e is not None and e.get("who", {}) != rule_counts.roles_now(e.get("who", {}), roles(self.root)):
+            return True  # someone's role changed
+        if e is None or e.get("code") != rule_counts.CODE or e["ext"] != ext or (e["expert_events"] and time.time() - e["at"] > MAX_AGE):
             return True
         st = self.root.stat(layout.annotations(*key))
         return e["log"] != (st.size if st else 0)

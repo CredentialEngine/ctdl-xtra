@@ -109,7 +109,7 @@ describe("Inbox", () => {
     expect(host.querySelector(".ri-ask")!.textContent).toContain("Mark 1 item from AI as read?");
     expect(posts).toHaveLength(0);
     await act(async () => host.querySelector<HTMLButtonElement>(".ri-ask-btns .primary")!.click());
-    expect(posts[0]).toEqual({ url: "/api/inbox/reads", body: { items: ["it-2"], kind: "read", person: "SME A" } });
+    expect(posts[0]).toEqual({ url: "/api/inbox/reads", body: { from: "ai", to: "sme", kind: "read", person: "SME A" } });
     await act(async () => host.querySelector<HTMLButtonElement>(".ri-from")!.click());
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".ri-menu button")][2].click());
     expect(host.querySelector(".ri-from b")!.textContent).toBe("Engineers");

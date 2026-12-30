@@ -160,3 +160,30 @@ def test_wilson_ranges():
     lo, hi = inbox.wilson(10, 13)
     assert (round(100 * lo), round(100 * hi)) == (50, 92)
     assert inbox.wilson(0, 0) is None
+
+
+def test_a_page_gets_the_newest_items_and_the_counts_are_of_all(cat, tmp_path, monkeypatch):
+    monkeypatch.setattr(inbox, "SHOWN", 2)
+    path = items_file(tmp_path, [(DESC, c, "a", "") for c in ("BIOL110", "ACCT199", "GEOG222", "KINF244", "CFE114")])
+    assert send(cat, path) == 0
+    b = box(cat)
+    assert len(b["items"]) == 2 and b["left_out"] == 3 and b["to_review"] == b["from"]["ai"] == 5
+    cl = TestClient(create_app(str(cat)))
+    r = cl.post("/api/inbox/reads", json={"from": "ai", "to": "sme", "kind": "read", "person": "SME A"})
+    assert r.json() == {"marked": 5}  # those the page wasn't sent too
+    assert box(cat)["to_review"] == 0 and box(cat, "SME C")["to_review"] == 5
+
+
+def test_the_logs_of_catalogs_the_role_never_labelled_are_not_read(cat, tmp_path, monkeypatch):
+    assert send(cat, items_file(tmp_path, [(DESC, "BIOL110", "a", "")])) == 0
+    cl = TestClient(create_app(str(cat)))
+    home = cl.app.state.studio.home
+    home.on = True
+    home._table = {(m.CAT, "course"): {"by_role": {"sme": 0, "engineer": 4}, "expert_events": 0}}
+    asked = []
+    monkeypatch.setattr("golden_datasets.server.routes_inbox.LOADER.log", lambda ctx: asked.append(ctx.catalog))
+    get = {"to": "sme", "person": "SME A"}
+    assert cl.get("/api/inbox", params=get).json()["to_review"] == 1 and asked == []
+    home.touch(m.CAT, "course")  # labelled here since the count: the log says who
+    cl.get("/api/inbox", params=get)
+    assert asked == [m.CAT]

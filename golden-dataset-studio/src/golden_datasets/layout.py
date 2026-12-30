@@ -44,6 +44,11 @@ def annotations(catalog: str, cls: str) -> str:
     return f"{class_dir(catalog, cls)}/annotations.jsonl"
 
 
+def rule_counts(catalog: str, cls: str) -> str:
+    """Each rule's status and "Annotated by" counts, for opening the Rules tab fast (rule_counts.py)."""
+    return f"{class_dir(catalog, cls)}/rule-counts.json"
+
+
 def agent_runs_dir(catalog: str, cls: str) -> str:
     """Runs of Claude on the remote agent (agent_runs.py): `current.json` (the lock), `last.json`, `<run_id>/`."""
     return f"{class_dir(catalog, cls)}/agent-runs"

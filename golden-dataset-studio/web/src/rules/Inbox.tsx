@@ -58,7 +58,7 @@ export function InboxPanel() {
     <section className="ri-box ri-a" data-testid="inbox" aria-label="Inbox">
       <InboxHead list={list} current={s.current} n={s.data?.to_review ?? 0} me={me} />
       <InboxTools me={me} />
-      <InboxList list={list} current={s.current} me={me} empty={!s.data ? "Loading" : s.seg === "review" ? "Nothing to review" : "No items"} />
+      <InboxList list={list} current={s.current} me={me} more={s.data?.left_out ?? 0} empty={!s.data ? "Loading" : s.seg === "review" ? "Nothing to review" : "No items"} />
     </section>);
 }
 
@@ -114,7 +114,7 @@ function useInboxKeys(me: string): void {
   useWindowEvent("keydown", on);
 }
 
-function InboxList({ list, current, me, empty }: { list: InboxItem[]; current: string | null; me: string; empty: string }) {
+function InboxList({ list, current, me, more, empty }: { list: InboxItem[]; current: string | null; me: string; more: number; empty: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.querySelector(".ri-row.on")?.scrollIntoView?.({ block: "nearest" }); }, [current]);
   if (!list.length) return <div className="ri-list ri-empty faint">{empty}</div>;
@@ -125,6 +125,7 @@ function InboxList({ list, current, me, empty }: { list: InboxItem[]; current: s
           <div className="ri-cat" title={b[0].catalog}>{b[0].catalog_name}</div>
           {b.map((x) => <Row key={x.id} x={x} on={x.id === current} me={me} />)}
         </div>))}
+      {more > 0 && <div className="ri-empty faint" data-testid="inbox-more">The newest from each sender. {more.toLocaleString()} more not listed</div>}
     </div>);
 }
 

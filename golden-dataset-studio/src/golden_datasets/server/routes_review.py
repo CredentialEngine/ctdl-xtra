@@ -34,6 +34,7 @@ from ..review import (
     norm,
     reset_clears,
 )
+from ..rule_counts import saved_review
 from .state import REQUEST_CLASS, REQUEST_RESEARCH, not_found, studio
 
 router = APIRouter(prefix="/api")
@@ -88,6 +89,7 @@ def catalog(request: Request, catalog: str, ext: str | None = None) -> dict:
     if not ctx.ruleset_versions() or not ctx.extractions():
         return _empty_catalog(st, ctx)
     run = _run_of(ctx, ext)
+    LOADER.preload(ctx, run["extraction"])  # the first rule's rows need it next
     return {**_catalog_header(ctx, _crawl_started(ctx) or ctx.crawl),
             "extraction": run["extraction"], "ruleset_version": run["ruleset_version"],
             "extractions": [{"extraction": e["extraction"], "ruleset_version": e["ruleset_version"],
@@ -101,7 +103,10 @@ def catalog(request: Request, catalog: str, ext: str | None = None) -> dict:
 def _run_of(ctx, ext: str | None) -> dict:
     """The rule run's manifest entry (the latest by default). The catalog's header needs no more than this: it paints
     while the extraction, seconds of loading on the biggest catalogs, is still on its way to the rule list."""
-    ext = ext or ctx.latest_extraction()
+    try:
+        ext = ext or ctx.latest_extraction()
+    except UserError as exc:  # no crawl yet
+        raise not_found(str(exc)) from None
     run = next((e for e in ctx.extractions() if e["extraction"] == ext), None)
     if run is None:
         raise not_found(f"{ctx.catalog}: no extraction {ext}")
@@ -274,7 +279,7 @@ def rules(request: Request, catalog: str, ext: str | None = None) -> dict:
     Phase 2, each by how many values experts reviewed across every catalog, then sheet order, with the properties
     that have no rule yet last; then rules on another record locator. Sorted when the list loads (a verdict doesn't
     re-sort the list someone is looking at)."""
-    rv = _review(request, catalog, ext)
+    rv = _list_review(request, catalog, ext)
     snap = rv.snap
     groups = [_kind_group(rv, kind, label) for kind, label in (("page", "Page rules"), ("locator", "Record locators"))]
     groups += _property_groups(rv, _property_ids_in_order(request, snap))
@@ -377,7 +382,7 @@ def annotators(request: Request, catalog: str, ext: str | None = None, by: str |
     values}] (property values each annotated), `waiting` (values an engineer checked, waiting for an expert), `experts` /
     `engineers` (values any subject matter expert / any engineer annotated) and, with
     `by` or `verdict`, `rules` {rule_id: rows that pass the filter} for the rule list."""
-    rv = _review(request, catalog, ext)
+    rv = _list_review(request, catalog, ext)
     out = rv.people()
     out["rules"] = {rid: rv.annotated_count(rid, by, verdict) for rid in rv.snap.rules} if by or verdict else None
     return out
@@ -1003,7 +1008,7 @@ def reset_preview(request: Request, catalog: str, rule_id: str) -> dict:
 def discussion(request: Request, catalog: str) -> dict:
     """Comments on a whole rule or on the ruleset (the Rules tab sidebar): {ruleset: [...], rules: {rule_id: [...]}}.
     Each: annotation_id, author, at, note, topic (new-rule · approach · question-rule · other), rule_version_seen."""
-    talk = _review(request, catalog).discussion()
+    talk = _list_review(request, catalog).discussion()
     return {"ruleset": [_discussion_brief(e) for e in talk["ruleset"]],
             "rules": {rid: [_discussion_brief(e) for e in es] for rid, es in talk["rules"].items()}}
 
@@ -1272,6 +1277,16 @@ def _discussion_brief(e: dict) -> dict:
 # =====================================================================================================
 # Shared: the review behind a request, rule titles, events as the client sees them
 # =====================================================================================================
+def _list_review(request: Request, catalog: str, ext: str | None = None) -> Review:
+    """The review for what the rule list shows: from saved counts when they are all current (no extraction is loaded),
+    else the whole one."""
+    ctx = studio(request).ctx(catalog)
+    run = _run_of(ctx, ext)["extraction"]
+    rv = saved_review(ctx, run)
+    telemetry.set({"ce.rules.saved_counts": rv is not None, "ce.extraction.id": run})
+    return rv or _review(request, catalog, run)
+
+
 def _review(request: Request, catalog: str, ext: str | None = None) -> Review:
     ctx = studio(request).ctx(catalog)
     try:

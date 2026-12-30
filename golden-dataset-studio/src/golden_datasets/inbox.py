@@ -29,12 +29,17 @@ from datetime import UTC, datetime
 
 from . import layout
 from .errors import UserError
-from .log import new_id
+from .log import AnnotationLog, new_id
 from .storage import Root
 
 ROLES = ("sme", "engineer")
 DIR = "review-inbox"
 ITEMS = f"{DIR}/items.jsonl"
+#: Items a page gets per sender role, of those to review and of the rest: the newest. 107,000 of them were 143 MB.
+SHOWN = 200
+TO_REVIEW = ("unread", "open")
+_INDEXES: dict[tuple[str, str], AnnotationLog] = {}  # (root, path) → its reader, which reads only what was appended
+_FOLDED: dict[str, tuple[int | None, dict]] = {}  # root → the size of the items file, its items by recipient role
 READS = f"{DIR}/reads.jsonl"
 READ_KINDS = ("opened", "read")
 ROLE_WORD = {"sme": "SMEs", "engineer": "engineers"}
@@ -81,13 +86,25 @@ def add(root: Root, lines: Iterable[dict]) -> None:
 
 
 def items(root: Root, to: str | None = None) -> list[dict]:
-    """Every item (its latest send), newest first; `first_at` is when it was first sent, `sends` how many times."""
+    """Every item (its latest send), newest first; `first_at` is when it was first sent, `sends` how many times. Kept
+    until the index grows: people's Studios ask every minute, and it can hold 100,000 items. Don't change the dicts."""
+    log = _index(root, ITEMS)
+    lines = log.events()
+    size, found = _FOLDED.get(root.uri, (None, {}))
+    if size != log.offset or not log.offset:
+        found = _fold(lines)
+        _FOLDED[root.uri] = (log.offset, found)
+    return found.get(to, [])
+
+
+def _fold(lines: list[dict]) -> dict[str | None, list[dict]]:
+    """recipient role → its items, and None → every item."""
     latest: dict[str, dict] = {}
-    for x in _lines(root, ITEMS):
+    for x in lines:
         was = latest.get(x["id"], {})
         latest[x["id"]] = {**x, "first_at": was.get("first_at") or x["at"], "sends": was.get("sends", 0) + 1}
-    out = [x for x in latest.values() if to is None or x["to"] == to]
-    return sorted(out, key=_order_key)
+    every = sorted(latest.values(), key=_order_key)
+    return {None: every, **{to: [x for x in every if x["to"] == to] for to in {x["to"] for x in every}}}
 
 
 def _order_key(x: dict) -> tuple:
@@ -116,7 +133,7 @@ def reads(root: Root, person: str | None) -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = defaultdict(dict)
     if not person:
         return out
-    for x in _lines(root, READS):
+    for x in _index(root, READS).events():
         if x.get("person") == person and x.get("kind") in READ_KINDS:
             out[x["item"]][x["kind"]] = max(x.get("sends", 0), out[x["item"]].get(x["kind"], 0))
     return out
@@ -194,17 +211,30 @@ def inbox(root: Root, to: str, person: str | None, events_of: EventsOf, roles: d
     """A role's inbox as `person` sees it: items newest first, each with its state; counts per sender role."""
     if to not in ROLES:
         raise UserError(f"to must be one of {', '.join(ROLES)}")
+    out, unread = [], 0
+    to_review, listed = Counter(), Counter()  # by sender role; by sender role and whether it is still to review
+    for x, state, answer in _states(root, to, person, events_of, roles):
+        sender, todo = sender_role(x), state in TO_REVIEW
+        to_review[sender] += todo
+        unread += state == "unread"
+        listed[(sender, todo)] += 1
+        if listed[(sender, todo)] <= SHOWN:
+            out.append({**x, "state": state, "answer": answer, "from": sender})
+    return {"to": to, "items": out, "to_review": sum(to_review.values()), "unread": unread,
+            "from": {r: to_review[r] for r in ("ai", "engineer", "sme")}, "left_out": sum(listed.values()) - len(out)}
+
+
+def _states(root: Root, to: str, person: str | None, events_of: EventsOf, roles: dict[str, str]) -> Iterable[tuple]:
+    """(item, its state for this person, its answer), newest first."""
     its = items(root, to)
-    done = answers(its, events_of, roles)
-    mine = reads(root, person)
-    out = []
-    for x in its:
-        st = state_of(x, done.get(x["id"]), mine.get(x["id"], {}))
-        out.append({**x, "state": st, "answer": done.get(x["id"]), "from": sender_role(x)})
-    to_review = [x for x in out if x["state"] in ("unread", "open")]
-    senders = Counter(x["from"] for x in to_review)
-    return {"to": to, "items": out, "to_review": len(to_review), "unread": sum(x["state"] == "unread" for x in out),
-            "from": {r: senders.get(r, 0) for r in ("ai", "engineer", "sme")}}
+    done, mine = answers(its, events_of, roles), reads(root, person)
+    return ((x, state_of(x, done.get(x["id"]), mine.get(x["id"], {})), done.get(x["id"])) for x in its)
+
+
+def still_to_review(root: Root, to: str, person: str, sender: str, events_of: EventsOf, roles: dict[str, str]) -> list[str]:
+    """The ids "Mark all from AI as read" marks: every one, not only those the page was sent."""
+    return [x["id"] for x, state, _ in _states(root, to, person, events_of, roles)
+            if state in TO_REVIEW and sender_role(x) == sender]
 
 
 def sender_role(x: dict) -> str:
@@ -532,9 +562,5 @@ def wilson(k: int, n: int, z: float = 1.959964) -> tuple[float, float] | None:
 # --- files ------------------------------------------------------------------------------------------------------
 
 
-def _lines(root: Root, path: str) -> list[dict]:
-    try:
-        text = root.read_text(path)
-    except FileNotFoundError:
-        return []
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+def _index(root: Root, path: str) -> AnnotationLog:
+    return _INDEXES.setdefault((root.uri, path), AnnotationLog(root, path))
