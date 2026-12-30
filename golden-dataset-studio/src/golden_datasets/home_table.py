@@ -11,6 +11,7 @@ labelling nor a page waits for a count, and the memory a count takes goes back w
 
 from __future__ import annotations
 
+import itertools
 import json
 import multiprocessing
 import os
@@ -99,13 +100,15 @@ def _start_process() -> None:
 
 
 def count_all(root_uri: str, work: dict[str, list[str]], workers: int = 1) -> Iterable[tuple[str, dict | None, str]]:
-    """(catalog, its classes' entries, the error if it couldn't be counted), as each is done."""
-    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"), initializer=_start_process,
-                             max_tasks_per_child=PER_PROCESS) as pool:
-        jobs = {pool.submit(count_catalog, root_uri, c, slugs): c for c, slugs in work.items()}
-        for job in as_completed(jobs):
-            exc = job.exception()
-            yield jobs[job], None if exc else job.result(), f"{type(exc).__name__}: {exc}" if exc else ""
+    """(catalog, its classes' entries, the error if it couldn't be counted), as each is done. New processes every few
+    catalogs, so memory goes back; the pool's own max_tasks_per_child can hang once all its processes have ended."""
+    for some in itertools.batched(work.items(), workers * PER_PROCESS):
+        with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
+                                 initializer=_start_process) as pool:
+            jobs = {pool.submit(count_catalog, root_uri, c, slugs): c for c, slugs in some}
+            for job in as_completed(jobs):
+                exc = job.exception()
+                yield jobs[job], None if exc else job.result(), f"{type(exc).__name__}: {exc}" if exc else ""
 
 
 # =====================================================================================================
